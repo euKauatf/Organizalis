@@ -1,0 +1,75 @@
+.splash {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  background: var(--bg);
+  transition: opacity 0.4s ease;
+  cursor: pointer;
+}
+
+.splash-saindo {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.splash-marca {
+  display: flex;
+  align-items: center;
+  gap: clamp(12px, 2vw, 28px);
+  padding: 0 24px;
+}
+
+.splash-simbolo {
+  opacity: 0;
+  animation: splash-surgir 0.6s ease-out 0.5s forwards;
+}
+
+.splash-texto {
+  display: flex;
+  flex-direction: column;
+}
+
+.splash-nome {
+  font-family: var(--font-title);
+  font-weight: var(--font-title-weight);
+  font-size: clamp(40px, 7vw, 96px);
+  line-height: 1.05;
+  color: var(--accent-text);
+  white-space: pre;
+}
+
+.splash-frase {
+  font-family: var(--font-sans);
+  font-size: clamp(14px, 1.6vw, 22px);
+  letter-spacing: 0.12em;
+  color: var(--accent-text);
+  white-space: pre;
+  margin-top: 0.2em;
+}
+
+.splash-letra {
+  opacity: 0;
+  animation: splash-letra 0.25s ease-out forwards;
+}
+
+@keyframes splash-surgir {
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes splash-letra {
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .splash-simbolo,
+  .splash-letra {
+    animation: none;
+    opacity: 1;
+  }
+}

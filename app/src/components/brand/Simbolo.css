@@ -1,0 +1,34 @@
+.simbolo {
+  position: relative;
+  display: inline-block;
+  flex-shrink: 0;
+  aspect-ratio: 4168 / 2624;
+}
+
+.simbolo-disco,
+.simbolo-anel {
+  position: absolute;
+  inset: 0;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-position: center;
+  -webkit-mask-size: contain;
+  mask-size: contain;
+}
+
+.simbolo-disco {
+  -webkit-mask-image: url(/brand/simbolo-disco.svg);
+  mask-image: url(/brand/simbolo-disco.svg);
+  background: linear-gradient(to bottom, var(--accent), color-mix(in srgb, var(--accent) 65%, #000));
+}
+
+.simbolo-anel {
+  -webkit-mask-image: url(/brand/simbolo-anel.svg);
+  mask-image: url(/brand/simbolo-anel.svg);
+  background: linear-gradient(
+    to right,
+    color-mix(in srgb, var(--accent) 70%, #fff),
+    color-mix(in srgb, var(--accent) 45%, #fff)
+  );
+}
