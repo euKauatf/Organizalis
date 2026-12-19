@@ -17,6 +17,7 @@ Dependências em `requirements.txt`: `fastapi`, `uvicorn[standard]`, `psycopg2-b
 - `database.py`: `get_db_connection()`, a única forma de abrir conexão com o banco.
 - `ia.py`: cliente Gemini (`client`) e o nome do modelo (`MODELO_IA`). Lê `GEMINI_API_KEY` e `GEMINI_MODELO` de `api/.env`.
 - `routers/`: um arquivo por área (`agenda.py`, `anotacoes.py`, `estudos.py`, `financas.py`). Cada um tem seu `APIRouter`.
+- `migracoes/` e `migrar.py`: mudanças no esquema do banco. Cada mudança vira um arquivo `.sql` numerado (`002_...sql`) que pode rodar mais de uma vez (`IF NOT EXISTS`). Para aplicar, a partir de `api\`: `python migrar.py`.
 
 ## Convenções
 

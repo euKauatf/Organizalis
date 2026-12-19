@@ -37,7 +37,7 @@ Cada área costuma ser uma sessão separada. Quando uma mudança atravessar áre
 | Área | Front | Back |
 |---|---|---|
 | Home | `app/src/pages/Home.tsx`, `app/src/components/home/` | — |
-| Agenda | `app/src/pages/Agenda.tsx`, `app/src/components/TarefaForm.tsx`, `TarefaItem.tsx`, `app/src/lib/agenda.ts` | `api/routers/agenda.py` |
+| Agenda | `app/src/pages/Agenda.tsx`, `app/src/components/agenda/`, `app/src/components/TarefaForm.tsx`, `TarefaItem.tsx`, `TarefaDetalhes.tsx`, `app/src/lib/agenda.ts` | `api/routers/agenda.py` |
 | Financeiro | `app/src/pages/Financeiro.tsx`, `app/src/components/financeiro/` | `api/routers/financas.py` |
 | Anotações | `app/src/pages/Anotacao.tsx` | `api/routers/anotacoes.py` |
 | Estudos e Alemão | `app/src/pages/Estudos.tsx`, `app/src/pages/Alemao.tsx` | `api/routers/estudos.py`, `api/ia.py` |
@@ -55,5 +55,6 @@ Cada área costuma ser uma sessão separada. Quando uma mudança atravessar áre
 
 ## Pontos de atenção conhecidos
 
-- `api/database.py` tem usuário e senha do banco escritos no código. Quando for mexer nesse arquivo, sugira mover para `api/.env` antes de qualquer outra coisa.
+- A senha do banco vem de `api/.env` (chave `password`), lida por `api/config.py`. Host, banco, usuário e porta ainda estão fixos em `api/database.py`.
+- Há dois PostgreSQL instalados (13 e 18). O que roda na porta 5432 e tem o `brain_db` é o 18.
 - `app/src/pages/Estudos.tsx` e `Alemao.tsx` existem, mas a rota `/estudos/alemao` depende do backend de `estudos.py` e da chave Gemini em `api/.env`.

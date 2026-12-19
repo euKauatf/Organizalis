@@ -1,6 +1,7 @@
-import { Check, Pencil, Trash2 } from "lucide-react";
-import type { Tarefa } from "../lib/types";
+import { Check, Clock, Pencil, Repeat, Trash2 } from "lucide-react";
+import type { Categoria, Tarefa } from "../lib/types";
 import { relativo, inicioDoDia, lerData } from "../lib/format";
+import { CORES_CATEGORIA, iniciarArraste, ROTULOS_RECORRENCIA, textoHorario } from "../lib/agenda";
 
 export function TarefaItem({
   tarefa,
@@ -9,6 +10,8 @@ export function TarefaItem({
   aoApagar,
   aoVerDetalhes,
   mostrarData = false,
+  arrastavel = false,
+  categoria,
 }: {
   tarefa: Tarefa;
   aoAlternar: (t: Tarefa) => void;
@@ -16,12 +19,21 @@ export function TarefaItem({
   aoApagar?: (t: Tarefa) => void;
   aoVerDetalhes?: (t: Tarefa) => void;
   mostrarData?: boolean;
+  /** Permite arrastar o item para um dia do calendário da Agenda. */
+  arrastavel?: boolean;
+  /** Categoria do compromisso, já resolvida pelo id. */
+  categoria?: Categoria | null;
 }) {
   const clicavel = !!aoVerDetalhes;
+  const horario = textoHorario(tarefa);
   const atrasada = !tarefa.concluida && lerData(tarefa.data_tarefa) < inicioDoDia();
 
   return (
-    <li className="group flex items-start gap-3 py-2.5">
+    <li
+      className="group flex items-start gap-3 py-2.5"
+      draggable={arrastavel || undefined}
+      onDragStart={arrastavel ? (e) => iniciarArraste(e, tarefa) : undefined}
+    >
       <button
         onClick={() => aoAlternar(tarefa)}
         role="checkbox"
@@ -57,13 +69,35 @@ export function TarefaItem({
         >
           {tarefa.titulo}
         </p>
-        {mostrarData && (
-          <p className="text-sm mt-0.5">
-            <span
-              className={`whitespace-nowrap ${atrasada ? "text-bad font-semibold" : "text-ink-2 font-medium"}`}
-            >
-              {atrasada ? `Atrasada, ${relativo(tarefa.data_tarefa)}` : relativo(tarefa.data_tarefa)}
-            </span>
+        {(mostrarData || horario || tarefa.recorrencia || categoria) && (
+          // cada pedaço fica inteiro numa linha (nowrap); o conjunto quebra entre eles
+          <p className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-sm">
+            {mostrarData && (
+              <span
+                className={`whitespace-nowrap ${atrasada ? "text-bad font-semibold" : "text-ink-2 font-medium"}`}
+              >
+                {atrasada ? `Atrasada, ${relativo(tarefa.data_tarefa)}` : relativo(tarefa.data_tarefa)}
+              </span>
+            )}
+            {horario && (
+              <span className="inline-flex items-center gap-1 whitespace-nowrap text-ink-2 tabular">
+                <Clock size={13} /> {horario}
+              </span>
+            )}
+            {tarefa.recorrencia && (
+              <span className="inline-flex items-center gap-1 whitespace-nowrap text-ink-3">
+                <Repeat size={13} /> {ROTULOS_RECORRENCIA[tarefa.recorrencia]}
+              </span>
+            )}
+            {categoria && (
+              <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-ink-3">
+                <span
+                  className="h-2 w-2 rounded-full"
+                  style={{ backgroundColor: CORES_CATEGORIA[categoria.cor].hex }}
+                />
+                {categoria.nome}
+              </span>
+            )}
           </p>
         )}
         {tarefa.descricao && (

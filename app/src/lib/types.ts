@@ -1,9 +1,27 @@
+export type Recorrencia = "diaria" | "semanal" | "mensal" | "anual";
+
+export type CorCategoria = "azul" | "verde" | "roxo" | "rosa" | "laranja" | "amarelo" | "vermelho" | "cinza";
+
 export interface Tarefa {
   id: number;
   titulo: string;
   descricao: string | null;
   data_tarefa: string;
   concluida: boolean;
+  /** "14:30:00"; null = dia inteiro */
+  hora_inicio: string | null;
+  hora_fim: string | null;
+  /** null = não repete */
+  recorrencia: Recorrencia | null;
+  /** true quando a próxima repetição já foi criada */
+  recorrencia_gerada: boolean;
+  categoria_id: number | null;
+}
+
+export interface Categoria {
+  id: number;
+  nome: string;
+  cor: CorCategoria;
 }
 
 export interface Transacao {

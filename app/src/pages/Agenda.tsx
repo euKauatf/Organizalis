@@ -1,26 +1,39 @@
-import { useState } from "react";
-import { ChevronLeft, ChevronRight, Plus, CalendarCheck2 } from "lucide-react";
-import { CabecalhoPagina, Painel, Botao, BotaoIcone, Vazio, AvisoErro, Confirmar, Abas, Paginacao } from "../components/ui";
+import { useEffect, useRef, useState } from "react";
+import { ChevronLeft, ChevronRight, Plus, CalendarCheck2, Search, X, CalendarClock, Repeat, Tag } from "lucide-react";
+import {
+  CabecalhoPagina,
+  Painel,
+  Botao,
+  BotaoIcone,
+  Vazio,
+  AvisoErro,
+  Confirmar,
+  Abas,
+  Paginacao,
+  Modal,
+  Progresso,
+} from "../components/ui";
 import { TarefaItem } from "../components/TarefaItem";
 import { TarefaForm } from "../components/TarefaForm";
 import { TarefaDetalhes } from "../components/TarefaDetalhes";
-import { useAgenda } from "../lib/agenda";
-import {
-  capitalizar,
-  DIAS_SEMANA_CURTO,
-  inicioDoDia,
-  isoDia,
-  lerData,
-  mesmoDia,
-  MESES,
-  relativo,
-  somarDias,
-} from "../lib/format";
+import { CalendarioMes } from "../components/agenda/CalendarioMes";
+import { CalendarioSemana } from "../components/agenda/CalendarioSemana";
+import { AdicaoRapida } from "../components/agenda/AdicaoRapida";
+import { GerenciarCategorias } from "../components/agenda/GerenciarCategorias";
+import { CORES_CATEGORIA, normalizarBusca, projetarRepeticoes, useAgenda, useCategorias } from "../lib/agenda";
+import { capitalizar, inicioDoDia, isoDia, lerData, MESES, relativo, somarDias } from "../lib/format";
 import type { Tarefa } from "../lib/types";
 
 const DIA_SEMANA_LONGO = new Intl.DateTimeFormat("pt-BR", { weekday: "long" });
 
 const POR_PAGINA = 5;
+const POR_PAGINA_BUSCA = 8;
+
+type Visao = "mes" | "semana";
+const VISOES: { id: Visao; rotulo: string }[] = [
+  { id: "mes", rotulo: "Mês" },
+  { id: "semana", rotulo: "Semana" },
+];
 
 type FiltroAtraso = "7" | "30" | "90" | "tudo";
 const FILTROS_ATRASO: { id: FiltroAtraso; rotulo: string }[] = [
@@ -30,44 +43,125 @@ const FILTROS_ATRASO: { id: FiltroAtraso; rotulo: string }[] = [
   { id: "tudo", rotulo: "Tudo" },
 ];
 
+/** Recorta a lista na página pedida. A página é limitada ao total, para a lista não sumir quando encolhe. */
+function fatiar<T>(lista: T[], pagina: number, porPagina: number) {
+  const total = Math.max(1, Math.ceil(lista.length / porPagina));
+  const atual = Math.min(pagina, total);
+  return { total, atual, itens: lista.slice((atual - 1) * porPagina, atual * porPagina) };
+}
+
+/** "13 – 19 de dezembro" ou "28 de dezembro – 3 de janeiro" */
+function tituloSemana(dia: Date): string {
+  const ini = somarDias(dia, -dia.getDay());
+  const fim = somarDias(ini, 6);
+  const mesIni = ini.getMonth() !== fim.getMonth() ? ` de ${MESES[ini.getMonth()]}` : "";
+  return `${ini.getDate()}${mesIni} – ${fim.getDate()} de ${MESES[fim.getMonth()]}`;
+}
+
+function pilulaFiltro(ativo: boolean): string {
+  return `inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
+    ativo ? "border-accent bg-accent-soft text-ink" : "border-line text-ink-2 hover:bg-surface-2"
+  }`;
+}
+
+function Tecla({ children }: { children: React.ReactNode }) {
+  return (
+    <kbd className="mx-0.5 inline-grid min-w-5 place-items-center rounded border border-line bg-surface-2 px-1 font-sans text-[11px] text-ink-2">
+      {children}
+    </kbd>
+  );
+}
+
 export function Agenda() {
   const hoje = inicioDoDia();
   const agenda = useAgenda();
+  const [visao, setVisao] = useState<Visao>("mes");
   const [mesVisivel, setMesVisivel] = useState(new Date(hoje.getFullYear(), hoje.getMonth(), 1));
   const [diaSel, setDiaSel] = useState<Date>(hoje);
   const [form, setForm] = useState<{ aberto: boolean; tarefa: Tarefa | null }>({ aberto: false, tarefa: null });
   const [paraApagar, setParaApagar] = useState<Tarefa | null>(null);
   const [detalhe, setDetalhe] = useState<Tarefa | null>(null);
+  // lê da lista atual para o card refletir "concluir" e "reagendar" sem precisar reabrir
   const detalheAtual = detalhe ? (agenda.tarefas.find((t) => t.id === detalhe.id) ?? null) : null;
   const [filtroAtraso, setFiltroAtraso] = useState<FiltroAtraso>("tudo");
   const [pagAtrasadas, setPagAtrasadas] = useState(1);
   const [pagProximas, setPagProximas] = useState(1);
+  const [busca, setBusca] = useState("");
+  const [pagBusca, setPagBusca] = useState(1);
+  const [confirmarMover, setConfirmarMover] = useState(false);
+  const buscaRef = useRef<HTMLInputElement>(null);
+
+  const categorias = useCategorias();
+  const catPorId = new Map(categorias.lista.map((c) => [c.id, c]));
+  const catDe = (t: Tarefa) => (t.categoria_id === null ? null : (catPorId.get(t.categoria_id) ?? null));
+  const [filtroCat, setFiltroCat] = useState<number | null>(null);
+  // se a categoria filtrada for apagada, volta para "Todas"
+  const filtroCatValido = filtroCat !== null && catPorId.has(filtroCat) ? filtroCat : null;
+  const [gerenciarCats, setGerenciarCats] = useState(false);
+
+  // O filtro de categoria vale para o calendário e as listas; a busca procura em tudo.
+  const tarefasBase =
+    filtroCatValido === null ? agenda.tarefas : agenda.tarefas.filter((t) => t.categoria_id === filtroCatValido);
 
   const porDia = new Map<string, Tarefa[]>();
-  agenda.tarefas.forEach((t) => {
+  tarefasBase.forEach((t) => {
     const k = t.data_tarefa.slice(0, 10);
     porDia.set(k, [...(porDia.get(k) ?? []), t]);
   });
 
-  const mudarMes = (delta: number) =>
-    setMesVisivel(new Date(mesVisivel.getFullYear(), mesVisivel.getMonth() + delta, 1));
+  const abrirNovo = () => setForm({ aberto: true, tarefa: null });
+  const editar = (t: Tarefa) => setForm({ aberto: true, tarefa: t });
+
+  const selecionar = (d: Date) => {
+    setDiaSel(d);
+    if (d.getMonth() !== mesVisivel.getMonth() || d.getFullYear() !== mesVisivel.getFullYear()) {
+      setMesVisivel(new Date(d.getFullYear(), d.getMonth(), 1));
+    }
+  };
+
+  const criarNoDia = (d: Date) => {
+    selecionar(d);
+    abrirNovo();
+  };
 
   const irParaHoje = () => {
     setMesVisivel(new Date(hoje.getFullYear(), hoje.getMonth(), 1));
     setDiaSel(hoje);
   };
 
-  const primeiro = new Date(mesVisivel.getFullYear(), mesVisivel.getMonth(), 1);
-  const inicioGrade = somarDias(primeiro, -primeiro.getDay());
-  const diasNoMes = new Date(mesVisivel.getFullYear(), mesVisivel.getMonth() + 1, 0).getDate();
-  const semanas = Math.ceil((primeiro.getDay() + diasNoMes) / 7);
-  const celulas = Array.from({ length: semanas * 7 }, (_, i) => somarDias(inicioGrade, i));
+  const navegar = (delta: number) => {
+    if (visao === "mes") setMesVisivel(new Date(mesVisivel.getFullYear(), mesVisivel.getMonth() + delta, 1));
+    else selecionar(somarDias(diaSel, 7 * delta));
+  };
 
-  const tarefasDoDia = (porDia.get(isoDia(diaSel)) ?? []).sort(
+  const mudarVisao = (v: Visao) => {
+    setVisao(v);
+    if (v === "mes") setMesVisivel(new Date(diaSel.getFullYear(), diaSel.getMonth(), 1));
+  };
+
+  const soltarNoDia = (id: number, dia: string) => {
+    const t = agenda.tarefas.find((x) => x.id === id);
+    if (t) agenda.mover(t, dia);
+  };
+
+  // Dia selecionado
+  const tarefasDoDia = [...(porDia.get(isoDia(diaSel)) ?? [])].sort(
     (a, b) => Number(a.concluida) - Number(b.concluida),
   );
+  const feitasDoDia = tarefasDoDia.filter((t) => t.concluida).length;
 
-  const pendentes = agenda.tarefas.filter((t) => !t.concluida);
+  // Repetições previstas: cobre a grade do mês visível e a semana do dia selecionado
+  const inicioGradeMes = somarDias(mesVisivel, -mesVisivel.getDay());
+  const inicioSemana = somarDias(diaSel, -diaSel.getDay());
+  const previstas = projetarRepeticoes(
+    tarefasBase,
+    inicioGradeMes < inicioSemana ? inicioGradeMes : inicioSemana,
+    somarDias(inicioGradeMes, 41) > somarDias(inicioSemana, 6) ? somarDias(inicioGradeMes, 41) : somarDias(inicioSemana, 6),
+  );
+  const previstasDoDia = previstas.get(isoDia(diaSel)) ?? [];
+
+  // Atrasadas e próximas
+  const pendentes = tarefasBase.filter((t) => !t.concluida);
   const atrasadas = pendentes
     .filter((t) => lerData(t.data_tarefa) < hoje)
     .sort((a, b) => a.data_tarefa.localeCompare(b.data_tarefa));
@@ -84,20 +178,49 @@ export function Agenda() {
     diasAtraso === null
       ? atrasadas
       : atrasadas.filter((t) => lerData(t.data_tarefa) >= somarDias(hoje, -diasAtraso));
-  const totalPagAtrasadas = Math.max(1, Math.ceil(atrasadasFiltradas.length / POR_PAGINA));
-  const paginaAtrasadas = Math.min(pagAtrasadas, totalPagAtrasadas);
-  const visiveisAtrasadas = atrasadasFiltradas.slice(
-    (paginaAtrasadas - 1) * POR_PAGINA,
-    paginaAtrasadas * POR_PAGINA,
-  );
+  const pagA = fatiar(atrasadasFiltradas, pagAtrasadas, POR_PAGINA);
+  const pagP = fatiar(proximas, pagProximas, POR_PAGINA);
 
-  const totalPagProximas = Math.max(1, Math.ceil(proximas.length / POR_PAGINA));
-  const paginaProximas = Math.min(pagProximas, totalPagProximas);
-  const visiveisProximas = proximas.slice((paginaProximas - 1) * POR_PAGINA, paginaProximas * POR_PAGINA);
+  // Busca (ignora maiúsculas e acentos, procura no título e nos detalhes)
+  const termo = normalizarBusca(busca.trim());
+  const resultados = termo
+    ? agenda.tarefas
+        .filter((t) => normalizarBusca(`${t.titulo} ${t.descricao ?? ""}`).includes(termo))
+        .sort((a, b) => b.data_tarefa.localeCompare(a.data_tarefa))
+    : [];
+  const pagB = fatiar(resultados, pagBusca, POR_PAGINA_BUSCA);
 
-  const selecionar = (d: Date) => {
-    setDiaSel(d);
-    if (d.getMonth() !== mesVisivel.getMonth()) setMesVisivel(new Date(d.getFullYear(), d.getMonth(), 1));
+  // Atalhos de teclado. Sem lista de dependências: o efeito sempre enxerga o estado atual.
+  useEffect(() => {
+    const aoTeclar = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const alvo = e.target as HTMLElement | null;
+      if (alvo?.closest("input, textarea, select, [contenteditable='true']")) return;
+      if (form.aberto || detalhe || paraApagar || confirmarMover || gerenciarCats) return;
+      const k = e.key.toLowerCase();
+      if (k === "n") {
+        e.preventDefault();
+        abrirNovo();
+      } else if (k === "t") irParaHoje();
+      else if (k === "m") mudarVisao("mes");
+      else if (k === "s") mudarVisao("semana");
+      else if (e.key === "ArrowLeft") navegar(-1);
+      else if (e.key === "ArrowRight") navegar(1);
+      else if (e.key === "/") {
+        e.preventDefault();
+        buscaRef.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", aoTeclar);
+    return () => window.removeEventListener("keydown", aoTeclar);
+  });
+
+  const itemProps = {
+    aoAlternar: agenda.alternar,
+    aoEditar: editar,
+    aoApagar: setParaApagar,
+    aoVerDetalhes: setDetalhe,
+    arrastavel: true,
   };
 
   return (
@@ -106,9 +229,41 @@ export function Agenda() {
         titulo="Agenda"
         subtitulo="Seus compromissos, dia a dia."
         acoes={
-          <Botao onClick={() => setForm({ aberto: true, tarefa: null })}>
-            <Plus size={18} /> Novo compromisso
-          </Botao>
+          <>
+            <div className="relative w-full sm:w-60">
+              <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-3" />
+              <input
+                ref={buscaRef}
+                className="field !py-2 !pl-9 !pr-9 text-sm"
+                placeholder="Buscar compromissos"
+                aria-label="Buscar compromissos"
+                value={busca}
+                onChange={(e) => {
+                  setBusca(e.target.value);
+                  setPagBusca(1);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") {
+                    setBusca("");
+                    e.currentTarget.blur();
+                  }
+                }}
+              />
+              {busca && (
+                <button
+                  type="button"
+                  onClick={() => setBusca("")}
+                  aria-label="Limpar busca"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-ink-3 hover:text-ink"
+                >
+                  <X size={14} />
+                </button>
+              )}
+            </div>
+            <Botao onClick={abrirNovo}>
+              <Plus size={18} /> Novo compromisso
+            </Botao>
+          </>
         }
       />
 
@@ -118,90 +273,127 @@ export function Agenda() {
         </div>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
-        <Painel className="p-4 sm:p-6">
-          <div className="flex items-center justify-between gap-2 mb-5">
+      {termo && (
+        <Painel className="mb-6 p-5 sm:p-6">
+          <h2 className="section-title">
+            Resultados para "{busca.trim()}"{" "}
+            <span className="ml-1 rounded-full bg-surface-2 px-2 py-0.5 text-xs font-semibold tabular align-middle text-ink-3">
+              {resultados.length}
+            </span>
+          </h2>
+          {resultados.length === 0 ? (
+            <p className="text-sm text-ink-3 mt-3">Nenhum compromisso com esse texto.</p>
+          ) : (
+            <ul className="divide-y divide-line mt-2">
+              {pagB.itens.map((t) => (
+                <TarefaItem key={t.id} tarefa={t} mostrarData {...itemProps} categoria={catDe(t)} />
+              ))}
+            </ul>
+          )}
+          <Paginacao pagina={pagB.atual} total={pagB.total} aoMudar={setPagBusca} />
+        </Painel>
+      )}
+
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
+        {/* Calendário */}
+        <Painel className="p-4 sm:p-6 min-w-0">
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
             <h2 className="font-display text-2xl font-bold tracking-tight">
-              {capitalizar(MESES[mesVisivel.getMonth()])}{" "}
-              <span className="text-ink-3 font-semibold">{mesVisivel.getFullYear()}</span>
+              {visao === "mes" ? capitalizar(MESES[mesVisivel.getMonth()]) : tituloSemana(diaSel)}{" "}
+              <span className="text-ink-3 font-semibold">
+                {visao === "mes" ? mesVisivel.getFullYear() : diaSel.getFullYear()}
+              </span>
             </h2>
-            <div className="flex items-center gap-1">
-              <Botao variante="fantasma" tamanho="sm" onClick={irParaHoje}>
-                Hoje
-              </Botao>
-              <BotaoIcone rotulo="Mês anterior" onClick={() => mudarMes(-1)}>
-                <ChevronLeft size={20} />
-              </BotaoIcone>
-              <BotaoIcone rotulo="Próximo mês" onClick={() => mudarMes(1)}>
-                <ChevronRight size={20} />
-              </BotaoIcone>
+            <div className="flex flex-wrap items-center gap-2">
+              <Abas abas={VISOES} atual={visao} aoMudar={mudarVisao} />
+              <div className="flex items-center gap-1">
+                <Botao variante="fantasma" tamanho="sm" onClick={irParaHoje}>
+                  Hoje
+                </Botao>
+                <BotaoIcone rotulo={visao === "mes" ? "Mês anterior" : "Semana anterior"} onClick={() => navegar(-1)}>
+                  <ChevronLeft size={20} />
+                </BotaoIcone>
+                <BotaoIcone rotulo={visao === "mes" ? "Próximo mês" : "Próxima semana"} onClick={() => navegar(1)}>
+                  <ChevronRight size={20} />
+                </BotaoIcone>
+              </div>
             </div>
           </div>
 
-          <div className="grid grid-cols-7 text-center text-xs font-semibold text-ink-3 mb-2">
-            {DIAS_SEMANA_CURTO.map((d) => (
-              <div key={d}>{d}</div>
-            ))}
+          {/* Filtro por categoria */}
+          <div className="mb-4 flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label="Filtrar por categoria">
+            {categorias.lista.length > 0 && (
+              <>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={filtroCatValido === null}
+                  onClick={() => setFiltroCat(null)}
+                  className={pilulaFiltro(filtroCatValido === null)}
+                >
+                  Todas
+                </button>
+                {categorias.lista.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={filtroCatValido === c.id}
+                    onClick={() => setFiltroCat(filtroCatValido === c.id ? null : c.id)}
+                    className={pilulaFiltro(filtroCatValido === c.id)}
+                  >
+                    <span className="h-2 w-2 rounded-full" style={{ backgroundColor: CORES_CATEGORIA[c.cor].hex }} />
+                    {c.nome}
+                  </button>
+                ))}
+              </>
+            )}
+            <button
+              type="button"
+              onClick={() => setGerenciarCats(true)}
+              className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium text-ink-3 hover:bg-surface-2 hover:text-ink"
+            >
+              <Tag size={13} /> {categorias.lista.length > 0 ? "Editar categorias" : "Criar categorias"}
+            </button>
           </div>
 
-          <div className="grid grid-cols-7 gap-1">
-            {celulas.map((dia) => {
-              const k = isoDia(dia);
-              const lista = porDia.get(k) ?? [];
-              const foraDoMes = dia.getMonth() !== mesVisivel.getMonth();
-              const ehHoje = mesmoDia(dia, hoje);
-              const sel = mesmoDia(dia, diaSel);
-              const abertas = lista.filter((t) => !t.concluida);
-              return (
-                <button
-                  key={k}
-                  onClick={() => selecionar(dia)}
-                  onDoubleClick={() => {
-                    selecionar(dia);
-                    setForm({ aberto: true, tarefa: null });
-                  }}
-                  aria-label={`${dia.getDate()} de ${MESES[dia.getMonth()]}${lista.length ? `, ${lista.length} compromisso(s)` : ""}`}
-                  aria-pressed={sel}
-                  className={`relative text-left rounded-xl p-1.5 sm:p-2 min-h-14 sm:min-h-[88px] flex flex-col transition-colors border ${
-                    sel
-                      ? "border-accent bg-accent-soft"
-                      : "border-transparent hover:bg-surface-2"
-                  } ${foraDoMes ? "opacity-40" : ""}`}
-                >
-                  <span
-                    className={`tabular text-sm font-semibold w-7 h-7 grid place-items-center rounded-full ${
-                      ehHoje ? "bg-accent text-accent-ink" : "text-ink"
-                    }`}
-                  >
-                    {dia.getDate()}
-                  </span>
-                  <span className="hidden sm:flex flex-col gap-0.5 mt-1 w-full">
-                    {lista.slice(0, 2).map((t) => (
-                      <span
-                        key={t.id}
-                        className={`truncate text-[11px] leading-tight rounded px-1 py-0.5 ${
-                          t.concluida ? "text-ink-3 line-through" : "bg-gold-soft text-ink"
-                        }`}
-                      >
-                        {t.titulo}
-                      </span>
-                    ))}
-                    {lista.length > 2 && <span className="text-[11px] text-ink-3 px-1">+{lista.length - 2}</span>}
-                  </span>
-                  {abertas.length > 0 && (
-                    <span className="sm:hidden absolute bottom-1.5 left-1/2 -translate-x-1/2 flex gap-0.5">
-                      {abertas.slice(0, 3).map((t) => (
-                        <span key={t.id} className="w-1 h-1 rounded-full bg-gold" />
-                      ))}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-          <p className="hidden sm:block text-xs text-ink-3 mt-3">Dica: dois cliques num dia criam um compromisso nele.</p>
+          {visao === "mes" ? (
+            <CalendarioMes
+              mesVisivel={mesVisivel}
+              diaSel={diaSel}
+              hoje={hoje}
+              porDia={porDia}
+              aoSelecionar={selecionar}
+              aoCriarNoDia={criarNoDia}
+              aoAbrir={setDetalhe}
+              aoSoltar={soltarNoDia}
+              previstas={previstas}
+              catPorId={catPorId}
+            />
+          ) : (
+            <CalendarioSemana
+              diaSel={diaSel}
+              hoje={hoje}
+              porDia={porDia}
+              aoSelecionar={selecionar}
+              aoCriarNoDia={criarNoDia}
+              aoAbrir={setDetalhe}
+              aoSoltar={soltarNoDia}
+              previstas={previstas}
+              catPorId={catPorId}
+            />
+          )}
+
+          <p className="hidden sm:block text-xs leading-relaxed text-ink-3 mt-4">
+            Arraste um compromisso para outro dia para reagendar. Dois cliques num dia criam um compromisso nele.
+            <br />
+            Atalhos: <Tecla>N</Tecla> novo · <Tecla>T</Tecla> hoje · <Tecla>M</Tecla>
+            <Tecla>S</Tecla> mês ou semana · <Tecla>←</Tecla>
+            <Tecla>→</Tecla> navegar · <Tecla>/</Tecla> buscar
+          </p>
         </Painel>
 
+        {/* Dia selecionado */}
         <Painel className="flex flex-col p-5 sm:p-6">
           <div className="flex items-start justify-between gap-3">
             <div>
@@ -213,39 +405,80 @@ export function Agenda() {
             </div>
             <BotaoIcone
               rotulo="Adicionar neste dia"
-              onClick={() => setForm({ aberto: true, tarefa: null })}
+              onClick={abrirNovo}
               className="bg-accent-soft !text-accent-text hover:!bg-accent hover:!text-accent-ink"
             >
               <Plus size={19} />
             </BotaoIcone>
           </div>
-          {tarefasDoDia.length === 0 ? (
+
+          {tarefasDoDia.length > 0 && (
+            <div className="mt-4">
+              <div className="mb-1.5 flex justify-between text-xs text-ink-3">
+                <span>
+                  {feitasDoDia} de {tarefasDoDia.length} feito(s)
+                </span>
+                <span className="tabular">{Math.round((feitasDoDia / tarefasDoDia.length) * 100)}%</span>
+              </div>
+              <Progresso valor={(feitasDoDia / tarefasDoDia.length) * 100} cor="bg-good" />
+            </div>
+          )}
+
+          <AdicaoRapida dataPadrao={diaSel} aoAdicionar={(d) => agenda.salvar(d)} />
+
+          {tarefasDoDia.length === 0 && previstasDoDia.length === 0 ? (
             <Vazio icone={<CalendarCheck2 size={28} />} titulo="Dia livre" texto="Nada marcado para este dia." />
           ) : (
             <ul className="divide-y divide-line mt-3">
               {tarefasDoDia.map((t) => (
-                <TarefaItem
-                  key={t.id}
-                  tarefa={t}
-                  aoAlternar={agenda.alternar}
-                  aoEditar={(x) => setForm({ aberto: true, tarefa: x })}
-                  aoApagar={setParaApagar}
-                  aoVerDetalhes={setDetalhe}
-                />
+                <TarefaItem key={t.id} tarefa={t} {...itemProps} categoria={catDe(t)} />
               ))}
             </ul>
+          )}
+
+          {previstasDoDia.length > 0 && (
+            <div className="mt-3">
+              <p className="text-xs font-medium text-ink-3 mb-1.5">Repetições previstas</p>
+              <ul className="space-y-1">
+                {previstasDoDia.map((t) => (
+                  <li key={t.id}>
+                    <button
+                      type="button"
+                      onClick={() => setDetalhe(t)}
+                      className="flex w-full items-center gap-2 rounded-lg border border-dashed border-line px-2.5 py-1.5 text-left text-sm text-ink-2 hover:bg-surface-2"
+                    >
+                      <Repeat size={14} className="shrink-0 text-ink-3" />
+                      {t.hora_inicio && <span className="tabular font-semibold">{t.hora_inicio.slice(0, 5)}</span>}
+                      <span className="truncate">{t.titulo}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-1.5 text-xs text-ink-3">Aparecem de verdade quando o anterior for concluído.</p>
+            </div>
           )}
         </Painel>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px] mt-6">
-        <Painel className="p-5 sm:p-6">
-          <h2 className="section-title">
-            Ficaram para trás{" "}
-            <span className={`ml-1 rounded-full px-2 py-0.5 text-xs font-semibold tabular align-middle ${atrasadas.length ? "bg-bad-soft text-bad" : "bg-surface-2 text-ink-3"}`}>
-              {atrasadasFiltradas.length}
-            </span>
-          </h2>
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px] mt-6">
+        <Painel className="p-5 sm:p-6 min-w-0">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="section-title">
+              Ficaram para trás{" "}
+              <span
+                className={`ml-1 rounded-full px-2 py-0.5 text-xs font-semibold tabular align-middle ${
+                  atrasadas.length ? "bg-bad-soft text-bad" : "bg-surface-2 text-ink-3"
+                }`}
+              >
+                {atrasadasFiltradas.length}
+              </span>
+            </h2>
+            {atrasadasFiltradas.length > 0 && (
+              <Botao variante="secundario" tamanho="sm" onClick={() => setConfirmarMover(true)}>
+                <CalendarClock size={15} /> Mover para hoje
+              </Botao>
+            )}
+          </div>
           {atrasadas.length > 0 && (
             <div className="mt-3">
               <p className="text-xs font-medium text-ink-3 mb-1.5">Filtrar por atraso</p>
@@ -265,13 +498,14 @@ export function Agenda() {
             <p className="text-sm text-ink-3 mt-3">Nenhuma tarefa atrasada nesse período.</p>
           ) : (
             <ul className="divide-y divide-line mt-2">
-              {visiveisAtrasadas.map((t) => (
-                <TarefaItem key={t.id} tarefa={t} mostrarData aoAlternar={agenda.alternar} aoEditar={(x) => setForm({ aberto: true, tarefa: x })} aoApagar={setParaApagar} aoVerDetalhes={setDetalhe} />
+              {pagA.itens.map((t) => (
+                <TarefaItem key={t.id} tarefa={t} mostrarData {...itemProps} categoria={catDe(t)} />
               ))}
             </ul>
           )}
-          <Paginacao pagina={paginaAtrasadas} total={totalPagAtrasadas} aoMudar={setPagAtrasadas} />
+          <Paginacao pagina={pagA.atual} total={pagA.total} aoMudar={setPagAtrasadas} />
         </Painel>
+
         <Painel className="p-5 sm:p-6">
           <h2 className="section-title">
             Próximos 30 dias{" "}
@@ -283,12 +517,12 @@ export function Agenda() {
             <p className="text-sm text-ink-3 mt-3">Nada no horizonte.</p>
           ) : (
             <ul className="divide-y divide-line mt-2">
-              {visiveisProximas.map((t) => (
-                <TarefaItem key={t.id} tarefa={t} mostrarData aoAlternar={agenda.alternar} aoEditar={(x) => setForm({ aberto: true, tarefa: x })} aoApagar={setParaApagar} aoVerDetalhes={setDetalhe} />
+              {pagP.itens.map((t) => (
+                <TarefaItem key={t.id} tarefa={t} mostrarData {...itemProps} categoria={catDe(t)} />
               ))}
             </ul>
           )}
-          <Paginacao pagina={paginaProximas} total={totalPagProximas} aoMudar={setPagProximas} />
+          <Paginacao pagina={pagP.atual} total={pagP.total} aoMudar={setPagProximas} />
         </Painel>
       </div>
 
@@ -297,6 +531,8 @@ export function Agenda() {
         tarefa={form.tarefa}
         dataPadrao={isoDia(diaSel)}
         aoFechar={() => setForm({ aberto: false, tarefa: null })}
+        categorias={categorias.lista}
+        aoCriarCategoria={categorias.criar}
         aoSalvar={async (d) => {
           if (await agenda.salvar(d, form.tarefa)) setForm({ aberto: false, tarefa: null });
         }}
@@ -307,11 +543,56 @@ export function Agenda() {
         aoAlternar={agenda.alternar}
         aoEditar={(t) => {
           setDetalhe(null);
-          setForm({ aberto: true, tarefa: t });
+          editar(t);
         }}
         aoApagar={(t) => {
           setDetalhe(null);
           setParaApagar(t);
+        }}
+        aoMover={agenda.mover}
+        categoria={detalheAtual ? catDe(detalheAtual) : null}
+        aoDuplicar={(t) => {
+          setDetalhe(null);
+          agenda.duplicar(t);
+        }}
+      />
+      <Modal
+        aberto={confirmarMover}
+        aoFechar={() => setConfirmarMover(false)}
+        titulo="Mover para hoje?"
+        largura="max-w-sm"
+      >
+        <p className="text-ink-2 mb-5">
+          {atrasadasFiltradas.length === 1
+            ? "1 compromisso atrasado vai para hoje."
+            : `${atrasadasFiltradas.length} compromissos atrasados vão para hoje.`}
+        </p>
+        <div className="flex gap-2 justify-end">
+          <Botao variante="secundario" onClick={() => setConfirmarMover(false)}>
+            Cancelar
+          </Botao>
+          <Botao
+            onClick={() => {
+              agenda.moverVarias(atrasadasFiltradas, isoDia(hoje));
+              setConfirmarMover(false);
+              setPagAtrasadas(1);
+            }}
+          >
+            Mover
+          </Botao>
+        </div>
+      </Modal>
+      <GerenciarCategorias
+        aberto={gerenciarCats}
+        aoFechar={() => setGerenciarCats(false)}
+        categorias={categorias.lista}
+        aoCriar={categorias.criar}
+        aoAtualizar={categorias.atualizar}
+        aoApagar={async (c) => {
+          const ok = await categorias.apagar(c);
+          // o banco tirou a categoria dos compromissos; busca a lista de novo para refletir
+          if (ok) await agenda.recarregar();
+          return ok;
         }}
       />
       <Confirmar

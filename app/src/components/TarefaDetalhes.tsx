@@ -1,7 +1,8 @@
-import { Check, Pencil, Trash2 } from "lucide-react";
+import { Check, Clock, Copy, Pencil, Repeat, Trash2 } from "lucide-react";
 import { Modal, Botao } from "./ui";
-import type { Tarefa } from "../lib/types";
-import { capitalizar, dataLonga, inicioDoDia, lerData, relativo } from "../lib/format";
+import type { Categoria, Tarefa } from "../lib/types";
+import { CORES_CATEGORIA, ROTULOS_RECORRENCIA, textoHorario } from "../lib/agenda";
+import { capitalizar, dataLonga, inicioDoDia, isoDia, lerData, relativo, somarDias } from "../lib/format";
 
 export function TarefaDetalhes({
   tarefa,
@@ -9,13 +10,26 @@ export function TarefaDetalhes({
   aoAlternar,
   aoEditar,
   aoApagar,
+  aoMover,
+  aoDuplicar,
+  categoria,
 }: {
+  categoria?: Categoria | null;
   tarefa: Tarefa | null;
   aoFechar: () => void;
   aoAlternar: (t: Tarefa) => void;
   aoEditar: (t: Tarefa) => void;
   aoApagar: (t: Tarefa) => void;
+  /** Sem ele, a seção "Reagendar" não aparece. */
+  aoMover?: (t: Tarefa, data: string) => void;
+  aoDuplicar?: (t: Tarefa) => void;
 }) {
+  const hoje = inicioDoDia();
+  const atalhos = [
+    { rotulo: "Hoje", data: isoDia(hoje) },
+    { rotulo: "Amanhã", data: isoDia(somarDias(hoje, 1)) },
+    { rotulo: "Próxima segunda", data: isoDia(somarDias(hoje, (1 - hoje.getDay() + 7) % 7 || 7)) },
+  ];
   const atrasada = !!tarefa && !tarefa.concluida && lerData(tarefa.data_tarefa) < inicioDoDia();
   const status = !tarefa
     ? null
@@ -49,6 +63,25 @@ export function TarefaDetalhes({
               </span>
               <span className="text-ink-3"> · {dataLonga(lerData(tarefa.data_tarefa))}</span>
             </p>
+            <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-2">
+              <span className="inline-flex items-center gap-1.5">
+                <Clock size={14} /> {textoHorario(tarefa) ?? "Dia inteiro"}
+              </span>
+              {tarefa.recorrencia && (
+                <span className="inline-flex items-center gap-1.5">
+                  <Repeat size={14} /> {ROTULOS_RECORRENCIA[tarefa.recorrencia]}
+                </span>
+              )}
+              {categoria && (
+                <span className="inline-flex items-center gap-1.5">
+                  <span
+                    className="h-2.5 w-2.5 rounded-full"
+                    style={{ backgroundColor: CORES_CATEGORIA[categoria.cor].hex }}
+                  />
+                  {categoria.nome}
+                </span>
+              )}
+            </p>
           </div>
 
           <div className="mt-4">
@@ -58,6 +91,29 @@ export function TarefaDetalhes({
             </p>
           </div>
 
+          {aoMover && (
+            <div className="mt-4">
+              <p className="text-sm font-semibold text-ink-2">Reagendar</p>
+              <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                {atalhos
+                  .filter((a) => a.data !== tarefa.data_tarefa.slice(0, 10))
+                  .map((a) => (
+                    <Botao key={a.rotulo} variante="secundario" tamanho="sm" onClick={() => aoMover(tarefa, a.data)}>
+                      {a.rotulo}
+                    </Botao>
+                  ))}
+                <input
+                  type="date"
+                  aria-label="Escolher outra data"
+                  title="Escolher outra data"
+                  className="field !w-auto !py-1.5 text-sm"
+                  value={tarefa.data_tarefa.slice(0, 10)}
+                  onChange={(e) => e.target.value && aoMover(tarefa, e.target.value)}
+                />
+              </div>
+            </div>
+          )}
+
           <div className="mt-6 flex flex-wrap items-center justify-end gap-2 border-t border-line pt-4">
             <Botao onClick={() => aoAlternar(tarefa)}>
               <Check size={16} /> {tarefa.concluida ? "Desmarcar" : "Concluir"}
@@ -65,6 +121,11 @@ export function TarefaDetalhes({
             <Botao variante="secundario" onClick={() => aoEditar(tarefa)}>
               <Pencil size={16} /> Editar
             </Botao>
+            {aoDuplicar && (
+              <Botao variante="secundario" onClick={() => aoDuplicar(tarefa)}>
+                <Copy size={16} /> Duplicar
+              </Botao>
+            )}
             <Botao variante="fantasma" className="!text-bad hover:!bg-bad-soft" onClick={() => aoApagar(tarefa)}>
               <Trash2 size={16} /> Apagar
             </Botao>
