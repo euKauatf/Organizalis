@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef } from "react";
+import { createPortal } from "react-dom";
 import { X, Loader2, ChevronLeft, ChevronRight } from "lucide-react";
 
 type Variante = "primario" | "secundario" | "fantasma" | "perigo";
@@ -90,26 +91,34 @@ export function Modal({
 }) {
   const id = useId();
   const painel = useRef<HTMLDivElement>(null);
+  const fechar = useRef(aoFechar);
+
+  useEffect(() => {
+    fechar.current = aoFechar;
+  });
 
   useEffect(() => {
     if (!aberto) return;
     const anterior = document.activeElement as HTMLElement | null;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && aoFechar();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && fechar.current();
     window.addEventListener("keydown", onKey);
-    setTimeout(() => {
-      const alvo = painel.current?.querySelector<HTMLElement>(
-        "[autofocus], input, textarea, select, button:not([data-fechar])",
-      );
+    const espera = setTimeout(() => {
+      const caixa = painel.current;
+      if (!caixa || caixa.contains(document.activeElement)) return;
+      const alvo =
+        caixa.querySelector<HTMLElement>("input:not([type=hidden]), textarea, select") ??
+        caixa.querySelector<HTMLElement>("button:not([data-fechar])");
       alvo?.focus();
     }, 10);
     return () => {
+      clearTimeout(espera);
       window.removeEventListener("keydown", onKey);
       anterior?.focus?.();
     };
-  }, [aberto, aoFechar]);
+  }, [aberto]);
 
   if (!aberto) return null;
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-leaf/45 backdrop-blur-[2px] anim-fade"
       onMouseDown={(e) => e.target === e.currentTarget && aoFechar()}
@@ -131,7 +140,8 @@ export function Modal({
         </div>
         <div className="px-6 pb-6 pt-2">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -221,6 +231,7 @@ export function Abas<T extends string>({
       {abas.map((a) => (
         <button
           key={a.id}
+          type="button"
           role="tab"
           aria-selected={atual === a.id}
           onClick={() => aoMudar(a.id)}
