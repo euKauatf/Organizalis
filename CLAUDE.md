@@ -41,6 +41,7 @@ Cada área costuma ser uma sessão separada. Quando uma mudança atravessar áre
 | Financeiro | `app/src/pages/Financeiro.tsx`, `app/src/components/financeiro/` | `api/routers/financas.py` |
 | Anotações | `app/src/pages/Anotacao.tsx` | `api/routers/anotacoes.py` |
 | Estudos e Alemão | `app/src/pages/Estudos.tsx`, `app/src/pages/Alemao.tsx` | `api/routers/estudos.py`, `api/ia.py` |
+| Notas rápidas | `app/src/components/notas-rapidas/` (montado no `AppShell`, rascunhos no localStorage) | usa `api/routers/anotacoes.py` |
 | Configurações | `app/src/pages/Configuracoes.tsx`, `app/src/lib/prefs.ts`, `app/src/components/layout/PrefsSync.tsx` | — |
 | Geral | `app/src/App.tsx`, `app/src/components/layout/`, `app/src/components/ui/`, `app/src/lib/` (api, hooks, types, armazenamento) | `api/main.py`, `api/database.py`, `api/ia.py` |
 
@@ -54,6 +55,11 @@ Cada área costuma ser uma sessão separada. Quando uma mudança atravessar áre
 - O repositório está no meio de uma reorganização (vários arquivos deletados e novos ainda não versionados). Não restaure nem apague arquivos sem perguntar.
 
 ## Pontos de atenção conhecidos
+
+- O editor de anotações (`app/src/components/anotacoes/useEditorRico.tsx`, `extensoes.ts`, `BarraFerramentas.tsx`) é usado também pelas Notas rápidas. Mudanças nele valem para os dois.
+- Imagens das anotações são enviadas para `POST /api/anotacoes/imagens` e ficam em `api/envios/` (servidas em `/arquivos` por `api/main.py`). Na migração para Rust, essa rota e a pasta precisam ir junto.
+- Nota solta (só no app desktop): a rota `/nota-rapida` abre numa janela Tauri própria (rótulo `nota-rapida`, sem moldura, transparente, efeito acrílico, sempre por cima), criada pelo front em `app/src/components/notas-rapidas/desktop.ts`. As permissões estão em `desktop/src-tauri/capabilities/default.json`. No navegador o botão de soltar não aparece. O atalho Ctrl+Shift+Espaço é global no desktop: registrado em `desktop/src-tauri/src/lib.rs` (plugin global-shortcut), que emite `atalho-nota-rapida` para o front. As janelas compartilham as notas pelo localStorage (`useSalvo` ouve o evento `storage`).
+- O modo foco (`app/src/lib/foco.ts`) esconde o menu lateral do `AppShell`; o editor de anotação desliga o modo ao sair da página.
 
 - A Agenda já é servida pela API em Rust (`desktop/src-tauri/src/api/agenda.rs`), na porta 8001. O front manda `/api/agenda*` para `VITE_API_AGENDA_URL` (padrão `http://localhost:8001`) em `app/src/lib/api.ts`. Para a Agenda funcionar, o app desktop precisa estar rodando (`npx tauri dev` em `desktop\`), porque é ele que sobe a API Rust. O resto continua na API Python (8000). Plano completo em `desktop/PLANO_MIGRACAO.md`.
 
