@@ -1,0 +1,557 @@
+import { useState } from "react";
+import { ArrowDown, ArrowUp, Download, Search, X } from "lucide-react";
+import { Painel, Botao, Vazio, Confirmar } from "../../ui";
+import { useToast } from "../../ui/Toast";
+import { api, mensagemDeErro } from "../../../lib/api";
+import { dinheiro } from "../../../lib/format";
+import {
+  baixarArquivo,
+  lancamentosEmCsv,
+  lerValor,
+  origemLancamento,
+  rotuloTipo,
+  valorParaCampo,
+  type Cartao,
+  type CategoriaFin,
+  type Conta,
+  type Lancamento,
+  type LancamentoDados,
+} from "../../../lib/financas";
+
+type Coluna = "data" | "descricao" | "categoria" | "origem" | "tipo" | "valor" | "situacao";
+type Campo = "descricao" | "categoria" | "valor" | "data";
+type FiltroTipo = "todos" | "entrada" | "saida" | "transferencia" | "cartao" | "previstos";
+
+const COLUNAS: { id: Coluna; rotulo: string; classe?: string }[] = [
+  { id: "data", rotulo: "Data", classe: "w-[104px]" },
+  { id: "descricao", rotulo: "Descrição" },
+  { id: "categoria", rotulo: "Categoria", classe: "w-[150px]" },
+  { id: "origem", rotulo: "Conta ou cartão", classe: "w-[170px]" },
+  { id: "tipo", rotulo: "Tipo", classe: "w-[110px]" },
+  { id: "valor", rotulo: "Valor", classe: "w-[130px] text-right" },
+  { id: "situacao", rotulo: "Situação", classe: "w-[100px]" },
+];
+
+function editavel(l: Lancamento): boolean {
+  return !l.cartao_id && !l.meta_id && l.tipo !== "pagamento_fatura";
+}
+
+function valorComSinal(l: Lancamento): number {
+  if (l.tipo === "entrada") return l.valor;
+  if (l.tipo === "saida") return -l.valor;
+  return 0;
+}
+
+export function TabelaLancamentos({
+  lancamentos,
+  contas,
+  categorias,
+  cartoes,
+  mes,
+  aoNovo,
+  aoEditar,
+  aoMudar,
+}: {
+  lancamentos: Lancamento[];
+  contas: Conta[];
+  categorias: CategoriaFin[];
+  cartoes: Cartao[];
+  mes: string;
+  aoNovo: () => void;
+  aoEditar: (l: Lancamento) => void;
+  aoMudar: () => void;
+}) {
+  const toast = useToast();
+  const [busca, setBusca] = useState("");
+  const [tipo, setTipo] = useState<FiltroTipo>("todos");
+  const [origem, setOrigem] = useState("");
+  const [categoria, setCategoria] = useState("");
+  const [ordem, setOrdem] = useState<{ coluna: Coluna; desc: boolean }>({ coluna: "data", desc: true });
+  const [selecionados, setSelecionados] = useState<Set<number>>(new Set());
+  const [celula, setCelula] = useState<{ id: number; campo: Campo } | null>(null);
+  const [rascunho, setRascunho] = useState("");
+  const [apagarLote, setApagarLote] = useState(false);
+  const [ocupado, setOcupado] = useState(false);
+
+  const nomeCategoria = (id: number | null) => categorias.find((c) => c.id === id)?.nome ?? "";
+  const q = busca.trim().toLowerCase();
+
+  const visiveis = lancamentos.filter((l) => {
+    if (tipo === "previstos" && l.pago) return false;
+    if (tipo === "cartao" && !(l.cartao_id && l.tipo === "saida")) return false;
+    if (tipo === "saida" && (l.tipo !== "saida" || l.cartao_id)) return false;
+    if ((tipo === "entrada" || tipo === "transferencia") && l.tipo !== tipo) return false;
+    if (origem) {
+      const id = Number(origem.slice(2));
+      if (origem.startsWith("c:") && l.conta_id !== id && l.conta_destino_id !== id) return false;
+      if (origem.startsWith("k:") && l.cartao_id !== id) return false;
+    }
+    if (categoria === "sem" ? l.categoria_id !== null || l.tipo === "transferencia" : categoria && l.categoria_id !== Number(categoria)) return false;
+    if (!q) return true;
+    return [l.descricao, nomeCategoria(l.categoria_id), l.observacao ?? ""].some((t) => t.toLowerCase().includes(q));
+  });
+
+  const chave = (l: Lancamento): string | number => {
+    switch (ordem.coluna) {
+      case "data":
+        return l.data + String(l.id).padStart(9, "0");
+      case "descricao":
+        return l.descricao.toLowerCase();
+      case "categoria":
+        return nomeCategoria(l.categoria_id).toLowerCase();
+      case "origem":
+        return origemLancamento(l, contas, cartoes).toLowerCase();
+      case "tipo":
+        return rotuloTipo(l);
+      case "valor":
+        return l.valor;
+      case "situacao":
+        return l.pago ? 1 : 0;
+    }
+  };
+  const ordenados = [...visiveis].sort((a, b) => {
+    const x = chave(a);
+    const y = chave(b);
+    const r = typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y), "pt-BR");
+    return ordem.desc ? -r : r;
+  });
+
+  const idsVisiveis = ordenados.map((l) => l.id);
+  const marcados = idsVisiveis.filter((id) => selecionados.has(id));
+  const todosMarcados = marcados.length > 0 && marcados.length === idsVisiveis.length;
+  const entradas = visiveis.filter((l) => l.tipo === "entrada").reduce((s, l) => s + l.valor, 0);
+  const saidas = visiveis.filter((l) => l.tipo === "saida").reduce((s, l) => s + l.valor, 0);
+  const filtrando = q || tipo !== "todos" || origem || categoria;
+
+  const ordenar = (coluna: Coluna) =>
+    setOrdem((o) => (o.coluna === coluna ? { coluna, desc: !o.desc } : { coluna, desc: coluna === "data" || coluna === "valor" }));
+
+  const alternar = (id: number) =>
+    setSelecionados((atual) => {
+      const novo = new Set(atual);
+      if (novo.has(id)) novo.delete(id);
+      else novo.add(id);
+      return novo;
+    });
+
+  const alternarTodos = () => setSelecionados(todosMarcados ? new Set() : new Set(idsVisiveis));
+
+  const abrirCelula = (l: Lancamento, campo: Campo) => {
+    if (!editavel(l)) {
+      if (l.cartao_id && l.tipo === "saida") aoEditar(l);
+      return;
+    }
+    if (campo === "categoria" && l.tipo === "transferencia") return;
+    setCelula({ id: l.id, campo });
+    setRascunho(
+      campo === "descricao"
+        ? l.descricao
+        : campo === "valor"
+          ? valorParaCampo(l.valor)
+          : campo === "data"
+            ? l.data.slice(0, 10)
+            : String(l.categoria_id ?? ""),
+    );
+  };
+
+  const salvarCelula = async (l: Lancamento, valorNovo = rascunho) => {
+    if (!celula) return;
+    const campo = celula.campo;
+    setCelula(null);
+    const dados: LancamentoDados = {
+      tipo: l.tipo as LancamentoDados["tipo"],
+      descricao: l.descricao,
+      valor: l.valor,
+      data: l.data.slice(0, 10),
+      categoria_id: l.categoria_id,
+      conta_id: l.conta_id,
+      conta_destino_id: l.conta_destino_id,
+      pago: l.pago,
+      observacao: l.observacao,
+    };
+    if (campo === "descricao") {
+      if (!valorNovo.trim() || valorNovo.trim() === l.descricao) return;
+      dados.descricao = valorNovo.trim();
+    }
+    if (campo === "valor") {
+      const v = lerValor(valorNovo);
+      if (!(v > 0)) return toast("Valor inválido.", "erro");
+      if (Math.abs(v - l.valor) < 0.004) return;
+      dados.valor = v;
+    }
+    if (campo === "data") {
+      if (!valorNovo || valorNovo === l.data.slice(0, 10)) return;
+      dados.data = valorNovo;
+    }
+    if (campo === "categoria") {
+      const id = valorNovo ? Number(valorNovo) : null;
+      if (id === l.categoria_id) return;
+      dados.categoria_id = id;
+    }
+    try {
+      await api(`/api/financas/lancamentos/${l.id}`, { method: "PUT", body: dados });
+      if (campo === "data" && !dados.data.startsWith(mes)) toast("Data alterada. O lançamento foi para outro mês.");
+      aoMudar();
+    } catch (e) {
+      toast(mensagemDeErro(e), "erro");
+    }
+  };
+
+  const alternarPago = async (l: Lancamento) => {
+    if (l.cartao_id || l.tipo === "pagamento_fatura") return;
+    try {
+      await api(`/api/financas/lancamentos/${l.id}/pagar`, { method: "PUT", body: { pago: !l.pago } });
+      aoMudar();
+    } catch (e) {
+      toast(mensagemDeErro(e), "erro");
+    }
+  };
+
+  const emLote = async (acao: "apagar" | "categoria" | "pagar", categoriaId?: number | null) => {
+    if (ocupado || marcados.length === 0) return;
+    setOcupado(true);
+    try {
+      const r = await api<{ alterados: number }>("/api/financas/lancamentos/lote", {
+        method: "POST",
+        body: { acao, ids: marcados, categoria_id: categoriaId ?? null },
+      });
+      const n = r.alterados;
+      toast(
+        acao === "apagar"
+          ? `${n} ${n === 1 ? "lançamento apagado" : "lançamentos apagados"}.`
+          : acao === "pagar"
+            ? n === 0
+              ? "Nenhum previsto entre os selecionados."
+              : `${n} ${n === 1 ? "marcado como pago" : "marcados como pagos"}.`
+            : n === 0
+              ? "Nenhum lançamento combina com o tipo dessa categoria."
+              : `Categoria trocada em ${n} ${n === 1 ? "lançamento" : "lançamentos"}.`,
+      );
+      if (acao === "apagar") setSelecionados(new Set());
+      aoMudar();
+    } catch (e) {
+      toast(mensagemDeErro(e), "erro");
+    } finally {
+      setOcupado(false);
+    }
+  };
+
+  const exportar = () => {
+    baixarArquivo(`lancamentos-${mes}.csv`, lancamentosEmCsv(ordenados, contas, categorias, cartoes));
+    toast(`${ordenados.length} ${ordenados.length === 1 ? "lançamento exportado" : "lançamentos exportados"}.`);
+  };
+
+  const ativasCat = categorias.filter((c) => !c.arquivada);
+  const marcadosComParcela = lancamentos.filter((l) => marcados.includes(l.id) && l.parcela_total).length;
+
+  const campoEditando = (l: Lancamento, campo: Campo) => celula?.id === l.id && celula.campo === campo;
+  const teclas = (l: Lancamento) => (e: React.KeyboardEvent) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      salvarCelula(l);
+    }
+    if (e.key === "Escape") {
+      e.preventDefault();
+      setCelula(null);
+    }
+  };
+
+  return (
+    <Painel className="p-4 sm:p-6">
+      <div className="flex flex-col xl:flex-row gap-2 mb-4">
+        <div className="relative flex-1 min-w-0">
+          <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-3" />
+          <input
+            className="field !pl-9 !py-2 text-sm"
+            placeholder="Buscar descrição, categoria ou observação"
+            value={busca}
+            onChange={(e) => setBusca(e.target.value)}
+            aria-label="Buscar lançamentos"
+          />
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-3 xl:flex gap-2">
+          <select className="field !py-2 text-sm xl:!w-auto" value={tipo} onChange={(e) => setTipo(e.target.value as FiltroTipo)} aria-label="Tipo">
+            <option value="todos">Todos os tipos</option>
+            <option value="saida">Saídas da conta</option>
+            <option value="cartao">Compras no cartão</option>
+            <option value="entrada">Entradas</option>
+            <option value="transferencia">Transferências</option>
+            <option value="previstos">Só previstos</option>
+          </select>
+          <select className="field !py-2 text-sm xl:!w-auto" value={origem} onChange={(e) => setOrigem(e.target.value)} aria-label="Conta ou cartão">
+            <option value="">Contas e cartões</option>
+            {contas.map((c) => (
+              <option key={c.id} value={`c:${c.id}`}>
+                {c.nome}
+              </option>
+            ))}
+            {cartoes.length > 0 && (
+              <optgroup label="Cartões">
+                {cartoes.map((c) => (
+                  <option key={c.id} value={`k:${c.id}`}>
+                    {c.nome}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+          </select>
+          <select className="field !py-2 text-sm xl:!w-auto col-span-2 sm:col-span-1" value={categoria} onChange={(e) => setCategoria(e.target.value)} aria-label="Categoria">
+            <option value="">Todas as categorias</option>
+            <option value="sem">Sem categoria</option>
+            {categorias.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.nome}
+              </option>
+            ))}
+          </select>
+        </div>
+        <Botao variante="secundario" onClick={exportar} disabled={ordenados.length === 0}>
+          <Download size={16} /> CSV
+        </Botao>
+      </div>
+
+      {marcados.length > 0 && (
+        <div className="sticky top-3 z-10 mb-3 flex flex-wrap items-center gap-2 rounded-xl bg-surface-2 px-3 py-2 shadow-[0_4px_16px_rgb(0_0_0/0.08)]">
+          <span className="text-sm font-semibold mr-1">
+            {marcados.length} {marcados.length === 1 ? "selecionado" : "selecionados"}
+          </span>
+          <select
+            className="field !py-1.5 !w-auto text-sm"
+            value=""
+            disabled={ocupado}
+            onChange={(e) => {
+              if (!e.target.value) return;
+              emLote("categoria", e.target.value === "sem" ? null : Number(e.target.value));
+            }}
+            aria-label="Mudar categoria dos selecionados"
+          >
+            <option value="">Mudar categoria…</option>
+            <option value="sem">Sem categoria</option>
+            <optgroup label="Saída">
+              {ativasCat
+                .filter((c) => c.tipo === "saida")
+                .map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.nome}
+                  </option>
+                ))}
+            </optgroup>
+            <optgroup label="Entrada">
+              {ativasCat
+                .filter((c) => c.tipo === "entrada")
+                .map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.nome}
+                  </option>
+                ))}
+            </optgroup>
+          </select>
+          <Botao variante="secundario" tamanho="sm" onClick={() => emLote("pagar")} disabled={ocupado}>
+            Marcar como pago
+          </Botao>
+          <Botao variante="secundario" tamanho="sm" className="!text-bad" onClick={() => setApagarLote(true)} disabled={ocupado}>
+            Apagar
+          </Botao>
+          <button
+            onClick={() => setSelecionados(new Set())}
+            className="ml-auto inline-flex items-center gap-1 text-sm text-ink-2 hover:text-ink min-h-9 px-2"
+          >
+            <X size={15} /> Limpar
+          </button>
+        </div>
+      )}
+
+      {lancamentos.length === 0 ? (
+        <Vazio titulo="Nenhum lançamento neste mês" acao={<Botao onClick={aoNovo}>Adicionar lançamento</Botao>} />
+      ) : (
+        <>
+          <div className="overflow-x-auto -mx-4 sm:mx-0">
+            <table className="w-full min-w-[900px] text-sm border-separate border-spacing-0">
+              <thead>
+                <tr className="text-left text-xs text-ink-3">
+                  <th className="w-10 pl-4 sm:pl-2 pb-2 border-b border-line">
+                    <input
+                      type="checkbox"
+                      className="w-4 h-4 accent-[var(--accent)]"
+                      checked={todosMarcados}
+                      ref={(el) => {
+                        if (el) el.indeterminate = marcados.length > 0 && !todosMarcados;
+                      }}
+                      onChange={alternarTodos}
+                      aria-label="Selecionar todos"
+                    />
+                  </th>
+                  {COLUNAS.map((c) => (
+                    <th
+                      key={c.id}
+                      className={`pb-2 px-2 font-semibold border-b border-line ${c.classe ?? ""}`}
+                      aria-sort={ordem.coluna === c.id ? (ordem.desc ? "descending" : "ascending") : "none"}
+                    >
+                      <button
+                        onClick={() => ordenar(c.id)}
+                        className={`inline-flex items-center gap-1 hover:text-ink ${ordem.coluna === c.id ? "text-ink" : ""}`}
+                      >
+                        {c.rotulo}
+                        {ordem.coluna === c.id && (ordem.desc ? <ArrowDown size={12} /> : <ArrowUp size={12} />)}
+                      </button>
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {ordenados.map((l) => {
+                  const marcado = selecionados.has(l.id);
+                  const pode = editavel(l);
+                  const sinal = valorComSinal(l);
+                  const celulaClasse = `px-2 py-2 border-b border-line ${pode ? "cursor-text hover:bg-surface-2/70" : ""}`;
+                  const daVez = ativasCat.filter((c) => c.tipo === l.tipo || c.id === l.categoria_id);
+                  return (
+                    <tr key={l.id} className={marcado ? "bg-accent-soft" : ""}>
+                      <td className="pl-4 sm:pl-2 py-2 border-b border-line">
+                        <input
+                          type="checkbox"
+                          className="w-4 h-4 accent-[var(--accent)]"
+                          checked={marcado}
+                          onChange={() => alternar(l.id)}
+                          aria-label={`Selecionar ${l.descricao}`}
+                        />
+                      </td>
+                      <td className={`${celulaClasse} tabular whitespace-nowrap`} onClick={() => !campoEditando(l, "data") && abrirCelula(l, "data")}>
+                        {campoEditando(l, "data") ? (
+                          <input
+                            autoFocus
+                            type="date"
+                            className="field !py-1 !px-1.5 text-sm"
+                            value={rascunho}
+                            onChange={(e) => setRascunho(e.target.value)}
+                            onBlur={() => salvarCelula(l)}
+                            onKeyDown={teclas(l)}
+                          />
+                        ) : (
+                          l.data.slice(8, 10) + "/" + l.data.slice(5, 7)
+                        )}
+                      </td>
+                      <td className={celulaClasse} onClick={() => !campoEditando(l, "descricao") && abrirCelula(l, "descricao")}>
+                        {campoEditando(l, "descricao") ? (
+                          <input
+                            autoFocus
+                            maxLength={120}
+                            className="field !py-1 !px-1.5 text-sm"
+                            value={rascunho}
+                            onChange={(e) => setRascunho(e.target.value)}
+                            onBlur={() => salvarCelula(l)}
+                            onKeyDown={teclas(l)}
+                          />
+                        ) : (
+                          <span className="block max-w-[320px] truncate font-medium" title={l.observacao ?? undefined}>
+                            {l.descricao}
+                          </span>
+                        )}
+                      </td>
+                      <td className={celulaClasse} onClick={() => !campoEditando(l, "categoria") && abrirCelula(l, "categoria")}>
+                        {campoEditando(l, "categoria") ? (
+                          <select
+                            autoFocus
+                            className="field !py-1 !px-1.5 text-sm"
+                            value={rascunho}
+                            onChange={(e) => salvarCelula(l, e.target.value)}
+                            onBlur={() => setCelula(null)}
+                            onKeyDown={teclas(l)}
+                          >
+                            <option value="">Sem categoria</option>
+                            {daVez.map((c) => (
+                              <option key={c.id} value={c.id}>
+                                {c.nome}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <span className={`block truncate ${l.categoria_id ? "" : "text-ink-3"}`}>
+                            {l.tipo === "transferencia" || l.tipo === "pagamento_fatura" ? "—" : nomeCategoria(l.categoria_id) || "Sem categoria"}
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-2 py-2 border-b border-line text-ink-2">
+                        <span className="block truncate max-w-[170px]">{origemLancamento(l, contas, cartoes)}</span>
+                      </td>
+                      <td className="px-2 py-2 border-b border-line text-ink-2 whitespace-nowrap">{rotuloTipo(l)}</td>
+                      <td
+                        className={`${celulaClasse} text-right tabular font-semibold whitespace-nowrap ${
+                          sinal > 0 ? "text-good" : sinal < 0 ? "" : "text-ink-2"
+                        }`}
+                        onClick={() => !campoEditando(l, "valor") && abrirCelula(l, "valor")}
+                      >
+                        {campoEditando(l, "valor") ? (
+                          <input
+                            autoFocus
+                            inputMode="decimal"
+                            className="field !py-1 !px-1.5 text-sm text-right tabular"
+                            value={rascunho}
+                            onChange={(e) => setRascunho(e.target.value)}
+                            onBlur={() => salvarCelula(l)}
+                            onKeyDown={teclas(l)}
+                          />
+                        ) : (
+                          <>
+                            {sinal > 0 ? "+ " : sinal < 0 ? "− " : ""}
+                            {dinheiro(l.valor)}
+                          </>
+                        )}
+                      </td>
+                      <td className="px-2 py-2 border-b border-line">
+                        {l.cartao_id || l.tipo === "pagamento_fatura" ? (
+                          <span className="text-xs text-ink-3">{l.tipo === "pagamento_fatura" ? "Pago" : "Na fatura"}</span>
+                        ) : (
+                          <button
+                            onClick={() => alternarPago(l)}
+                            title={l.pago ? "Marcar como previsto" : "Marcar como pago"}
+                            className={`text-[11px] font-semibold uppercase tracking-wide rounded px-1.5 py-0.5 ${
+                              l.pago ? "text-good bg-good-soft" : "text-gold bg-gold-soft"
+                            }`}
+                          >
+                            {l.pago ? "Pago" : "Previsto"}
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm text-ink-2 tabular">
+            <span>
+              {ordenados.length} de {lancamentos.length} {lancamentos.length === 1 ? "lançamento" : "lançamentos"}
+              {filtrando ? " (filtrados)" : ""}
+            </span>
+            <span className="flex gap-4">
+              <span className="text-good font-semibold">+ {dinheiro(entradas)}</span>
+              <span className="font-semibold">− {dinheiro(saidas)}</span>
+              <span className={entradas - saidas >= 0 ? "text-good font-semibold" : "text-bad font-semibold"}>
+                = {dinheiro(entradas - saidas)}
+              </span>
+            </span>
+          </div>
+          <p className="mt-2 text-xs text-ink-3">
+            Clique numa célula para editar. Compras no cartão abrem o formulário, porque mudar uma parcela refaz a compra toda.
+          </p>
+        </>
+      )}
+
+      <Confirmar
+        aberto={apagarLote}
+        titulo={`Apagar ${marcados.length} ${marcados.length === 1 ? "lançamento" : "lançamentos"}?`}
+        texto={
+          marcadosComParcela > 0
+            ? "Compras parceladas selecionadas saem inteiras, com todas as parcelas. Os saldos são recalculados."
+            : "Eles saem do histórico e os saldos são recalculados."
+        }
+        aoCancelar={() => setApagarLote(false)}
+        aoConfirmar={() => {
+          setApagarLote(false);
+          emLote("apagar");
+        }}
+      />
+    </Painel>
+  );
+}
