@@ -24,11 +24,14 @@ export function AdicaoRapida({
 
   const enviar = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!titulo) return;
+    if (!titulo || salvando) return;
     setSalvando(true);
-    const ok = await aoAdicionar({ titulo, descricao: "", data_tarefa: isoDia(destino), hora_inicio: hora });
-    setSalvando(false);
-    if (ok) setTexto("");
+    try {
+      const ok = await aoAdicionar({ titulo, descricao: "", data_tarefa: isoDia(destino), hora_inicio: hora });
+      if (ok) setTexto("");
+    } finally {
+      setSalvando(false);
+    }
   };
 
   return (
@@ -40,6 +43,7 @@ export function AdicaoRapida({
           onChange={(e) => setTexto(e.target.value)}
           placeholder='Ex.: "Dentista sexta 14h"'
           aria-label="Adicionar compromisso rápido"
+          disabled={salvando}
         />
         <Botao type="submit" tamanho="sm" carregando={salvando} disabled={!titulo} aria-label="Adicionar">
           {!salvando && <Plus size={16} />}

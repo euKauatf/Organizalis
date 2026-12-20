@@ -48,7 +48,7 @@ export function BotaoIcone({
       aria-label={rotulo}
       title={rotulo}
       {...props}
-      className={`inline-grid place-items-center w-9 h-9 rounded-lg text-ink-3 hover:text-ink hover:bg-surface-2 transition-colors ${className}`}
+      className={`inline-grid place-items-center h-11 w-11 md:h-9 md:w-9 rounded-lg text-ink-3 hover:text-ink hover:bg-surface-2 transition-colors ${className}`}
     >
       {children}
     </button>
@@ -192,13 +192,15 @@ export function Painel({
   children,
   className = "",
   as: Tag = "section",
+  id,
 }: {
   children: React.ReactNode;
   className?: string;
   as?: "section" | "div" | "article";
+  id?: string;
 }) {
   return (
-    <Tag className={`bg-surface border border-line rounded-2xl ${className}`}>{children}</Tag>
+    <Tag id={id} className={`bg-surface border border-line rounded-2xl ${className}`}>{children}</Tag>
   );
 }
 

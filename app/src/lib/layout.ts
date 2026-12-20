@@ -127,11 +127,11 @@ export const MODELOS: ModeloDef[] = [
     nome: "Dia a dia",
     descricao: "Tarefas, finanças, próximos dias, Alemão e o verso.",
     caixas: [
-      { tipo: "hoje", cs: 8, rs: 7 },
-      { tipo: "financas", cs: 4, rs: 7 },
+      { tipo: "hoje", cs: 8, rs: 6 },
+      { tipo: "financas", cs: 4, rs: 5 },
       { tipo: "semana", cs: 8, rs: 5 },
       { tipo: "alemao", cs: 4, rs: 5 },
-      { tipo: "verso", cs: 12, rs: 5 },
+      { tipo: "verso", cs: 12, rs: 4 },
     ],
   },
   {

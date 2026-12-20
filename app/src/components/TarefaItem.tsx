@@ -1,6 +1,6 @@
 import { Check, Clock, Pencil, Repeat, Trash2 } from "lucide-react";
 import type { Categoria, Tarefa } from "../lib/types";
-import { relativo, inicioDoDia, lerData } from "../lib/format";
+import { capitalizar, relativo, inicioDoDia, lerData } from "../lib/format";
 import { CORES_CATEGORIA, iniciarArraste, ROTULOS_RECORRENCIA, textoHorario } from "../lib/agenda";
 
 export function TarefaItem({
@@ -39,13 +39,17 @@ export function TarefaItem({
         role="checkbox"
         aria-checked={tarefa.concluida}
         aria-label={tarefa.concluida ? `Desmarcar "${tarefa.titulo}"` : `Concluir "${tarefa.titulo}"`}
-        className={`mt-0.5 shrink-0 w-[22px] h-[22px] rounded-full border-2 grid place-items-center transition-colors ${
-          tarefa.concluida
-            ? "bg-good border-good text-white"
-            : "border-ink-3/60 hover:border-good hover:bg-good-soft"
-        }`}
+        className="-m-2.5 h-11 w-11 shrink-0 grid place-items-center"
       >
-        {tarefa.concluida && <Check size={13} strokeWidth={3} />}
+        <span
+          className={`w-[22px] h-[22px] rounded-full border-2 grid place-items-center transition-colors ${
+            tarefa.concluida
+              ? "bg-good border-good text-white"
+              : "border-ink-3/60 hover:border-good hover:bg-good-soft"
+          }`}
+        >
+          {tarefa.concluida && <Check size={13} strokeWidth={3} />}
+        </span>
       </button>
 
       <div
@@ -73,10 +77,9 @@ export function TarefaItem({
           // cada pedaço fica inteiro numa linha (nowrap); o conjunto quebra entre eles
           <p className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-sm">
             {mostrarData && (
-              <span
-                className={`whitespace-nowrap ${atrasada ? "text-bad font-semibold" : "text-ink-2 font-medium"}`}
-              >
-                {atrasada ? `Atrasada, ${relativo(tarefa.data_tarefa)}` : relativo(tarefa.data_tarefa)}
+              <span className="inline-flex items-center gap-1.5 whitespace-nowrap font-medium text-ink-2">
+                {atrasada && <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full bg-bad" />}
+                {atrasada ? `Atrasada, ${relativo(tarefa.data_tarefa)}` : capitalizar(relativo(tarefa.data_tarefa))}
               </span>
             )}
             {horario && (
@@ -112,7 +115,7 @@ export function TarefaItem({
           <button
             onClick={() => aoEditar(tarefa)}
             aria-label={`Editar "${tarefa.titulo}"`}
-            className="p-1.5 rounded-md text-ink-3 hover:text-ink hover:bg-surface-2"
+            className="grid h-11 w-11 place-items-center rounded-md text-ink-3 hover:text-ink hover:bg-surface-2 md:h-auto md:w-auto md:p-1.5"
           >
             <Pencil size={15} />
           </button>
@@ -121,7 +124,7 @@ export function TarefaItem({
           <button
             onClick={() => aoApagar(tarefa)}
             aria-label={`Apagar "${tarefa.titulo}"`}
-            className="p-1.5 rounded-md text-ink-3 hover:text-bad hover:bg-bad-soft"
+            className="grid h-11 w-11 place-items-center rounded-md text-ink-3 hover:text-bad hover:bg-bad-soft md:h-auto md:w-auto md:p-1.5"
           >
             <Trash2 size={15} />
           </button>

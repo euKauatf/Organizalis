@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useLocation } from "react-router-dom";
 import { ChevronLeft, ChevronRight, Plus, CalendarCheck2, Search, X, CalendarClock, Repeat, Tag } from "lucide-react";
 import {
   CabecalhoPagina,
@@ -21,10 +22,16 @@ import { CalendarioSemana } from "../components/agenda/CalendarioSemana";
 import { AdicaoRapida } from "../components/agenda/AdicaoRapida";
 import { GerenciarCategorias } from "../components/agenda/GerenciarCategorias";
 import { CORES_CATEGORIA, normalizarBusca, projetarRepeticoes, useAgenda, useCategorias } from "../lib/agenda";
-import { capitalizar, inicioDoDia, isoDia, lerData, MESES, relativo, somarDias } from "../lib/format";
+import { capitalizar, inicioDoDia, isoDia, lerData, MESES, somarDias } from "../lib/format";
 import type { Tarefa } from "../lib/types";
 
 const DIA_SEMANA_LONGO = new Intl.DateTimeFormat("pt-BR", { weekday: "long" });
+
+function textoProgresso(feitas: number, total: number): string {
+  if (feitas === total) return "Tudo concluído";
+  if (feitas === 0) return "Nenhum concluído ainda";
+  return `${feitas} de ${total} concluído${total === 1 ? "" : "s"}`;
+}
 
 const POR_PAGINA = 5;
 const POR_PAGINA_BUSCA = 8;
@@ -73,6 +80,10 @@ function Tecla({ children }: { children: React.ReactNode }) {
 }
 
 export function Agenda() {
+  const { hash } = useLocation();
+  useEffect(() => {
+    if (hash === "#atrasadas") document.getElementById("atrasadas")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [hash]);
   const hoje = inicioDoDia();
   const agenda = useAgenda();
   const [visao, setVisao] = useState<Visao>("mes");
@@ -234,7 +245,7 @@ export function Agenda() {
               <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-3" />
               <input
                 ref={buscaRef}
-                className="field !py-2 !pl-9 !pr-9 text-sm"
+                className="field !py-2 !pl-9 !pr-9 text-sm min-h-11 md:min-h-0"
                 placeholder="Buscar compromissos"
                 aria-label="Buscar compromissos"
                 value={busca}
@@ -300,7 +311,7 @@ export function Agenda() {
           <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
             <h2 className="font-display text-2xl font-bold tracking-tight">
               {visao === "mes" ? capitalizar(MESES[mesVisivel.getMonth()]) : tituloSemana(diaSel)}{" "}
-              <span className="text-ink-3 font-semibold">
+              <span>
                 {visao === "mes" ? mesVisivel.getFullYear() : diaSel.getFullYear()}
               </span>
             </h2>
@@ -351,7 +362,7 @@ export function Agenda() {
             <button
               type="button"
               onClick={() => setGerenciarCats(true)}
-              className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium text-ink-3 hover:bg-surface-2 hover:text-ink"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-line px-3 py-1 text-xs font-semibold text-ink-2 hover:bg-surface-2 hover:text-ink md:min-h-0"
             >
               <Tag size={13} /> {categorias.lista.length > 0 ? "Editar categorias" : "Criar categorias"}
             </button>
@@ -397,7 +408,6 @@ export function Agenda() {
         <Painel className="flex flex-col p-5 sm:p-6">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <p className="text-sm font-semibold text-accent-text">{capitalizar(relativo(isoDia(diaSel)))}</p>
               <h2 className="font-display text-2xl font-bold tracking-tight">
                 {diaSel.getDate()} de {MESES[diaSel.getMonth()]}
               </h2>
@@ -416,7 +426,7 @@ export function Agenda() {
             <div className="mt-4">
               <div className="mb-1.5 flex justify-between text-xs text-ink-3">
                 <span>
-                  {feitasDoDia} de {tarefasDoDia.length} feito(s)
+                  {textoProgresso(feitasDoDia, tarefasDoDia.length)}
                 </span>
                 <span className="tabular">{Math.round((feitasDoDia / tarefasDoDia.length) * 100)}%</span>
               </div>
@@ -461,10 +471,10 @@ export function Agenda() {
       </div>
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px] mt-6">
-        <Painel className="p-5 sm:p-6 min-w-0">
+        <Painel id="atrasadas" className="p-5 sm:p-6 min-w-0">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="section-title">
-              Ficaram para trás{" "}
+              Atrasadas{" "}
               <span
                 className={`ml-1 rounded-full px-2 py-0.5 text-xs font-semibold tabular align-middle ${
                   atrasadas.length ? "bg-bad-soft text-bad" : "bg-surface-2 text-ink-3"
@@ -495,7 +505,7 @@ export function Agenda() {
           {atrasadas.length === 0 ? (
             <p className="text-sm text-ink-3 mt-3">Nada atrasado. Bom trabalho.</p>
           ) : atrasadasFiltradas.length === 0 ? (
-            <p className="text-sm text-ink-3 mt-3">Nenhuma tarefa atrasada nesse período.</p>
+            <p className="text-sm text-ink-3 mt-3">Nenhum compromisso atrasado nesse período.</p>
           ) : (
             <ul className="divide-y divide-line mt-2">
               {pagA.itens.map((t) => (
@@ -514,7 +524,7 @@ export function Agenda() {
             </span>
           </h2>
           {proximas.length === 0 ? (
-            <p className="text-sm text-ink-3 mt-3">Nada no horizonte.</p>
+            <p className="text-sm text-ink-3 mt-3">Nada marcado nos próximos 30 dias.</p>
           ) : (
             <ul className="divide-y divide-line mt-2">
               {pagP.itens.map((t) => (

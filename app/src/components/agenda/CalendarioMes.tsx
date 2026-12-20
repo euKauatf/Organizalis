@@ -79,7 +79,7 @@ export function CalendarioMes({
                 emCima
                   ? "border-accent border-dashed bg-accent-soft"
                   : sel
-                    ? "border-accent bg-accent-soft"
+                    ? "border-transparent bg-accent-soft"
                     : "border-transparent hover:bg-surface-2"
               } ${foraDoMes && !emCima ? "opacity-40" : ""}`}
             >

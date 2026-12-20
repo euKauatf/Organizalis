@@ -46,6 +46,7 @@ export function Home() {
   const hoje = inicioDoDia(agora);
   const agenda = useAgenda();
   const [rapida, setRapida] = useState("");
+  const [enviandoRapida, setEnviandoRapida] = useState(false);
   const [editando, setEditando] = useState(false);
   const [editTarefa, setEditTarefa] = useState<Tarefa | null>(null);
   const [detalhe, setDetalhe] = useState<Tarefa | null>(null);
@@ -88,9 +89,14 @@ export function Home() {
   const adicionarRapida = async (e: React.FormEvent) => {
     e.preventDefault();
     const titulo = rapida.trim();
-    if (!titulo) return;
-    const ok = await agenda.salvar({ titulo, descricao: "", data_tarefa: hojeISO() });
-    if (ok) setRapida("");
+    if (!titulo || enviandoRapida) return;
+    setEnviandoRapida(true);
+    try {
+      const ok = await agenda.salvar({ titulo, descricao: "", data_tarefa: hojeISO() });
+      if (ok) setRapida("");
+    } finally {
+      setEnviandoRapida(false);
+    }
   };
 
   const entradas = financas.dados.transacoes
@@ -111,15 +117,24 @@ export function Home() {
   const pendentesHoje = deHoje.filter((t) => !t.concluida).length;
   const partes = [
     pendentesHoje > 0
-      ? `${pendentesHoje} ${pendentesHoje === 1 ? "coisa" : "coisas"} para hoje`
+      ? `${pendentesHoje} ${pendentesHoje === 1 ? "compromisso" : "compromissos"} para hoje`
       : deHoje.length > 0
         ? "Tudo de hoje está feito"
         : "Nada marcado para hoje",
   ];
-  if (atrasadas.length > 0) {
-    partes.push(`${atrasadas.length} ${atrasadas.length === 1 ? "ficou" : "ficaram"} para trás`);
-  }
-  const resumo = agenda.carregando ? "Carregando seu dia…" : partes.join(", e ") + ".";
+  const resumo = agenda.carregando ? (
+    "Carregando seu dia…"
+  ) : (
+    <>
+      {partes.join(". ")}
+      {atrasadas.length > 0 && (
+        <>
+          . <Link to="/agenda#atrasadas" className="font-semibold text-accent-text underline-offset-2 hover:underline">{atrasadas.length} {atrasadas.length === 1 ? "atrasada" : "atrasadas"}</Link>
+        </>
+      )}
+      .
+    </>
+  );
 
   const reordenar = (ids: string[]) =>
     setLayoutSalvo((atual) => {
@@ -186,7 +201,7 @@ export function Home() {
           <div className="flex min-h-0 flex-1 flex-col">
             <div className="mb-3 flex items-center justify-between">
               <h2 className="section-title">Hoje</h2>
-              <Link to="/agenda" className="text-sm font-semibold text-accent-text underline-offset-2 hover:underline">
+              <Link to="/agenda" className="inline-flex min-h-11 items-center text-sm font-semibold text-accent-text underline-offset-2 hover:underline md:min-h-0">
                 Abrir agenda
               </Link>
             </div>
@@ -198,12 +213,12 @@ export function Home() {
                 onChange={(e) => setRapida(e.target.value)}
                 placeholder="Adicionar algo para hoje e apertar Enter"
                 aria-label="Nova tarefa para hoje"
-                disabled={editando}
+                disabled={editando || enviandoRapida}
               />
               <button
                 type="submit"
                 aria-label="Adicionar"
-                disabled={editando}
+                disabled={editando || enviandoRapida}
                 className="grid w-11 shrink-0 place-items-center rounded-[10px] bg-accent text-accent-ink hover:bg-accent-hover disabled:opacity-50"
               >
                 <Plus size={20} />
@@ -253,12 +268,19 @@ export function Home() {
           <div className="flex min-h-0 flex-1 flex-col">
             <div className="flex items-center justify-between">
               <h2 className="section-title">{capitalizar(MESES[mes - 1])}</h2>
-              <Link to="/financeiro" className="text-sm font-semibold text-accent-text underline-offset-2 hover:underline">
+              <Link to="/financeiro" className="inline-flex min-h-11 items-center text-sm font-semibold text-accent-text underline-offset-2 hover:underline md:min-h-0">
                 Finanças
               </Link>
             </div>
             {financas.erro ? (
-              <p className="mt-3 text-sm text-ink-3">Não deu para carregar as finanças agora.</p>
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+                <p className="text-sm text-ink-3">Não consegui carregar as finanças agora.</p>
+                <button type="button" onClick={financas.recarregar} className="text-sm font-semibold text-accent-text underline underline-offset-2">
+                  Tentar de novo
+                </button>
+              </div>
+            ) : financas.dados.transacoes.length === 0 ? (
+              <p className="mt-3 text-sm text-ink-3">Nenhum lançamento neste mês ainda.</p>
             ) : (
               <>
                 <p className="mt-3 text-sm text-ink-2">Saldo do mês</p>
@@ -498,8 +520,8 @@ function ProximasAgrupadas({
     <div className="space-y-4">
       {[...grupos.entries()].map(([dia, lista]) => (
         <div key={dia} className="grid gap-x-4 sm:grid-cols-[110px_1fr]">
-          <p className="pt-3 text-sm font-semibold capitalize text-ink-2">
-            {relativo(dia)}
+          <p className="pt-3 text-sm font-semibold text-ink-2">
+            {capitalizar(relativo(dia))}
             <span className="block text-xs font-normal text-ink-3">
               {lerData(dia).getDate()} de {MESES[lerData(dia).getMonth()]}
             </span>
