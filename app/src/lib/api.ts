@@ -19,7 +19,7 @@ export async function api<T = unknown>(
     });
   } catch {
     throw new ApiError(
-      `Sem conexão com a API em ${API_URL}. Confira se o servidor Python está rodando.`,
+      "Não consegui conectar ao servidor. Confira se ele está ligado e tente de novo.",
     );
   }
 
