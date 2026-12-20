@@ -1,16 +1,17 @@
-import { useCallback, useState } from "react";
+import { lazy, Suspense, useCallback, useState } from "react";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AppShell } from "./components/layout/AppShell";
 import { PrefsSync } from "./components/layout/PrefsSync";
 import { Splash } from "./components/layout/Splash";
 import { ToastProvider } from "./components/ui/Toast";
 import { Home } from "./pages/Home";
-import { Financeiro } from "./pages/Financeiro";
-import { Estudos } from "./pages/Estudos";
-import { Alemao } from "./pages/Alemao";
 import { Agenda } from "./pages/Agenda";
-import { Anotacao } from "./pages/Anotacao";
-import { Configuracoes } from "./pages/Configuracoes";
+
+const Financeiro = lazy(() => import("./pages/Financeiro").then((m) => ({ default: m.Financeiro })));
+const Estudos = lazy(() => import("./pages/Estudos").then((m) => ({ default: m.Estudos })));
+const Alemao = lazy(() => import("./pages/Alemao").then((m) => ({ default: m.Alemao })));
+const Anotacao = lazy(() => import("./pages/Anotacao").then((m) => ({ default: m.Anotacao })));
+const Configuracoes = lazy(() => import("./pages/Configuracoes").then((m) => ({ default: m.Configuracoes })));
 
 export default function App() {
   const [splashAtivo, setSplashAtivo] = useState(true);
@@ -25,12 +26,12 @@ export default function App() {
           <Route element={<AppShell />}>
             <Route path="/" element={<Home />} />
             <Route path="/agenda" element={<Agenda />} />
-            <Route path="/financeiro" element={<Financeiro />} />
-            <Route path="/anotacao" element={<Anotacao />} />
-            <Route path="/anotacao/:parentId" element={<Anotacao />} />
-            <Route path="/estudos" element={<Estudos />} />
-            <Route path="/estudos/alemao" element={<Alemao />} />
-            <Route path="/configuracoes" element={<Configuracoes />} />
+            <Route path="/financeiro" element={<Suspense fallback={null}><Financeiro /></Suspense>} />
+            <Route path="/anotacao" element={<Suspense fallback={null}><Anotacao /></Suspense>} />
+            <Route path="/anotacao/:parentId" element={<Suspense fallback={null}><Anotacao /></Suspense>} />
+            <Route path="/estudos" element={<Suspense fallback={null}><Estudos /></Suspense>} />
+            <Route path="/estudos/alemao" element={<Suspense fallback={null}><Alemao /></Suspense>} />
+            <Route path="/configuracoes" element={<Suspense fallback={null}><Configuracoes /></Suspense>} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
         </Routes>
