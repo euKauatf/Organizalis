@@ -22,6 +22,10 @@ Rodar tudo a partir de `app\`:
   - `types.ts`: interfaces dos dados que vêm da API. Mantenha-as alinhadas com os modelos Pydantic do backend.
   - `hooks.ts`, `armazenamento.ts`, `prefs.ts`, `format.ts`, `layout.ts`, `agenda.ts`, `verso.ts`, `imagem.ts`: utilitários de cada área.
 
+## Referências visuais
+
+Para qualquer mudança visual ou de movimento, use a skill `referencias-front` (`.claude/skills/referencias-front/`). Ela aponta como usar reactbits.dev, transitions.dev e tasteskill.dev como base.
+
 ## Convenções
 
 - Componentes em PascalCase, arquivos `.tsx`. Funções utilitárias em camelCase, arquivos `.ts`.

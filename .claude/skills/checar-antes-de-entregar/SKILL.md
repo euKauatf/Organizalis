@@ -28,7 +28,7 @@ Use este procedimento no fim de qualquer mudança em `app/` ou `api/`, antes de 
    - chamadas de API feitas com `fetch` direto, em vez de `api<T>()`;
    - código morto, importações não usadas e comentários que só repetem o código.
 
-   Se o usuário quiser uma revisão mais profunda, use a skill `code-reviewer`.
+   Se o usuário quiser uma revisão mais profunda, faça-a como um passo à parte, com a mesma leitura do diff, mais os critérios de segurança e de regras de negócio.
 
 5. **Relatar.** Liste cada verificação com o resultado: passou ou falhou, e a saída relevante se falhou. Diga claramente o que não foi possível rodar e por quê. Nunca afirme que está tudo certo sem ter rodado a checagem correspondente.
 
