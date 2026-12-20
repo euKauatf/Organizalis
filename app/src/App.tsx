@@ -11,10 +11,13 @@ const Financeiro = lazy(() => import("./pages/Financeiro").then((m) => ({ defaul
 const Estudos = lazy(() => import("./pages/Estudos").then((m) => ({ default: m.Estudos })));
 const Alemao = lazy(() => import("./pages/Alemao").then((m) => ({ default: m.Alemao })));
 const Anotacao = lazy(() => import("./pages/Anotacao").then((m) => ({ default: m.Anotacao })));
+const NotaSolta = lazy(() =>
+  import("./components/notas-rapidas/NotaSolta").then((m) => ({ default: m.NotaSolta })),
+);
 const Configuracoes = lazy(() => import("./pages/Configuracoes").then((m) => ({ default: m.Configuracoes })));
 
 export default function App() {
-  const [splashAtivo, setSplashAtivo] = useState(true);
+  const [splashAtivo, setSplashAtivo] = useState(() => window.location.pathname !== "/nota-rapida");
   const fecharSplash = useCallback(() => setSplashAtivo(false), []);
 
   return (
@@ -23,6 +26,7 @@ export default function App() {
       {splashAtivo && <Splash onFim={fecharSplash} />}
       <BrowserRouter>
         <Routes>
+          <Route path="/nota-rapida" element={<Suspense fallback={null}><NotaSolta /></Suspense>} />
           <Route element={<AppShell />}>
             <Route path="/" element={<Home />} />
             <Route path="/agenda" element={<Agenda />} />

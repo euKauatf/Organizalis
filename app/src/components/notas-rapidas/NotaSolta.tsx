@@ -1,0 +1,60 @@
+import { useEffect, type PointerEvent as EventoPonteiro } from "react";
+import { Pin, PinOff, X } from "lucide-react";
+import { useSalvo } from "../../lib/armazenamento";
+import { BotaoCabecalho, PainelNotas } from "./PainelNotas";
+import { arrastarEstaJanela, fecharEstaJanela, fixarEstaJanela } from "./desktop";
+import { CHAVE_NOTAS, NOTAS_PADRAO, garantirNota, type EstadoNotas } from "./notas";
+
+export function NotaSolta() {
+  const [estado, setEstado] = useSalvo<EstadoNotas>(CHAVE_NOTAS, NOTAS_PADRAO);
+
+  useEffect(() => {
+    const raiz = document.documentElement;
+    raiz.classList.add("janela-solta");
+    setEstado((atual) => garantirNota({ ...atual, solta: true, aberta: false }));
+    const aoSair = () => setEstado((atual) => ({ ...atual, solta: false }));
+    window.addEventListener("pagehide", aoSair);
+    return () => {
+      raiz.classList.remove("janela-solta");
+      window.removeEventListener("pagehide", aoSair);
+    };
+  }, [setEstado]);
+
+  useEffect(() => {
+    fixarEstaJanela(estado.fixada).catch(() => {});
+  }, [estado.fixada]);
+
+  const arrastar = (e: EventoPonteiro<HTMLDivElement>) => {
+    if (e.button !== 0 || (e.target as HTMLElement).closest("button")) return;
+    arrastarEstaJanela();
+  };
+
+  const fechar = async () => {
+    setEstado((atual) => ({ ...atual, solta: false }));
+    await fecharEstaJanela();
+  };
+
+  return (
+    <main className="vidro-solto flex h-screen flex-col overflow-hidden">
+      <PainelNotas
+        estado={estado}
+        setEstado={setEstado}
+        cabecalho={{ onPointerDown: arrastar, className: "cursor-default" }}
+        acoes={
+          <>
+            <BotaoCabecalho
+              rotulo={estado.fixada ? "Fixada por cima de tudo. Clique para soltar" : "Fixar por cima de tudo"}
+              ativo={estado.fixada}
+              onClick={() => setEstado((atual) => ({ ...atual, fixada: !atual.fixada }))}
+            >
+              {estado.fixada ? <Pin size={16} /> : <PinOff size={16} />}
+            </BotaoCabecalho>
+            <BotaoCabecalho rotulo="Fechar (Ctrl+Shift+Espaço)" onClick={fechar}>
+              <X size={17} />
+            </BotaoCabecalho>
+          </>
+        }
+      />
+    </main>
+  );
+}
