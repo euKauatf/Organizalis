@@ -72,9 +72,13 @@ export interface ItemAnotacao {
   emoji: string;
   cor: string;
   parent_id: number | null;
-  tipo: "pasta" | "arquivo";
+  tipo: TipoAnotacao;
   conteudo: string | null;
+  total_itens?: number;
+  data_criacao?: string;
 }
+
+export type TipoAnotacao = "pasta" | "arquivo" | "texto" | "imagem";
 
 export interface Palavra {
   id: number;
@@ -101,4 +105,10 @@ export interface ArquivoResumo {
   emoji: string;
   cor: string;
   parent_id: number | null;
+}
+
+export interface CaminhoAnotacao {
+  id: number;
+  titulo: string;
+  emoji: string;
 }

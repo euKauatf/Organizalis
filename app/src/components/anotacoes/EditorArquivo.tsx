@@ -1,0 +1,228 @@
+import { useEffect, useRef, useState } from "react";
+import { EditorContent } from "@tiptap/react";
+import { ArrowLeft, Maximize2, Minimize2 } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { BotaoIcone } from "../ui";
+import { useToast } from "../ui/Toast";
+import { Caminho } from "./Caminho";
+import { BarraFerramentas } from "./BarraFerramentas";
+import { SeletorAparencia } from "./SeletorAparencia";
+import { useEditorRico } from "./useEditorRico";
+import { api, mensagemDeErro } from "../../lib/api";
+import { definirModoFoco, useModoFoco } from "../../lib/foco";
+import type { CaminhoAnotacao, ItemAnotacao } from "../../lib/types";
+
+type Estado = "salvo" | "pendente" | "salvando" | "erro";
+
+const TEXTO_ESTADO: Record<Estado, string> = {
+  salvo: "Salvo",
+  pendente: "Editando…",
+  salvando: "Salvando…",
+  erro: "Não consegui salvar. Tentar de novo",
+};
+
+export function EditorArquivo({ item, caminho }: { item: ItemAnotacao; caminho: CaminhoAnotacao[] }) {
+  const navigate = useNavigate();
+  const toast = useToast();
+  const foco = useModoFoco();
+  const [estado, setEstado] = useState<Estado>("salvo");
+  const [titulo, setTitulo] = useState(item.titulo);
+  const [aparencia, setAparencia] = useState({ emoji: item.emoji, cor: item.cor });
+
+  const alterado = useRef(false);
+  const temporizador = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const tituloSalvo = useRef(item.titulo);
+
+  const gravar = async (html: string) => {
+    clearTimeout(temporizador.current);
+    alterado.current = false;
+    setEstado("salvando");
+    try {
+      await api(`/api/anotacoes/${item.id}`, { method: "PUT", body: { conteudo: html } });
+      setEstado(alterado.current ? "pendente" : "salvo");
+      return true;
+    } catch (erro) {
+      alterado.current = true;
+      setEstado("erro");
+      toast(mensagemDeErro(erro), "erro");
+      return false;
+    }
+  };
+
+  const rico = useEditorRico({
+    conteudo: item.conteudo ?? "",
+    rotulo: "Conteúdo da anotação",
+    aoAtualizar: (atualizado) => {
+      alterado.current = true;
+      setEstado("pendente");
+      clearTimeout(temporizador.current);
+      temporizador.current = setTimeout(() => gravar(atualizado.getHTML()), 1200);
+    },
+  });
+  const editor = rico.editor;
+
+  const salvarAgora = () => {
+    if (editor && (alterado.current || estado === "erro")) gravar(editor.getHTML());
+  };
+
+  const salvarCampos = async (campos: { titulo?: string; emoji?: string; cor?: string }) => {
+    try {
+      await api(`/api/anotacoes/${item.id}`, { method: "PUT", body: campos });
+      return true;
+    } catch (erro) {
+      toast(mensagemDeErro(erro), "erro");
+      return false;
+    }
+  };
+
+  useEffect(() => {
+    const aoSair = (evento: BeforeUnloadEvent) => {
+      if (!alterado.current) return;
+      evento.preventDefault();
+      if (editor) gravar(editor.getHTML());
+    };
+    const aoEsconder = () => {
+      if (document.visibilityState === "hidden" && alterado.current && editor) gravar(editor.getHTML());
+    };
+    window.addEventListener("beforeunload", aoSair);
+    document.addEventListener("visibilitychange", aoEsconder);
+    return () => {
+      window.removeEventListener("beforeunload", aoSair);
+      document.removeEventListener("visibilitychange", aoEsconder);
+    };
+  });
+
+  useEffect(() => {
+    return () => {
+      clearTimeout(temporizador.current);
+      if (alterado.current && editor) {
+        api(`/api/anotacoes/${item.id}`, { method: "PUT", body: { conteudo: editor.getHTML() } }).catch(() => {});
+      }
+    };
+  }, [item.id, editor]);
+
+  useEffect(() => {
+    if (!foco) return;
+    const aoTeclar = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector("[role=dialog]")) {
+        definirModoFoco(false);
+      }
+    };
+    window.addEventListener("keydown", aoTeclar);
+    return () => window.removeEventListener("keydown", aoTeclar);
+  }, [foco]);
+
+  useEffect(() => () => definirModoFoco(false), []);
+
+  const voltar = async () => {
+    if (alterado.current && editor) {
+      const salvou = await gravar(editor.getHTML());
+      if (!salvou) return;
+    }
+    navigate(item.parent_id ? `/anotacao/${item.parent_id}` : "/anotacao");
+  };
+
+  const confirmarTitulo = async () => {
+    const limpo = titulo.trim();
+    if (!limpo) {
+      setTitulo(tituloSalvo.current);
+      return;
+    }
+    if (limpo === tituloSalvo.current) return;
+    if (await salvarCampos({ titulo: limpo })) tituloSalvo.current = limpo;
+  };
+
+  const mudarAparencia = async (mudanca: { emoji?: string; cor?: string }) => {
+    const anterior = aparencia;
+    setAparencia({ ...aparencia, ...mudanca });
+    if (!(await salvarCampos(mudanca))) setAparencia(anterior);
+  };
+
+  return (
+    <div
+      className={`anim-rise mx-auto ${foco ? "max-w-none" : "max-w-4xl"}`}
+      onKeyDown={(e) => {
+        if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "s") {
+          e.preventDefault();
+          salvarAgora();
+        }
+        rico.aoTeclar(e);
+      }}
+    >
+      <div className="mb-2 flex items-center gap-2">
+        <BotaoIcone rotulo="Voltar" onClick={voltar} className="-ml-2 shrink-0">
+          <ArrowLeft size={20} />
+        </BotaoIcone>
+        <div className="min-w-0 flex-1 [&>nav]:mb-0">
+          <Caminho passos={caminho} />
+        </div>
+        <span aria-live="polite" className="shrink-0 text-sm">
+          {rico.enviandoImagens > 0 ? (
+            <span className="text-ink-3">Enviando imagem…</span>
+          ) : estado === "erro" ? (
+            <button type="button" onClick={salvarAgora} className="font-medium text-bad underline underline-offset-2">
+              {TEXTO_ESTADO.erro}
+            </button>
+          ) : (
+            <span className="text-ink-3">{TEXTO_ESTADO[estado]}</span>
+          )}
+        </span>
+        <BotaoIcone
+          rotulo={foco ? "Sair do modo foco (Esc)" : "Maximizar"}
+          aria-pressed={foco}
+          onClick={() => definirModoFoco(!foco)}
+          className="-mr-2 shrink-0"
+        >
+          {foco ? <Minimize2 size={18} /> : <Maximize2 size={18} />}
+        </BotaoIcone>
+      </div>
+
+      {editor && (
+        <BarraFerramentas
+          editor={editor}
+          aoImagem={rico.pedirImagem}
+          aoFormula={rico.pedirFormula}
+          aoLink={rico.abrirLink}
+        />
+      )}
+
+      <article
+        className={`overflow-hidden rounded-2xl border border-line bg-surface shadow-soft ${foco ? "min-h-[calc(100vh-9rem)]" : ""}`}
+      >
+        <div
+          aria-hidden="true"
+          className={`dark:opacity-30 ${foco ? "h-16 md:h-20" : "h-24 md:h-32"}`}
+          style={{ backgroundColor: aparencia.cor }}
+        />
+        <div className={`pb-16 ${foco ? "px-5 sm:px-12 md:px-24" : "px-5 sm:px-10 md:px-16"}`}>
+          <div className="-mt-10 mb-4">
+            <SeletorAparencia emoji={aparencia.emoji} cor={aparencia.cor} aoMudar={mudarAparencia} />
+          </div>
+          <textarea
+            value={titulo}
+            rows={1}
+            maxLength={255}
+            aria-label="Título da anotação"
+            placeholder="Sem título"
+            onChange={(e) => setTitulo(e.target.value.replace(/\n/g, ""))}
+            onBlur={confirmarTitulo}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                editor?.commands.focus("start");
+              }
+            }}
+            className="titulo-anotacao mb-6 w-full resize-none bg-transparent text-ink placeholder:text-ink-3 focus:outline-none"
+          />
+          <EditorContent editor={editor} className="editor-anotacao" />
+        </div>
+      </article>
+
+      <p className="mt-3 text-center text-xs text-ink-3">
+        Digite / para inserir blocos. Cole ou arraste imagens direto na página. Ctrl+S salva na hora.
+      </p>
+
+      {rico.elementos}
+    </div>
+  );
+}

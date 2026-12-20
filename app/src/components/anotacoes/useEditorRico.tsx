@@ -1,0 +1,173 @@
+import { useEffect, useId, useRef, useState } from "react";
+import { useEditor, type Editor } from "@tiptap/react";
+import "katex/dist/katex.min.css";
+import { useToast } from "../ui/Toast";
+import { MenuComandos } from "./MenuComandos";
+import { ModalFormula, type PedidoFormula } from "./ModalFormula";
+import { ModalLink } from "./ModalLink";
+import { criarExtensoes } from "./extensoes";
+import type { EstadoMenu } from "./menuBarra";
+import { API_URL, mensagemDeErro } from "../../lib/api";
+import { enviarImagem, imagensDe, nomeSemExtensao } from "./imagens";
+
+export function useEditorRico({
+  conteudo,
+  rotulo,
+  aoAtualizar,
+}: {
+  conteudo: string;
+  rotulo: string;
+  aoAtualizar: (editor: Editor) => void;
+}) {
+  const toast = useToast();
+  const [menu, setMenu] = useState<EstadoMenu | null>(null);
+  const [formula, setFormula] = useState<PedidoFormula | null>(null);
+  const [link, setLink] = useState<string | null>(null);
+  const [enviandoImagens, setEnviandoImagens] = useState(0);
+  const idArquivo = useId();
+  const enviarRef = useRef<(arquivos: File[], pos?: number) => void>(() => {});
+  const atualizarRef = useRef(aoAtualizar);
+
+  const pedirImagem = () => document.getElementById(idArquivo)?.click();
+  const pedirFormula = () => setFormula({ tipo: "bloco", latex: "" });
+
+  const editor = useEditor({
+    extensions: criarExtensoes({
+      menu: {
+        acoes: {
+          pedirImagem: () => document.getElementById(idArquivo)?.click(),
+          pedirFormula: (tipo) => setFormula({ tipo, latex: "" }),
+        },
+        aoMudar: setMenu,
+      },
+      aoClicarFormula: (tipo, latex, pos) => setFormula({ tipo, latex, pos }),
+    }),
+    content: conteudo,
+    editorProps: {
+      attributes: { class: "focus:outline-none", "aria-label": rotulo },
+      handlePaste: (_view, evento) => {
+        const dados = evento.clipboardData;
+        const arquivos = imagensDe(dados?.files);
+        const temTexto = Boolean(dados?.getData("text/plain").trim() || dados?.getData("text/html").trim());
+        if (arquivos.length === 0 || temTexto) return false;
+        enviarRef.current(arquivos);
+        return true;
+      },
+      handleDrop: (view, evento, _fatia, movido) => {
+        const arquivos = imagensDe(evento.dataTransfer?.files);
+        if (movido || arquivos.length === 0) return false;
+        evento.preventDefault();
+        const pos = view.posAtCoords({ left: evento.clientX, top: evento.clientY })?.pos;
+        enviarRef.current(arquivos, pos);
+        return true;
+      },
+    },
+    onUpdate: ({ editor: atualizado }) => atualizarRef.current(atualizado),
+  });
+
+  const enviarImagens = async (arquivos: File[], pos?: number) => {
+    if (!editor) return;
+    setEnviandoImagens((n) => n + arquivos.length);
+    for (const arquivo of arquivos) {
+      try {
+        const url = await enviarImagem(arquivo);
+        const imagem = { type: "image", attrs: { src: API_URL + url, alt: nomeSemExtensao(arquivo.name) } };
+        if (pos !== undefined) editor.chain().focus().insertContentAt(pos, imagem).run();
+        else editor.chain().focus().insertContent(imagem).run();
+      } catch (erro) {
+        toast(mensagemDeErro(erro), "erro");
+      } finally {
+        setEnviandoImagens((n) => n - 1);
+      }
+    }
+  };
+
+  useEffect(() => {
+    enviarRef.current = enviarImagens;
+    atualizarRef.current = aoAtualizar;
+  });
+
+  const abrirLink = () => {
+    if (editor) setLink(String(editor.getAttributes("link").href ?? ""));
+  };
+
+  const salvarFormula = (latex: string) => {
+    if (!editor || !formula) return;
+    const c = editor.chain().focus();
+    if (formula.pos !== undefined) {
+      if (formula.tipo === "bloco") c.updateBlockMath({ latex, pos: formula.pos }).run();
+      else c.updateInlineMath({ latex, pos: formula.pos }).run();
+    } else if (formula.tipo === "bloco") c.insertBlockMath({ latex }).run();
+    else c.insertInlineMath({ latex }).run();
+    setFormula(null);
+  };
+
+  const removerFormula = () => {
+    if (!editor || formula?.pos === undefined) return;
+    const c = editor.chain().focus();
+    if (formula.tipo === "bloco") c.deleteBlockMath({ pos: formula.pos }).run();
+    else c.deleteInlineMath({ pos: formula.pos }).run();
+    setFormula(null);
+  };
+
+  const salvarLink = (url: string) => {
+    if (!editor) return;
+    if (editor.state.selection.empty && !editor.isActive("link")) {
+      editor
+        .chain()
+        .focus()
+        .insertContent({ type: "text", text: url, marks: [{ type: "link", attrs: { href: url } }] })
+        .run();
+    } else {
+      editor.chain().focus().extendMarkRange("link").setLink({ href: url }).run();
+    }
+    setLink(null);
+  };
+
+  const elementos = (
+    <>
+      <input
+        id={idArquivo}
+        type="file"
+        accept="image/png,image/jpeg,image/webp,image/gif"
+        multiple
+        hidden
+        onChange={(e) => {
+          const arquivos = imagensDe(e.target.files);
+          e.target.value = "";
+          if (arquivos.length) enviarImagens(arquivos);
+        }}
+      />
+      <MenuComandos estado={menu} />
+      {formula && (
+        <ModalFormula
+          key={`${formula.tipo}-${formula.pos ?? "novo"}`}
+          pedido={formula}
+          aoSalvar={salvarFormula}
+          aoRemover={removerFormula}
+          aoFechar={() => setFormula(null)}
+        />
+      )}
+      {link !== null && (
+        <ModalLink
+          inicial={link}
+          aoSalvar={salvarLink}
+          aoRemover={() => {
+            editor?.chain().focus().extendMarkRange("link").unsetLink().run();
+            setLink(null);
+          }}
+          aoFechar={() => setLink(null)}
+        />
+      )}
+    </>
+  );
+
+  const aoTeclar = (e: React.KeyboardEvent) => {
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "k") {
+      e.preventDefault();
+      abrirLink();
+    }
+  };
+
+  return { editor, enviandoImagens, pedirImagem, pedirFormula, abrirLink, aoTeclar, elementos };
+}
