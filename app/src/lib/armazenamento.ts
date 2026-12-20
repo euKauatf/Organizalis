@@ -33,8 +33,15 @@ export function useSalvo<T>(chave: string, padrao: T): [T, (novo: T | ((atual: T
     const ouvir = (e: Event) => {
       if ((e as CustomEvent<string>).detail === chave) setValor(ler(chave, padrao));
     };
+    const deOutraJanela = (e: StorageEvent) => {
+      if (e.key === chave) setValor(ler(chave, padrao));
+    };
     window.addEventListener(EVENTO, ouvir);
-    return () => window.removeEventListener(EVENTO, ouvir);
+    window.addEventListener("storage", deOutraJanela);
+    return () => {
+      window.removeEventListener(EVENTO, ouvir);
+      window.removeEventListener("storage", deOutraJanela);
+    };
   }, [chave, padrao]);
 
   const definir = useCallback(
