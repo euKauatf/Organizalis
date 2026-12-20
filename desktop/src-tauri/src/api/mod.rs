@@ -1,6 +1,7 @@
 mod agenda;
 mod banco;
 mod comum;
+mod financas;
 
 use axum::{Router, http::HeaderValue};
 use tower_http::cors::{AllowOrigin, Any, CorsLayer};
@@ -25,6 +26,7 @@ pub async fn iniciar(porta: u16) -> std::io::Result<()> {
         .allow_headers(Any);
     let app = Router::new()
         .merge(agenda::rotas())
+        .merge(financas::rotas())
         .layer(cors)
         .with_state(pool);
     let ouvinte = tokio::net::TcpListener::bind(("127.0.0.1", porta)).await?;
