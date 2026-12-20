@@ -55,6 +55,8 @@ Cada área costuma ser uma sessão separada. Quando uma mudança atravessar áre
 
 ## Pontos de atenção conhecidos
 
+- A Agenda já é servida pela API em Rust (`desktop/src-tauri/src/api/agenda.rs`), na porta 8001. O front manda `/api/agenda*` para `VITE_API_AGENDA_URL` (padrão `http://localhost:8001`) em `app/src/lib/api.ts`. Para a Agenda funcionar, o app desktop precisa estar rodando (`npx tauri dev` em `desktop\`), porque é ele que sobe a API Rust. O resto continua na API Python (8000). Plano completo em `desktop/PLANO_MIGRACAO.md`.
+
 - A senha do banco vem de `api/.env` (chave `password`), lida por `api/config.py`. Host, banco, usuário e porta ainda estão fixos em `api/database.py`.
 - Há dois PostgreSQL instalados (13 e 18). O que roda na porta 5432 e tem o `brain_db` é o 18.
 - `app/src/pages/Estudos.tsx` e `Alemao.tsx` existem, mas a rota `/estudos/alemao` depende do backend de `estudos.py` e da chave Gemini em `api/.env`.
