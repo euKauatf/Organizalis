@@ -17,7 +17,9 @@
       (function () {
         try {
           var p = JSON.parse(localStorage.getItem("brain-prefs") || "null");
-          document.documentElement.dataset.theme = p && p.tema === "dark" ? "dark" : "light";
+          var t = p && p.tema;
+          if (t === "system") t = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+          document.documentElement.dataset.theme = t === "dark" ? "dark" : "light";
         } catch (e) {}
       })();
     </script>

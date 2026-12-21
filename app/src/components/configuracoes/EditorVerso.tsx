@@ -1,0 +1,138 @@
+import { useRef, useState } from "react";
+import { ImagePlus, Link2 } from "lucide-react";
+import { Botao, Campo } from "../ui";
+import { useToast } from "../ui/Toast";
+import { useSalvo } from "../../lib/armazenamento";
+import { VERSO_CHAVE, VERSO_PADRAO, type Verso } from "../../lib/verso";
+import { comprimirImagem } from "../../lib/imagem";
+import { mensagemDeErro } from "../../lib/api";
+import cantigasImg from "../../assets/cantigas_de_peregrino.jpg";
+
+export function EditorVerso() {
+  const toast = useToast();
+  const [versoSalvo, setVerso] = useSalvo<Verso>(VERSO_CHAVE, VERSO_PADRAO);
+  const [rascunho, setRascunho] = useState<Verso>(versoSalvo);
+  const [urlImg, setUrlImg] = useState("");
+  const [carregandoImg, setCarregandoImg] = useState(false);
+  const inputArquivo = useRef<HTMLInputElement>(null);
+
+  const salvar = () => {
+    try {
+      setVerso(rascunho);
+      toast("Verso atualizado.");
+    } catch (e) {
+      toast(mensagemDeErro(e), "erro");
+    }
+  };
+
+  const escolherArquivo = async (arquivo?: File) => {
+    if (!arquivo) return;
+    if (!arquivo.type.startsWith("image/")) {
+      toast("Escolha um arquivo de imagem.", "erro");
+      return;
+    }
+    setCarregandoImg(true);
+    try {
+      const dados = await comprimirImagem(arquivo);
+      setRascunho((r) => ({ ...r, imagem: dados }));
+      toast("Foto carregada. Clique em Salvar verso para aplicar.");
+    } catch (e) {
+      toast(mensagemDeErro(e), "erro");
+    } finally {
+      setCarregandoImg(false);
+    }
+  };
+
+  const usarLink = () => {
+    const url = urlImg.trim();
+    if (!/^https:\/\//.test(url)) {
+      toast("Use um endereço que comece com https://", "erro");
+      return;
+    }
+    setRascunho((r) => ({ ...r, imagem: url }));
+    setUrlImg("");
+    toast("Link definido. Clique em Salvar verso para aplicar.");
+  };
+
+  const mudou =
+    rascunho.texto !== versoSalvo.texto ||
+    rascunho.referencia !== versoSalvo.referencia ||
+    rascunho.imagem !== versoSalvo.imagem;
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-col gap-4 @lg:flex-row @lg:items-start">
+        <img
+          src={rascunho.imagem || cantigasImg}
+          alt="Prévia da imagem do verso"
+          className="aspect-[16/9] w-full max-w-sm shrink-0 rounded-xl border border-line object-cover @lg:w-44"
+        />
+        <div className="min-w-0 flex-1 space-y-2">
+          <div className="flex flex-wrap gap-2">
+            <Botao variante="secundario" tamanho="sm" carregando={carregandoImg} onClick={() => inputArquivo.current?.click()}>
+              <ImagePlus size={15} /> Trocar foto
+            </Botao>
+            <Botao
+              variante="fantasma"
+              tamanho="sm"
+              disabled={!rascunho.imagem}
+              onClick={() => setRascunho((r) => ({ ...r, imagem: null }))}
+            >
+              Voltar à foto original
+            </Botao>
+            <input
+              ref={inputArquivo}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={(e) => {
+                escolherArquivo(e.target.files?.[0]);
+                e.target.value = "";
+              }}
+            />
+          </div>
+          <div className="flex gap-2">
+            <input
+              className="field !py-2 text-sm"
+              placeholder="ou cole um link https:// de imagem"
+              value={urlImg}
+              onChange={(e) => setUrlImg(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && urlImg.trim()) usarLink();
+              }}
+              aria-label="Link da imagem"
+            />
+            <Botao variante="secundario" tamanho="sm" onClick={usarLink} disabled={!urlImg.trim()} aria-label="Usar link">
+              <Link2 size={15} />
+            </Botao>
+          </div>
+        </div>
+      </div>
+
+      <Campo rotulo="Frase">
+        <textarea
+          rows={3}
+          className="field resize-y"
+          value={rascunho.texto}
+          onChange={(e) => setRascunho({ ...rascunho, texto: e.target.value })}
+        />
+      </Campo>
+      <Campo rotulo="Referência">
+        <input
+          className="field"
+          value={rascunho.referencia}
+          onChange={(e) => setRascunho({ ...rascunho, referencia: e.target.value })}
+        />
+      </Campo>
+
+      <div className="flex justify-end gap-2">
+        <Botao variante="secundario" disabled={!mudou} onClick={() => setRascunho(versoSalvo)}>
+          Desfazer
+        </Botao>
+        <Botao disabled={!mudou || !rascunho.texto.trim()} onClick={salvar}>
+          Salvar verso
+        </Botao>
+      </div>
+    </div>
+  );
+}

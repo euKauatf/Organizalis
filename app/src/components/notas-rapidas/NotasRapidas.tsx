@@ -3,8 +3,10 @@ import { StickyNote } from "lucide-react";
 import { gravar, ler, useSalvo } from "../../lib/armazenamento";
 import { useToast } from "../ui/Toast";
 import { mensagemDeErro } from "../../lib/api";
+import { useAtalhoNotas } from "../../lib/hooks";
+import { ATALHO_NOTAS_PADRAO, combina, paraAcelerador } from "../../lib/atalhos";
 import { ProtecaoNotas } from "./ProtecaoNotas";
-import { abrirNotaSolta, alternarNotaSolta, estaNoDesktop, ouvirAtalhoGlobal } from "./desktop";
+import { abrirNotaSolta, alternarNotaSolta, definirAtalhoGlobal, estaNoDesktop, ouvirAtalhoGlobal } from "./desktop";
 import { CHAVE_NOTAS, NOTAS_PADRAO, contarComTexto, garantirNota, type EstadoNotas } from "./notas";
 
 const JanelaNotas = lazy(() => import("./JanelaNotas").then((m) => ({ default: m.JanelaNotas })));
@@ -17,6 +19,8 @@ export function NotasRapidas() {
   const comTexto = contarComTexto(estado.notas);
 
   const desktop = estaNoDesktop();
+  const { atalho, texto: textoDoAtalho } = useAtalhoNotas();
+  const acelerador = paraAcelerador(atalho);
 
   const alternar = () => {
     if (desktop) {
@@ -30,7 +34,7 @@ export function NotasRapidas() {
   useEffect(() => {
     if (desktop) return;
     const aoTeclar = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.code === "Space") {
+      if (combina(e, atalho)) {
         e.preventDefault();
         alternar();
       }
@@ -38,6 +42,13 @@ export function NotasRapidas() {
     window.addEventListener("keydown", aoTeclar);
     return () => window.removeEventListener("keydown", aoTeclar);
   });
+
+  useEffect(() => {
+    if (!desktop || acelerador === paraAcelerador(ATALHO_NOTAS_PADRAO)) return;
+    definirAtalhoGlobal(acelerador).catch((erro) =>
+      toast(`O atalho das notas rápidas não funcionou no computador. ${mensagemDeErro(erro)}`, "erro"),
+    );
+  }, [desktop, acelerador, toast]);
 
   useEffect(() => {
     if (!desktop) return;
@@ -63,9 +74,9 @@ export function NotasRapidas() {
         <button
           type="button"
           onClick={alternar}
-          aria-label="Notas rápidas (Ctrl+Shift+Espaço)"
-          title="Notas rápidas (Ctrl+Shift+Espaço)"
-          className="anim-pop fixed bottom-20 right-4 z-40 grid h-12 w-12 place-items-center rounded-full bg-accent text-accent-ink shadow-soft transition-transform hover:scale-105 active:scale-95 md:bottom-6 md:right-6"
+          aria-label={`Notas rápidas (${textoDoAtalho})`}
+          title={`Notas rápidas (${textoDoAtalho})`}
+          className="anim-pop fixed bottom-20 right-4 z-40 grid h-12 w-12 place-items-center rounded-full bg-accent text-accent-ink shadow-soft transition-transform hover:scale-105 active:scale-95 md:bottom-[calc(var(--folga-baixo,0px)+1.5rem)] md:right-[calc(var(--folga-direita,0px)+1.5rem)]"
         >
           <StickyNote size={21} />
           {comTexto > 0 && (

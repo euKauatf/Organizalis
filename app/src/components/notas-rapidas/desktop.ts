@@ -64,3 +64,12 @@ export async function fecharEstaJanela(): Promise<void> {
   const { getCurrentWindow } = await import("@tauri-apps/api/window");
   await getCurrentWindow().close();
 }
+
+export async function definirAtalhoGlobal(acelerador: string): Promise<void> {
+  const { invoke } = await import("@tauri-apps/api/core");
+  try {
+    await invoke("definir_atalho_nota", { atalho: acelerador });
+  } catch (erro) {
+    throw new Error(typeof erro === "string" ? erro : "Não consegui trocar o atalho no computador.", { cause: erro });
+  }
+}

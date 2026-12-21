@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type PointerEvent as
 import { GripHorizontal, X } from "lucide-react";
 import { BotaoCabecalho, PainelNotas } from "./PainelNotas";
 import type { EstadoNotas } from "./notas";
+import { useAtalhoNotas } from "../../lib/hooks";
 
 const MARGEM = 8;
 const consulta = "(min-width: 768px)";
@@ -10,6 +11,10 @@ function assinarTela(ouvir: () => void) {
   const mq = window.matchMedia(consulta);
   mq.addEventListener("change", ouvir);
   return () => mq.removeEventListener("change", ouvir);
+}
+
+function folga(variavel: string): number {
+  return parseFloat(getComputedStyle(document.documentElement).getPropertyValue(variavel)) || 0;
 }
 
 function limitar(valor: number, minimo: number, maximo: number) {
@@ -25,6 +30,7 @@ export function JanelaNotas({
   setEstado: (novo: EstadoNotas | ((atual: EstadoNotas) => EstadoNotas)) => void;
   aoFechar: () => void;
 }) {
+  const { texto: textoDoAtalho } = useAtalhoNotas();
   const telaGrande = useSyncExternalStore(assinarTela, () => window.matchMedia(consulta).matches);
   const [arrasto, setArrasto] = useState<{ x: number; y: number } | null>(null);
   const caixa = useRef<HTMLDivElement>(null);
@@ -32,8 +38,8 @@ export function JanelaNotas({
 
   const largura = Math.min(estado.largura, window.innerWidth - MARGEM * 2);
   const altura = Math.min(estado.altura, window.innerHeight - MARGEM * 2);
-  const posX = arrasto?.x ?? (estado.x < 0 ? window.innerWidth - largura - 24 : estado.x);
-  const posY = arrasto?.y ?? (estado.y < 0 ? window.innerHeight - altura - 24 : estado.y);
+  const posX = arrasto?.x ?? (estado.x < 0 ? window.innerWidth - largura - 24 - folga("--folga-direita") : estado.x);
+  const posY = arrasto?.y ?? (estado.y < 0 ? window.innerHeight - altura - 24 - folga("--folga-baixo") : estado.y);
   const x = limitar(posX, MARGEM, window.innerWidth - largura - MARGEM);
   const y = limitar(posY, MARGEM, window.innerHeight - altura - MARGEM);
 
@@ -106,7 +112,7 @@ export function JanelaNotas({
         inicioCabecalho={telaGrande && <GripHorizontal size={16} aria-hidden="true" className="shrink-0 text-ink-3" />}
         acoes={
           <>
-            <BotaoCabecalho rotulo="Esconder (Ctrl+Shift+Espaço)" onClick={aoFechar}>
+            <BotaoCabecalho rotulo={`Esconder (${textoDoAtalho})`} onClick={aoFechar}>
               <X size={17} />
             </BotaoCabecalho>
           </>

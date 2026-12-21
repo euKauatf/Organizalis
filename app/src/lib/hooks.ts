@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { DependencyList } from "react";
 import { mensagemDeErro } from "./api";
 import { useSalvo } from "./armazenamento";
-import { PREFS_CHAVE, PREFS_PADRAO, type Prefs } from "./prefs";
+import { atalhoNotas, PREFS_CHAVE, PREFS_PADRAO, sistemaEscuro, type Prefs } from "./prefs";
+import { textoAtalho, type Atalho } from "./atalhos";
+import type { Modo } from "./temas";
 
 export function useCarregar<T>(carregar: () => Promise<T>, deps: DependencyList, inicial: T) {
   const [dados, setDados] = useState<T>(inicial);
@@ -36,10 +38,28 @@ export function useCarregar<T>(carregar: () => Promise<T>, deps: DependencyList,
   return { dados, setDados, carregando, erro, recarregar };
 }
 
+function ouvirEsquema(avisar: () => void) {
+  const consulta = window.matchMedia("(prefers-color-scheme: dark)");
+  consulta.addEventListener("change", avisar);
+  return () => consulta.removeEventListener("change", avisar);
+}
+
+export function useSistemaEscuro(): boolean {
+  return useSyncExternalStore(ouvirEsquema, sistemaEscuro);
+}
+
 export function useTema() {
   const [prefs, setPrefs] = useSalvo<Prefs>(PREFS_CHAVE, PREFS_PADRAO);
+  const escuro = useSistemaEscuro();
+  const tema: Modo = prefs.tema === "system" ? (escuro ? "dark" : "light") : prefs.tema === "dark" ? "dark" : "light";
   return {
-    tema: prefs.tema,
-    alternar: () => setPrefs((p) => ({ ...p, tema: p.tema === "dark" ? "light" : "dark" })),
+    tema,
+    alternar: () => setPrefs((p) => ({ ...p, tema: tema === "dark" ? "light" : "dark" })),
   };
+}
+
+export function useAtalhoNotas(): { atalho: Atalho; texto: string } {
+  const [prefs] = useSalvo<Prefs>(PREFS_CHAVE, PREFS_PADRAO);
+  const atalho = atalhoNotas(prefs);
+  return { atalho, texto: textoAtalho(atalho) };
 }

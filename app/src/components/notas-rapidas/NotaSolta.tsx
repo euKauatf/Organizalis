@@ -1,12 +1,14 @@
 import { useEffect, type PointerEvent as EventoPonteiro } from "react";
 import { Pin, PinOff, X } from "lucide-react";
 import { useSalvo } from "../../lib/armazenamento";
+import { useAtalhoNotas } from "../../lib/hooks";
 import { BotaoCabecalho, PainelNotas } from "./PainelNotas";
 import { arrastarEstaJanela, fecharEstaJanela, fixarEstaJanela } from "./desktop";
 import { CHAVE_NOTAS, NOTAS_PADRAO, garantirNota, type EstadoNotas } from "./notas";
 
 export function NotaSolta() {
   const [estado, setEstado] = useSalvo<EstadoNotas>(CHAVE_NOTAS, NOTAS_PADRAO);
+  const { texto: textoDoAtalho } = useAtalhoNotas();
 
   useEffect(() => {
     const raiz = document.documentElement;
@@ -49,7 +51,7 @@ export function NotaSolta() {
             >
               {estado.fixada ? <Pin size={16} /> : <PinOff size={16} />}
             </BotaoCabecalho>
-            <BotaoCabecalho rotulo="Fechar (Ctrl+Shift+Espaço)" onClick={fechar}>
+            <BotaoCabecalho rotulo={`Fechar (${textoDoAtalho})`} onClick={fechar}>
               <X size={17} />
             </BotaoCabecalho>
           </>

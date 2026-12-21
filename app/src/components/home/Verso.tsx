@@ -1,14 +1,17 @@
 import { PanelLeft, PanelTop } from "lucide-react";
 import cantigasImg from "../../assets/cantigas_de_peregrino.jpg";
 import { useSalvo } from "../../lib/armazenamento";
-import { VERSO_CHAVE, VERSO_PADRAO, type Verso as TVerso } from "../../lib/verso";
-
-type Orientacao = "vertical" | "horizontal";
-const ORIENTACAO_CHAVE = "brain-verso-orientacao";
+import {
+  ORIENTACAO_VERSO_CHAVE,
+  VERSO_CHAVE,
+  VERSO_PADRAO,
+  type OrientacaoVerso,
+  type Verso as TVerso,
+} from "../../lib/verso";
 
 export function Verso() {
   const [verso] = useSalvo<TVerso>(VERSO_CHAVE, VERSO_PADRAO);
-  const [orientacao, setOrientacao] = useSalvo<Orientacao>(ORIENTACAO_CHAVE, "vertical");
+  const [orientacao, setOrientacao] = useSalvo<OrientacaoVerso>(ORIENTACAO_VERSO_CHAVE, "vertical");
   const horizontal = orientacao === "horizontal";
   const proxima = horizontal ? "vertical" : "horizontal";
 
