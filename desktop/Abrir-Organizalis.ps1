@@ -33,7 +33,7 @@ if (-not (Esperar-Porta 5432 3)) {
 }
 
 if (-not (Porta-Ouvida 8000)) {
-    Start-Process -FilePath $pythonApi -ArgumentList '-m', 'uvicorn', 'main:app', '--port', '8000', '--reload' `
+    Start-Process -FilePath $pythonApi -ArgumentList '-m', 'uvicorn', 'main:app', '--port', '8000' `
         -WorkingDirectory (Join-Path $raiz 'api') -WindowStyle Hidden
 }
 
