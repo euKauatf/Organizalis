@@ -7,7 +7,7 @@ import type { ItemAnotacao } from "../../lib/types";
 
 const MAXIMO_FILHOS = 6;
 
-function Bloco({ bloco }: { bloco: BlocoResumo }) {
+export function Bloco({ bloco }: { bloco: BlocoResumo }) {
   if (bloco.tipo === "titulo") return <p className="font-semibold text-ink">{bloco.texto}</p>;
   if (bloco.tipo === "imagem")
     return <img src={bloco.src} alt="" className="max-h-28 w-full rounded-lg border border-line object-cover" />;
@@ -18,19 +18,25 @@ function Bloco({ bloco }: { bloco: BlocoResumo }) {
       </pre>
     );
   if (bloco.tipo === "formula")
-    return <p className="truncate rounded-lg bg-surface-2 px-2.5 py-1 font-mono text-[11px] text-ink-2">{bloco.texto}</p>;
+    return (
+      <p className="truncate rounded-lg bg-surface-2 px-2.5 py-1 font-mono text-[11px] text-ink-2">{bloco.texto}</p>
+    );
   return <p className="text-ink-2">{bloco.texto}</p>;
 }
 
 function Topo({ item, detalhe }: { item: ItemAnotacao; detalhe: string }) {
+  const capa = enderecoImagem(item.capa ?? null);
   return (
-    <div className="flex items-center gap-2.5 border-b border-line px-4 py-3" style={{ backgroundColor: item.cor }}>
-      <span className="text-xl leading-none">{item.emoji}</span>
-      <div className="min-w-0">
-        <p className="truncate text-sm font-semibold text-[#1d1b19]">{item.titulo}</p>
-        <p className="text-[11px] text-[#1d1b19]/65">{detalhe}</p>
+    <>
+      {capa && <img src={capa} alt="" className="h-24 w-full object-cover" />}
+      <div className="flex items-center gap-2.5 border-b border-line px-4 py-3" style={{ backgroundColor: item.cor }}>
+        <span className="text-xl leading-none">{item.emoji}</span>
+        <div className="min-w-0">
+          <p className="truncate text-sm font-semibold text-[#1d1b19]">{item.titulo}</p>
+          <p className="text-[11px] text-[#1d1b19]/65">{detalhe}</p>
+        </div>
       </div>
-    </div>
+    </>
   );
 }
 

@@ -77,7 +77,9 @@ export function NovoItemModal({
             <input
               type="text"
               value={emoji}
-              onChange={(e) => setEmoji(primeiroEmoji(e.target.value.slice(emoji.length)) || primeiroEmoji(e.target.value))}
+              onChange={(e) =>
+                setEmoji(primeiroEmoji(e.target.value.slice(emoji.length)) || primeiroEmoji(e.target.value))
+              }
               className={`${campoEstilo} text-center text-2xl`}
             />
           </Campo>

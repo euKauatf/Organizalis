@@ -13,10 +13,12 @@ import { enviarImagem, imagensDe, nomeSemExtensao } from "./imagens";
 export function useEditorRico({
   conteudo,
   rotulo,
+  textoVazio,
   aoAtualizar,
 }: {
   conteudo: string;
   rotulo: string;
+  textoVazio?: string;
   aoAtualizar: (editor: Editor) => void;
 }) {
   const toast = useToast();
@@ -41,6 +43,7 @@ export function useEditorRico({
         aoMudar: setMenu,
       },
       aoClicarFormula: (tipo, latex, pos) => setFormula({ tipo, latex, pos }),
+      textoVazio,
     }),
     content: conteudo,
     editorProps: {

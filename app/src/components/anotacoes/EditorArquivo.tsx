@@ -12,6 +12,8 @@ import { api, mensagemDeErro } from "../../lib/api";
 import { definirModoFoco, useModoFoco } from "../../lib/foco";
 import type { CaminhoAnotacao, ItemAnotacao } from "../../lib/types";
 
+const TITULO_NOVO = "Sem título";
+
 type Estado = "salvo" | "pendente" | "salvando" | "erro";
 
 const TEXTO_ESTADO: Record<Estado, string> = {
@@ -26,7 +28,8 @@ export function EditorArquivo({ item, caminho }: { item: ItemAnotacao; caminho: 
   const toast = useToast();
   const foco = useModoFoco();
   const [estado, setEstado] = useState<Estado>("salvo");
-  const [titulo, setTitulo] = useState(item.titulo);
+  const novo = item.titulo === TITULO_NOVO && !item.conteudo;
+  const [titulo, setTitulo] = useState(novo ? "" : item.titulo);
   const [aparencia, setAparencia] = useState({ emoji: item.emoji, cor: item.cor });
 
   const alterado = useRef(false);
@@ -125,7 +128,7 @@ export function EditorArquivo({ item, caminho }: { item: ItemAnotacao; caminho: 
   const confirmarTitulo = async () => {
     const limpo = titulo.trim();
     if (!limpo) {
-      setTitulo(tituloSalvo.current);
+      setTitulo(tituloSalvo.current === TITULO_NOVO ? "" : tituloSalvo.current);
       return;
     }
     if (limpo === tituloSalvo.current) return;
@@ -203,6 +206,7 @@ export function EditorArquivo({ item, caminho }: { item: ItemAnotacao; caminho: 
             rows={1}
             maxLength={255}
             aria-label="Título da anotação"
+            autoFocus={novo}
             placeholder="Sem título"
             onChange={(e) => setTitulo(e.target.value.replace(/\n/g, ""))}
             onBlur={confirmarTitulo}

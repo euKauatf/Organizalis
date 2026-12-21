@@ -123,7 +123,7 @@ export function BarraFerramentas({
         className={`flex items-center gap-0.5 ${
           compacta
             ? "barra-compacta flex-wrap px-1.5 py-1"
-            : "overflow-x-auto rounded-xl border border-line bg-surface p-1.5 shadow-soft"
+            : "flex-wrap rounded-xl border border-line bg-surface p-1.5 shadow-soft"
         }`}
       >
         {!compacta && (

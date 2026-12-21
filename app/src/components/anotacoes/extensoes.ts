@@ -54,9 +54,11 @@ const Imagem = Image.extend({
 export function criarExtensoes({
   menu,
   aoClicarFormula,
+  textoVazio,
 }: {
   menu: OpcoesMenu;
   aoClicarFormula: (tipo: TipoFormula, latex: string, pos: number) => void;
+  textoVazio?: string;
 }) {
   return [
     StarterKit.configure({
@@ -66,7 +68,7 @@ export function criarExtensoes({
     }),
     Placeholder.configure({
       placeholder: ({ node }) =>
-        node.type.name === "heading" ? "Título" : "Escreva algo ou digite / para escolher um bloco",
+        node.type.name === "heading" ? "Título" : (textoVazio ?? "Escreva algo ou digite / para escolher um bloco"),
     }),
     TaskList,
     TaskItem.configure({ nested: true }),

@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { Caixa } from "./Caixa";
-import type { CaixaLayout } from "../../lib/layout";
 
 export const GAP = 12;
 export const LINHA = 56;
@@ -10,6 +9,8 @@ const MIN_CS = 3;
 const MAX_CS = 12;
 const MAX_RS = 18;
 const LIMIAR = 5;
+const ESPERA_SEGURAR = 150;
+const FORA_DO_ARRASTE = ".ProseMirror, button, input, textarea, select, [data-sem-arrastar]";
 
 type Evento = ReactPointerEvent<HTMLElement>;
 
@@ -27,15 +28,25 @@ export interface Posicao {
   rs: number;
 }
 
-interface Props {
-  itens: CaixaLayout[];
+export interface ItemGrade {
+  id: string;
+  cs: number;
+  rs: number;
+}
+
+interface Props<T extends ItemGrade> {
+  itens: T[];
   editando: boolean;
-  rotulo: (item: CaixaLayout) => string;
-  semMoldura: (item: CaixaLayout) => boolean;
-  conteudo: (item: CaixaLayout) => ReactNode;
+  rotulo: (item: T) => string;
+  semMoldura: (item: T) => boolean;
+  conteudo: (item: T) => ReactNode;
+  fixa?: (item: T) => boolean;
+  minLinhas?: (item: T) => number;
+  rotuloRemover?: string;
+  segurarParaArrastar?: boolean;
   onReordenar: (ids: string[]) => void;
   onTamanho: (id: string, cs: number, rs: number) => void;
-  onTrocar: (id: string) => void;
+  onTrocar?: (id: string) => void;
   onRemover: (id: string) => void;
 }
 
@@ -72,9 +83,7 @@ export function posicionar(medidas: Medida[]): Map<string, Posicao> {
   for (const ry of faixas) {
     const linha = botoes.filter(([, p]) => p.ry === ry).sort(([, a], [, b]) => a.cx - b.cx);
     const soma = linha.reduce((s, [, p]) => s + p.cs, 0);
-    const ocupada = [...pos.entries()].some(
-      ([id, p]) => !porId.get(id)?.fixa && p.ry <= ry && ry < p.ry + p.rs,
-    );
+    const ocupada = [...pos.entries()].some(([id, p]) => !porId.get(id)?.fixa && p.ry <= ry && ry < p.ry + p.rs);
     if (linha.length < 2 || ocupada || soma >= COLUNAS) continue;
     const larguras = dividir(linha.length, COLUNAS);
     let cx = 1;
@@ -96,17 +105,21 @@ function trocarPosicao(ids: string[], id: string, destino: string): string[] {
   return copia;
 }
 
-export function Grade({
+export function Grade<T extends ItemGrade>({
   itens,
   editando,
   rotulo,
   semMoldura,
   conteudo,
+  fixa: ehFixa = () => false,
+  minLinhas = () => 2,
+  rotuloRemover,
+  segurarParaArrastar = false,
   onReordenar,
   onTamanho,
   onTrocar,
   onRemover,
-}: Props) {
+}: Props<T>) {
   const gradeRef = useRef<HTMLDivElement>(null);
   const [ordem, setOrdemState] = useState<string[] | null>(null);
   const ordemRef = useRef<string[] | null>(null);
@@ -121,9 +134,19 @@ export function Grade({
     setOrdemState(nova);
   };
 
-  const iniciarOrdem = (id: string, e: Evento) => {
+  const iniciarOrdem = (id: string, e: Evento, segurando = false) => {
     const quadro = e.currentTarget.closest<HTMLElement>("[data-moldura]");
     if (!quadro || gestoAtivo.current || e.button !== 0) return;
+    if (segurando && (e.pointerType !== "mouse" || (e.target as HTMLElement).closest(FORA_DO_ARRASTE))) return;
+    let pronto = !segurando;
+    const espera = segurando
+      ? setTimeout(() => {
+          pronto = true;
+          window.getSelection()?.removeAllRanges();
+          comecar();
+        }, ESPERA_SEGURAR)
+      : undefined;
+    const semArrasteNativo = (ev: DragEvent) => ev.preventDefault();
 
     const inicio = { x: e.clientX, y: e.clientY };
     const base = itens.map((i) => i.id);
@@ -155,8 +178,13 @@ export function Grade({
     };
 
     const mover = (ev: PointerEvent) => {
+      const distancia = Math.hypot(ev.clientX - inicio.x, ev.clientY - inicio.y);
+      if (!pronto) {
+        if (distancia >= LIMIAR) fim(false);
+        return;
+      }
       if (!fantasma) {
-        if (Math.hypot(ev.clientX - inicio.x, ev.clientY - inicio.y) < LIMIAR) return;
+        if (distancia < LIMIAR) return;
         comecar();
       }
       const f = fantasma;
@@ -172,11 +200,21 @@ export function Grade({
     };
 
     const fim = (aplicar: boolean) => {
+      clearTimeout(espera);
       window.removeEventListener("pointermove", mover);
       window.removeEventListener("pointerup", soltar);
       window.removeEventListener("pointercancel", cancelar);
+      window.removeEventListener("dragstart", semArrasteNativo);
       gestoAtivo.current = null;
       if (!fantasma) return;
+      if (segurando) {
+        const engolirClique = (ev: MouseEvent) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+        };
+        window.addEventListener("click", engolirClique, { capture: true, once: true });
+        setTimeout(() => window.removeEventListener("click", engolirClique, { capture: true }), 0);
+      }
       fantasma.remove();
       document.body.style.userSelect = "";
       setArrastando(null);
@@ -191,17 +229,18 @@ export function Grade({
     window.addEventListener("pointermove", mover);
     window.addEventListener("pointerup", soltar);
     window.addEventListener("pointercancel", cancelar);
+    window.addEventListener("dragstart", semArrasteNativo);
   };
 
-  const iniciarTamanho = (item: CaixaLayout, csAtual: number, rsAtual: number, e: Evento) => {
+  const iniciarTamanho = (item: T, csAtual: number, rsAtual: number, e: Evento) => {
     const grade = gradeRef.current;
     if (!grade || grade.clientWidth === 0 || gestoAtivo.current) return;
     e.preventDefault();
     e.stopPropagation();
     const passoX = (grade.clientWidth - GAP * (COLUNAS - 1)) / COLUNAS + GAP;
     const passoY = LINHA + GAP;
-    const fixa = item.tipo === "atalho";
-    const minRs = item.tipo === "texto" ? 1 : 2;
+    const fixa = ehFixa(item);
+    const minRs = minLinhas(item);
     const x0 = e.clientX;
     const y0 = e.clientY;
     let medida: Medida = { id: item.id, cs: csAtual, rs: rsAtual, fixa };
@@ -236,12 +275,10 @@ export function Grade({
   };
 
   const porId = new Map(itens.map((i) => [i.id, i]));
-  const visiveis = (ordem ?? itens.map((i) => i.id))
-    .map((id) => porId.get(id))
-    .filter((i): i is CaixaLayout => i !== undefined);
+  const visiveis = (ordem ?? itens.map((i) => i.id)).map((id) => porId.get(id)).filter((i): i is T => i !== undefined);
   const medidas: Medida[] = visiveis.map((i) => {
     const ativo = tamanho?.id === i.id ? tamanho : null;
-    const fixa = i.tipo === "atalho";
+    const fixa = ehFixa(i);
     return {
       id: i.id,
       cs: ativo?.cs ?? i.cs,
@@ -268,9 +305,11 @@ export function Grade({
             editando={editando}
             arrastando={arrastando === item.id}
             redimensionando={tamanho?.id === item.id}
-            onArrastarDown={(e) => iniciarOrdem(item.id, e)}
+            segurar={segurarParaArrastar}
+            onArrastarDown={(e) => iniciarOrdem(item.id, e, !editando)}
             onAlcaDown={(e) => iniciarTamanho(item, p.cs, p.rs, e)}
-            onTrocar={() => onTrocar(item.id)}
+            rotuloRemover={rotuloRemover}
+            onTrocar={onTrocar ? () => onTrocar(item.id) : undefined}
             onRemover={() => onRemover(item.id)}
           >
             {conteudo(item)}

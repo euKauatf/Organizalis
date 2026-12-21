@@ -14,9 +14,11 @@ interface Props {
   editando: boolean;
   arrastando: boolean;
   redimensionando: boolean;
+  segurar?: boolean;
   onArrastarDown: (e: Evento) => void;
   onAlcaDown: (e: Evento) => void;
-  onTrocar: () => void;
+  rotuloRemover?: string;
+  onTrocar?: () => void;
   onRemover: () => void;
   children: ReactNode;
 }
@@ -35,8 +37,10 @@ export function Caixa({
   editando,
   arrastando,
   redimensionando,
+  segurar = false,
   onArrastarDown,
   onAlcaDown,
+  rotuloRemover = "Remover moldura",
   onTrocar,
   onRemover,
   children,
@@ -55,7 +59,7 @@ export function Caixa({
     <article
       data-moldura={id}
       aria-label={rotulo}
-      onPointerDown={editando ? onArrastarDown : undefined}
+      onPointerDown={editando || segurar ? onArrastarDown : undefined}
       style={{ "--cs": cs, "--rs": rs, "--cx": cx, "--ry": ry } as CSSProperties}
       className={classes}
     >
@@ -66,14 +70,22 @@ export function Caixa({
             compacta ? "right-1 top-1" : "right-3 top-3"
           }`}
         >
-          <button type="button" onClick={onTrocar} aria-label={`Trocar o conteúdo de ${rotulo}`} title="Trocar o conteúdo" className={ferramenta}>
-            <ArrowLeftRight size={13} />
-          </button>
+          {onTrocar && (
+            <button
+              type="button"
+              onClick={onTrocar}
+              aria-label={`Trocar o conteúdo de ${rotulo}`}
+              title="Trocar o conteúdo"
+              className={ferramenta}
+            >
+              <ArrowLeftRight size={13} />
+            </button>
+          )}
           <button
             type="button"
             onClick={onRemover}
             aria-label={`Remover ${rotulo}`}
-            title="Remover moldura"
+            title={rotuloRemover}
             className={`${ferramenta} hover:!text-bad`}
           >
             <X size={13} />
@@ -91,15 +103,15 @@ export function Caixa({
         </span>
       )}
 
-      {editando && (
+      {(editando || segurar) && (
         <button
           type="button"
           onPointerDown={onAlcaDown}
           aria-label={`Redimensionar ${rotulo}`}
           title="Puxar para redimensionar"
           className={`absolute z-10 hidden cursor-nwse-resize touch-none place-items-center rounded-md text-ink-3 transition-colors hover:bg-surface-2 hover:text-accent-text md:grid ${
-            compacta ? "bottom-0.5 right-0.5 h-5 w-5" : "bottom-1.5 right-1.5 h-6 w-6"
-          }`}
+            segurar && !editando ? "alca-sempre" : ""
+          } ${compacta ? "bottom-0.5 right-0.5 h-5 w-5" : "bottom-1.5 right-1.5 h-6 w-6"}`}
         >
           <svg width="11" height="11" viewBox="0 0 12 12" aria-hidden>
             <path d="M11 1 1 11M11 6 6 11" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />

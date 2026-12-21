@@ -1,0 +1,69 @@
+import { useEffect, useState } from "react";
+import { EditorContent } from "@tiptap/react";
+import { BarraFerramentas } from "./BarraFerramentas";
+import { useEditorRico } from "./useEditorRico";
+
+export function EditorEmbutido({
+  conteudo,
+  rotulo,
+  className = "",
+  comBarra = false,
+  focar = false,
+  textoVazio,
+  aoMudar,
+}: {
+  textoVazio?: string;
+  conteudo: string;
+  rotulo: string;
+  className?: string;
+  comBarra?: boolean;
+  focar?: boolean;
+  aoMudar: (html: string) => void;
+}) {
+  const [ativo, setAtivo] = useState(false);
+  const rico = useEditorRico({
+    conteudo,
+    rotulo,
+    textoVazio,
+    aoAtualizar: (e) => aoMudar(e.isEmpty ? "" : e.getHTML()),
+  });
+  const { editor } = rico;
+
+  useEffect(() => {
+    if (!focar || !editor) return;
+    const espera = setTimeout(() => {
+      if (editor.isDestroyed) return;
+      try {
+        editor.commands.focus("end");
+      } catch {
+        return;
+      }
+    }, 30);
+    return () => clearTimeout(espera);
+  }, [focar, editor]);
+
+  return (
+    <div
+      onKeyDown={rico.aoTeclar}
+      onFocus={() => setAtivo(true)}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) setAtivo(false);
+      }}
+    >
+      {comBarra && editor && ativo && (
+        <div className="anim-fade mb-2">
+          <BarraFerramentas
+            compacta
+            editor={editor}
+            aoImagem={rico.pedirImagem}
+            aoFormula={rico.pedirFormula}
+            aoLink={rico.abrirLink}
+          />
+        </div>
+      )}
+      <EditorContent editor={editor} className={`editor-anotacao ${className}`} />
+      {rico.enviandoImagens > 0 && <p className="mt-1 text-xs text-ink-3">Enviando imagem…</p>}
+      {rico.elementos}
+    </div>
+  );
+}

@@ -490,3 +490,76 @@ html.janela-solta body {
 }
 .barra-compacta button[aria-pressed="false"] { color: var(--ink-2); }
 .barra-compacta button[aria-pressed="false"]:hover { color: var(--ink); }
+
+.previa-anotacao {
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.06), 0 18px 44px -14px rgb(0 0 0 / 0.32);
+}
+[data-theme="dark"] .previa-anotacao {
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.5), 0 18px 44px -14px rgb(0 0 0 / 0.9);
+}
+
+.cartao-anotacao {
+  transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+}
+.cartao-anotacao:hover {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+  box-shadow: var(--shadow);
+}
+.cartao-anotacao:active { transform: scale(0.985); }
+.cartao-texto {
+  background: color-mix(in srgb, var(--cor) 80%, var(--surface));
+  border-color: color-mix(in srgb, var(--cor) 55%, var(--line));
+  transition: background-color 200ms ease, border-color 200ms ease;
+}
+[data-theme="dark"] .cartao-texto {
+  background: color-mix(in srgb, var(--cor) 12%, var(--surface));
+  border-color: color-mix(in srgb, var(--cor) 18%, var(--line));
+}
+.cartao-texto:focus-within { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
+
+@media (hover: hover) {
+  .acoes-cartao { opacity: 0; transition: opacity 140ms ease; }
+  .group:hover .acoes-cartao,
+  .group:focus-within .acoes-cartao { opacity: 1; }
+}
+
+.capa-cor { background: var(--cor); }
+[data-theme="dark"] .capa-cor { background: color-mix(in srgb, var(--cor) 22%, var(--surface)); }
+
+.veu-capa { background: color-mix(in srgb, var(--surface) 76%, transparent); }
+.cartao-texto.com-capa { border-color: var(--line); }
+
+.legenda-imagem {
+  color: #fff;
+  background: linear-gradient(to top, rgb(0 0 0 / 0.55), transparent);
+}
+
+.trecho-arquivo {
+  -webkit-mask-image: linear-gradient(to bottom, #000 70%, transparent);
+  mask-image: linear-gradient(to bottom, #000 70%, transparent);
+}
+
+.titulo-anotacao { overflow: hidden; }
+.titulo-anotacao:focus-visible,
+.campo-limpo:focus-visible { outline: none; }
+
+.editor-cartao .ProseMirror { min-height: 4.5rem; font-size: 15px; line-height: 1.6; }
+.editor-cartao .ProseMirror > :first-child { margin-top: 0; }
+.editor-cartao .ProseMirror h1 { font-size: 1.35rem; }
+.editor-cartao .ProseMirror h2 { font-size: 1.15rem; }
+.editor-cartao .ProseMirror h3 { font-size: 1.02rem; }
+.editor-pasta .ProseMirror { min-height: 2.5rem; font-size: 16px; line-height: 1.65; }
+.editor-pasta .ProseMirror > :first-child { margin-top: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .cartao-anotacao:active { transform: none; }
+}
+
+.alca-sempre {
+  background: color-mix(in srgb, var(--surface) 85%, transparent);
+  opacity: 0.55;
+  transition: opacity 140ms ease, color 140ms ease, background-color 140ms ease;
+}
+.caixa:hover .alca-sempre,
+.alca-sempre:focus-visible { opacity: 1; }
+

@@ -76,6 +76,10 @@ export interface ItemAnotacao {
   conteudo: string | null;
   total_itens?: number;
   data_criacao?: string;
+  ordem?: number | null;
+  largura?: number | null;
+  altura?: number | null;
+  capa?: string | null;
 }
 
 export type TipoAnotacao = "pasta" | "arquivo" | "texto" | "imagem";

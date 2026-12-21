@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Plus, CalendarDays, Languages, Receipt, LayoutGrid, LayoutTemplate, RotateCcw, Check } from "lucide-react";
-import { CabecalhoPagina, Botao, Confirmar, Vazio, AvisoErro, Esqueleto, Progresso } from "../components/ui";
+import { Plus, CalendarDays, Languages, LayoutGrid, LayoutTemplate, RotateCcw, Check } from "lucide-react";
+import { CabecalhoPagina, Botao, Confirmar, Vazio, AvisoErro, Esqueleto } from "../components/ui";
 import { useToast } from "../components/ui/Toast";
 import { TarefaItem } from "../components/TarefaItem";
 import { TarefaForm } from "../components/TarefaForm";
@@ -9,6 +9,7 @@ import { TarefaDetalhes } from "../components/TarefaDetalhes";
 import { Grade } from "../components/home/Grade";
 import { Verso } from "../components/home/Verso";
 import { BlocoAtalho, BlocoImagem, BlocoNota, BlocoTexto, BlocoVazio } from "../components/home/Blocos";
+import { BlocoFinancas } from "../components/home/BlocoFinancas";
 import { EscolherConteudo } from "../components/home/EscolherConteudo";
 import { ModelosTela } from "../components/home/ModelosTela";
 import { useAgenda } from "../lib/agenda";
@@ -28,17 +29,15 @@ import {
 import {
   capitalizar,
   dataLonga,
-  dinheiro,
   hojeISO,
   inicioDoDia,
   lerData,
-  mesReferencia,
   MESES,
   relativo,
   saudacao,
   somarDias,
 } from "../lib/format";
-import type { GastoFixo, Palavra, Tarefa, Transacao } from "../lib/types";
+import type { Palavra, Tarefa } from "../lib/types";
 
 export function Home() {
   const toast = useToast();
@@ -57,21 +56,6 @@ export function Home() {
   const [modeloPendente, setModeloPendente] = useState<string | null>(null);
   const [layoutSalvo, setLayoutSalvo] = useSalvo<CaixaLayout[]>(LAYOUT_CHAVE, CAIXAS_PADRAO);
   const layout = normalizarLayout(layoutSalvo);
-
-  const ano = agora.getFullYear();
-  const mes = agora.getMonth() + 1;
-
-  const financas = useCarregar(
-    async () => {
-      const [transacoes, gastos] = await Promise.all([
-        api<Transacao[]>(`/api/transacoes?ano=${ano}&mes=${mes}`),
-        api<GastoFixo[]>(`/api/gastos_fixos?mes_referencia=${mesReferencia(ano, mes)}`),
-      ]);
-      return { transacoes, gastos };
-    },
-    [],
-    { transacoes: [] as Transacao[], gastos: [] as GastoFixo[] },
-  );
 
   const vocab = useCarregar(() => api<Palavra[]>("/api/vocabulario"), [], [] as Palavra[]);
 
@@ -98,17 +82,6 @@ export function Home() {
       setEnviandoRapida(false);
     }
   };
-
-  const entradas = financas.dados.transacoes
-    .filter((t) => t.tipo === "entrada")
-    .reduce((s, t) => s + Number(t.valor), 0);
-  const saidas = financas.dados.transacoes
-    .filter((t) => t.tipo === "saida")
-    .reduce((s, t) => s + Number(t.valor), 0);
-  const saldo = entradas - saidas;
-  const contasAbertas = financas.dados.gastos
-    .filter((g) => !g.pago)
-    .sort((a, b) => a.data_vencimento.localeCompare(b.data_vencimento));
 
   const paraRevisar = vocab.dados.filter(
     (p) => !p.proxima_revisao || lerData(p.proxima_revisao) <= hoje,
@@ -264,63 +237,7 @@ export function Home() {
         );
 
       case "financas":
-        return (
-          <div className="flex min-h-0 flex-1 flex-col">
-            <div className="flex items-center justify-between">
-              <h2 className="section-title">{capitalizar(MESES[mes - 1])}</h2>
-              <Link to="/financeiro" className="inline-flex min-h-11 items-center text-sm font-semibold text-accent-text underline-offset-2 hover:underline md:min-h-0">
-                Finanças
-              </Link>
-            </div>
-            {financas.erro ? (
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-                <p className="text-sm text-ink-3">Não consegui carregar as finanças agora.</p>
-                <button type="button" onClick={financas.recarregar} className="text-sm font-semibold text-accent-text underline underline-offset-2">
-                  Tentar de novo
-                </button>
-              </div>
-            ) : financas.dados.transacoes.length === 0 ? (
-              <p className="mt-3 text-sm text-ink-3">Nenhum lançamento neste mês ainda.</p>
-            ) : (
-              <>
-                <p className="mt-3 text-sm text-ink-2">Saldo do mês</p>
-                <p className={`font-display text-[2.1rem] font-bold leading-tight tabular tracking-tight ${saldo < 0 ? "text-bad" : "text-ink"}`}>
-                  {dinheiro(saldo)}
-                </p>
-                <div className="mt-3">
-                  <Progresso valor={entradas > 0 ? (saidas / entradas) * 100 : saidas > 0 ? 100 : 0} cor={saidas > entradas ? "bg-bad" : "bg-gold"} />
-                  <div className="mt-1.5 flex justify-between text-xs tabular text-ink-3">
-                    <span>Gasto {dinheiro(saidas)}</span>
-                    <span>de {dinheiro(entradas)}</span>
-                  </div>
-                </div>
-                {contasAbertas.length > 0 && (
-                  <div className="mt-5 border-t border-line pt-4">
-                    <p className="mb-2 flex items-center gap-1.5 text-sm font-semibold text-ink-2">
-                      <Receipt size={15} /> Contas em aberto
-                    </p>
-                    <ul className="space-y-1.5">
-                      {contasAbertas.slice(0, 5).map((g) => {
-                        const vencida = lerData(g.data_vencimento) < hoje;
-                        return (
-                          <li key={g.id} className="flex justify-between gap-3 text-sm">
-                            <span className="truncate">
-                              {g.descricao}{" "}
-                              <span className={vencida ? "text-bad" : "text-ink-3"}>
-                                {vencida ? "venceu" : "vence"} {relativo(g.data_vencimento)}
-                              </span>
-                            </span>
-                            <span className="shrink-0 font-semibold tabular">{dinheiro(g.valor_estimado)}</span>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  </div>
-                )}
-              </>
-            )}
-          </div>
-        );
+        return <BlocoFinancas />;
 
       case "alemao":
         return (
@@ -434,6 +351,8 @@ export function Home() {
           rotulo={(c) => (c.tipo === "atalho" && c.atalho ? c.atalho.rotulo : ROTULOS[c.tipo])}
           semMoldura={(c) => ["verso", "atalho", "texto", "imagem"].includes(c.tipo)}
           conteudo={painel}
+          fixa={(c) => c.tipo === "atalho"}
+          minLinhas={(c) => (c.tipo === "texto" ? 1 : 2)}
           onReordenar={reordenar}
           onTamanho={(id, cs, rs) => atualizarCaixa(id, { cs, rs })}
           onTrocar={(id) => setEscolhendoId(id)}

@@ -51,21 +51,87 @@ export interface OpcoesMenu {
 const chave = new PluginKey("menuBarra");
 
 function semAcento(texto: string) {
-  return texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  return texto
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
 }
 
 function listarComandos(acoes: AcoesMenu): Comando[] {
   const base = (editor: Editor, range: Range) => editor.chain().focus().deleteRange(range);
   return [
-    { id: "texto", rotulo: "Texto", descricao: "Parágrafo comum", icone: Pilcrow, termos: "paragrafo", executar: (e, r) => base(e, r).setParagraph().run() },
-    { id: "h1", rotulo: "Título 1", descricao: "Título grande de seção", icone: Heading1, termos: "h1 titulo cabecalho", executar: (e, r) => base(e, r).setNode("heading", { level: 1 }).run() },
-    { id: "h2", rotulo: "Título 2", descricao: "Título médio", icone: Heading2, termos: "h2 subtitulo", executar: (e, r) => base(e, r).setNode("heading", { level: 2 }).run() },
-    { id: "h3", rotulo: "Título 3", descricao: "Título pequeno", icone: Heading3, termos: "h3", executar: (e, r) => base(e, r).setNode("heading", { level: 3 }).run() },
-    { id: "lista", rotulo: "Lista", descricao: "Lista com marcadores", icone: List, termos: "marcadores bullet", executar: (e, r) => base(e, r).toggleBulletList().run() },
-    { id: "numerada", rotulo: "Lista numerada", descricao: "Lista com 1, 2, 3", icone: ListOrdered, termos: "numeros ordenada", executar: (e, r) => base(e, r).toggleOrderedList().run() },
-    { id: "tarefas", rotulo: "Lista de tarefas", descricao: "Itens com caixa de marcar", icone: CheckSquare, termos: "checklist todo afazeres caixa", executar: (e, r) => base(e, r).toggleTaskList().run() },
-    { id: "citacao", rotulo: "Citação", descricao: "Trecho destacado", icone: Quote, termos: "quote", executar: (e, r) => base(e, r).toggleBlockquote().run() },
-    { id: "codigo", rotulo: "Código", descricao: "Bloco de código com cores", icone: Code2, termos: "code programacao", executar: (e, r) => base(e, r).toggleCodeBlock().run() },
+    {
+      id: "texto",
+      rotulo: "Texto",
+      descricao: "Parágrafo comum",
+      icone: Pilcrow,
+      termos: "paragrafo",
+      executar: (e, r) => base(e, r).setParagraph().run(),
+    },
+    {
+      id: "h1",
+      rotulo: "Título 1",
+      descricao: "Título grande de seção",
+      icone: Heading1,
+      termos: "h1 titulo cabecalho",
+      executar: (e, r) => base(e, r).setNode("heading", { level: 1 }).run(),
+    },
+    {
+      id: "h2",
+      rotulo: "Título 2",
+      descricao: "Título médio",
+      icone: Heading2,
+      termos: "h2 subtitulo",
+      executar: (e, r) => base(e, r).setNode("heading", { level: 2 }).run(),
+    },
+    {
+      id: "h3",
+      rotulo: "Título 3",
+      descricao: "Título pequeno",
+      icone: Heading3,
+      termos: "h3",
+      executar: (e, r) => base(e, r).setNode("heading", { level: 3 }).run(),
+    },
+    {
+      id: "lista",
+      rotulo: "Lista",
+      descricao: "Lista com marcadores",
+      icone: List,
+      termos: "marcadores bullet",
+      executar: (e, r) => base(e, r).toggleBulletList().run(),
+    },
+    {
+      id: "numerada",
+      rotulo: "Lista numerada",
+      descricao: "Lista com 1, 2, 3",
+      icone: ListOrdered,
+      termos: "numeros ordenada",
+      executar: (e, r) => base(e, r).toggleOrderedList().run(),
+    },
+    {
+      id: "tarefas",
+      rotulo: "Lista de tarefas",
+      descricao: "Itens com caixa de marcar",
+      icone: CheckSquare,
+      termos: "checklist todo afazeres caixa",
+      executar: (e, r) => base(e, r).toggleTaskList().run(),
+    },
+    {
+      id: "citacao",
+      rotulo: "Citação",
+      descricao: "Trecho destacado",
+      icone: Quote,
+      termos: "quote",
+      executar: (e, r) => base(e, r).toggleBlockquote().run(),
+    },
+    {
+      id: "codigo",
+      rotulo: "Código",
+      descricao: "Bloco de código com cores",
+      icone: Code2,
+      termos: "code programacao",
+      executar: (e, r) => base(e, r).toggleCodeBlock().run(),
+    },
     {
       id: "formula",
       rotulo: "Fórmula",
@@ -99,8 +165,22 @@ function listarComandos(acoes: AcoesMenu): Comando[] {
         acoes.pedirImagem();
       },
     },
-    { id: "tabela", rotulo: "Tabela", descricao: "Tabela de 3 por 3", icone: Table, termos: "table grade", executar: (e, r) => base(e, r).insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run() },
-    { id: "divisoria", rotulo: "Divisória", descricao: "Linha para separar partes", icone: Minus, termos: "linha separador hr", executar: (e, r) => base(e, r).setHorizontalRule().run() },
+    {
+      id: "tabela",
+      rotulo: "Tabela",
+      descricao: "Tabela de 3 por 3",
+      icone: Table,
+      termos: "table grade",
+      executar: (e, r) => base(e, r).insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(),
+    },
+    {
+      id: "divisoria",
+      rotulo: "Divisória",
+      descricao: "Linha para separar partes",
+      icone: Minus,
+      termos: "linha separador hr",
+      executar: (e, r) => base(e, r).setHorizontalRule().run(),
+    },
   ];
 }
 
