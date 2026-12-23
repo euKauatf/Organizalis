@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { LucideIcon } from "lucide-react";
 import {
   ArrowLeft,
@@ -14,8 +14,10 @@ import {
   Receipt,
   Upload,
 } from "lucide-react";
-import { Botao, Esqueleto, Modal } from "../ui";
+import { Botao, Esqueleto, Modal, Abas, Seletor } from "../ui";
 import { api, mensagemDeErro } from "../../lib/api";
+import { ESTUDOS_ATIVO } from "../../lib/areas";
+import { guardarFoto } from "../../lib/fotos";
 import { useCarregar } from "../../lib/hooks";
 import { comprimirImagem } from "../../lib/imagem";
 import {
@@ -43,20 +45,22 @@ const PAINEIS: { tipo: TipoCaixa; nome: string; descricao: string; icone: Lucide
   { tipo: "hoje", nome: "Hoje", descricao: "Tarefas do dia e um campo rápido para anotar.", icone: ListChecks },
   { tipo: "semana", nome: "Próximos 7 dias", descricao: "O que vem pela frente na semana.", icone: CalendarDays },
   { tipo: "financas", nome: "Finanças do mês", descricao: "Saldo, gastos e contas em aberto.", icone: Receipt },
-  { tipo: "alemao", nome: "Alemão", descricao: "Quantas palavras pedem revisão.", icone: Languages },
+  ...(ESTUDOS_ATIVO
+    ? [{ tipo: "alemao" as const, nome: "Alemão", descricao: "Quantas palavras pedem revisão.", icone: Languages }]
+    : []),
   { tipo: "verso", nome: "Verso", descricao: "Um versículo com imagem.", icone: Quote },
 ];
 
-const AJUSTES: { id: AjusteImagem; nome: string }[] = [
-  { id: "cobrir", nome: "Preencher o bloco" },
-  { id: "conter", nome: "Mostrar inteira" },
+const AJUSTES: { id: AjusteImagem; rotulo: string }[] = [
+  { id: "cobrir", rotulo: "Preencher o bloco" },
+  { id: "conter", rotulo: "Mostrar inteira" },
 ];
 
 type Aba = "painel" | "nota" | "botao";
-const ABAS: { id: Aba; nome: string }[] = [
-  { id: "painel", nome: "Blocos" },
-  { id: "nota", nome: "Nota" },
-  { id: "botao", nome: "Botão" },
+const ABAS: { id: Aba; rotulo: string }[] = [
+  { id: "painel", rotulo: "Blocos" },
+  { id: "nota", rotulo: "Nota" },
+  { id: "botao", rotulo: "Botão" },
 ];
 
 function CartaoOpcao({
@@ -109,7 +113,9 @@ export function EscolherConteudo({
   const [link, setLink] = useState("");
   const [ajuste, setAjuste] = useState<AjusteImagem>("cobrir");
   const [lendo, setLendo] = useState(false);
+  const [guardando, setGuardando] = useState(false);
   const [erroImagem, setErroImagem] = useState<string | null>(null);
+  const aberto = useRef(true);
   const linkValido = link.trim().startsWith("https://");
   const src = foto ?? (linkValido ? link.trim() : null);
 
@@ -118,7 +124,7 @@ export function EscolherConteudo({
     setErroImagem(null);
     setLendo(true);
     try {
-      setFoto(await comprimirImagem(arquivo, 800));
+      setFoto(await comprimirImagem(arquivo, 1600));
       setLink("");
     } catch (e) {
       setErroImagem(mensagemDeErro(e));
@@ -127,23 +133,24 @@ export function EscolherConteudo({
     }
   };
 
+  useEffect(() => {
+    aberto.current = true;
+    return () => {
+      aberto.current = false;
+    };
+  }, []);
+
+  const usarImagem = async () => {
+    if (!src) return;
+    setGuardando(true);
+    const guardada = await guardarFoto(src);
+    if (aberto.current) aoEscolher({ tipo: "imagem", imagem: { src: guardada, ajuste } });
+  };
+
   return (
     <Modal aberto titulo="Escolher o que colocar aqui" aoFechar={aoFechar} largura="max-w-lg">
-      <div role="tablist" className="mb-4 grid grid-cols-3 gap-1 rounded-xl bg-surface-2 p-1">
-        {ABAS.map((a) => (
-          <button
-            key={a.id}
-            type="button"
-            role="tab"
-            aria-selected={aba === a.id}
-            onClick={() => setAba(a.id)}
-            className={`rounded-lg py-1.5 text-sm font-semibold transition-colors ${
-              aba === a.id ? "bg-surface text-ink shadow-sm" : "text-ink-2 hover:text-ink"
-            }`}
-          >
-            {a.nome}
-          </button>
-        ))}
+      <div className="mb-4">
+        <Abas rotulo="Tipo de conteúdo" cheia abas={ABAS} atual={aba} aoMudar={setAba} />
       </div>
 
       {aba === "painel" &&
@@ -162,7 +169,7 @@ export function EscolherConteudo({
               <span className="text-sm font-semibold text-ink">
                 {lendo ? "Preparando a foto…" : foto ? "Trocar a foto" : "Enviar uma foto"}
               </span>
-              <span className="text-xs">A foto é reduzida e guardada neste navegador.</span>
+              <span className="text-xs">A foto é reduzida e guardada junto com os seus dados.</span>
               <input
                 type="file"
                 accept="image/*"
@@ -186,22 +193,13 @@ export function EscolherConteudo({
 
             {src && (
               <>
-                <div role="radiogroup" aria-label="Como a imagem ocupa o bloco" className="grid grid-cols-2 gap-1 rounded-xl bg-surface-2 p-1">
-                  {AJUSTES.map((a) => (
-                    <button
-                      key={a.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={ajuste === a.id}
-                      onClick={() => setAjuste(a.id)}
-                      className={`rounded-lg py-1.5 text-sm font-semibold transition-colors ${
-                        ajuste === a.id ? "bg-surface text-ink shadow-sm" : "text-ink-2 hover:text-ink"
-                      }`}
-                    >
-                      {a.nome}
-                    </button>
-                  ))}
-                </div>
+                <Seletor
+                  rotulo="Como a imagem ocupa o bloco"
+                  cheia
+                  opcoes={AJUSTES}
+                  atual={ajuste}
+                  aoMudar={setAjuste}
+                />
                 <div className="h-36 overflow-hidden rounded-xl bg-surface-2">
                   <img
                     src={src}
@@ -216,7 +214,8 @@ export function EscolherConteudo({
               <Botao
                 tamanho="sm"
                 disabled={!src || lendo}
-                onClick={() => src && aoEscolher({ tipo: "imagem", imagem: { src, ajuste } })}
+                carregando={guardando}
+                onClick={usarImagem}
               >
                 Adicionar
               </Botao>

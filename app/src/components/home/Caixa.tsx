@@ -1,5 +1,5 @@
-import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactNode } from "react";
-import { ArrowLeftRight, X } from "lucide-react";
+import { useLayoutEffect, useRef, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { GripVertical } from "lucide-react";
 
 type Evento = ReactPointerEvent<HTMLElement>;
 
@@ -8,6 +8,12 @@ interface Props {
   rotulo: string;
   cs: number;
   rs: number;
+  linhas: number;
+  auto: boolean;
+  meia?: boolean;
+  recebendo?: boolean;
+  destaque?: boolean;
+  aoMedir?: (id: string, altura: number) => void;
   cx: number;
   ry: number;
   semMoldura: boolean;
@@ -17,20 +23,23 @@ interface Props {
   segurar?: boolean;
   onArrastarDown: (e: Evento) => void;
   onAlcaDown: (e: Evento) => void;
-  rotuloRemover?: string;
-  onTrocar?: () => void;
-  onRemover: () => void;
+  onPegaDown: (e: Evento) => void;
+  ajustando?: boolean;
+  onAjustar?: () => void;
   children: ReactNode;
 }
-
-const ferramenta =
-  "grid h-6 w-6 place-items-center rounded-md text-ink-3 transition-colors hover:bg-surface-2 hover:text-ink";
 
 export function Caixa({
   id,
   rotulo,
   cs,
   rs,
+  linhas,
+  auto,
+  meia = false,
+  recebendo = false,
+  destaque = false,
+  aoMedir,
   cx,
   ry,
   semMoldura,
@@ -40,77 +49,92 @@ export function Caixa({
   segurar = false,
   onArrastarDown,
   onAlcaDown,
-  rotuloRemover = "Remover moldura",
-  onTrocar,
-  onRemover,
+  onPegaDown,
+  ajustando = false,
+  onAjustar,
   children,
 }: Props) {
-  const compacta = rs <= 1;
+  const caixaRef = useRef<HTMLElement>(null);
+  const compacta = linhas <= 1;
+
+  useLayoutEffect(() => {
+    const el = caixaRef.current;
+    if (!el || !aoMedir) return;
+    const medir = () => aoMedir(id, el.offsetHeight);
+    medir();
+    const observador = new ResizeObserver(medir);
+    observador.observe(el, { box: "border-box" });
+    return () => observador.disconnect();
+  }, [id, aoMedir]);
 
   const classes = [
     "caixa",
+    auto ? "caixa-auto" : "",
+    meia ? "caixa-meia" : "",
+    recebendo ? "caixa-recebe" : "",
+    destaque || ajustando ? "caixa-destaque" : "",
     semMoldura ? "" : "rounded-2xl border border-line bg-surface p-5 shadow-soft sm:p-6",
     editando && !compacta && !semMoldura ? "!pt-12" : "",
-    editando ? "select-none outline-1 outline-dashed outline-offset-2 outline-line cursor-grab md:touch-none" : "",
+    editando ? "select-none outline-1 outline-dashed outline-offset-2 outline-line cursor-grab" : "",
     arrastando ? "opacity-40" : "",
   ].join(" ");
 
   return (
     <article
+      ref={caixaRef}
       data-moldura={id}
       aria-label={rotulo}
-      onPointerDown={editando || segurar ? onArrastarDown : undefined}
+      onPointerDown={editando ? (e) => e.pointerType !== "touch" && onArrastarDown(e) : segurar ? onArrastarDown : undefined}
       style={{ "--cs": cs, "--rs": rs, "--cx": cx, "--ry": ry } as CSSProperties}
       className={classes}
     >
-      {editando && (
-        <div
-          onPointerDown={(e) => e.stopPropagation()}
-          className={`absolute z-10 flex items-center gap-0.5 rounded-lg border border-line bg-surface/95 p-0.5 shadow-soft backdrop-blur ${
-            compacta ? "right-1 top-1" : "right-3 top-3"
+      {onAjustar && (
+        <button
+          type="button"
+          data-pega
+          onPointerDown={(e) => {
+            e.stopPropagation();
+            onPegaDown(e);
+          }}
+          onClick={onAjustar}
+          aria-label={`Ajustar ${rotulo}`}
+          aria-haspopup="dialog"
+          aria-expanded={ajustando}
+          title="Arraste para mover ou clique para ajustar"
+          className={`absolute z-10 grid cursor-grab touch-none place-items-center text-ink-2 transition-colors hover:text-ink focus-visible:-outline-offset-2! ${
+            editando
+              ? `h-11 w-11 rounded-xl border border-line bg-surface shadow-soft lg:h-9 lg:w-9 ${
+                  compacta ? "right-1.5 top-1/2 -translate-y-1/2 lg:right-8" : "right-2 top-2"
+                }`
+              : compacta
+                ? "so-no-mouse -top-2.5 right-2 h-5 w-8 rounded-md border border-line"
+                : "so-no-mouse right-1 top-0 h-6 w-8 rounded-md"
           }`}
         >
-          {onTrocar && (
-            <button
-              type="button"
-              onClick={onTrocar}
-              aria-label={`Trocar o conteúdo de ${rotulo}`}
-              title="Trocar o conteúdo"
-              className={ferramenta}
-            >
-              <ArrowLeftRight size={13} />
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={onRemover}
-            aria-label={`Remover ${rotulo}`}
-            title={rotuloRemover}
-            className={`${ferramenta} hover:!text-bad`}
-          >
-            <X size={13} />
-          </button>
-        </div>
+          <GripVertical size={16} className={editando ? "" : "rotate-90"} />
+        </button>
       )}
 
-      <div className={`caixa-corpo flex min-h-0 flex-1 flex-col ${editando ? "pointer-events-none" : ""}`}>
+      <div inert={editando} className={`caixa-corpo flex min-h-0 flex-1 flex-col ${editando ? "pointer-events-none" : ""}`}>
         {children}
       </div>
 
       {redimensionando && (
         <span className="pointer-events-none absolute left-1/2 top-1/2 z-20 -translate-x-1/2 -translate-y-1/2 rounded-md bg-ink px-2 py-0.5 text-xs font-semibold tabular text-bg shadow-lg">
-          {cs} × {rs}
+          {cs} × {auto ? "auto" : linhas}
         </span>
       )}
 
-      {(editando || segurar) && (
+      {(editando || segurar || (onAjustar && !compacta)) && (
         <button
           type="button"
+          tabIndex={onAjustar ? -1 : undefined}
+          aria-hidden={onAjustar ? true : undefined}
           onPointerDown={onAlcaDown}
           aria-label={`Redimensionar ${rotulo}`}
           title="Puxar para redimensionar"
-          className={`absolute z-10 hidden cursor-nwse-resize touch-none place-items-center rounded-md text-ink-3 transition-colors hover:bg-surface-2 hover:text-accent-text md:grid ${
-            segurar && !editando ? "alca-sempre" : ""
+          className={`absolute z-10 hidden cursor-nwse-resize touch-none place-items-center rounded-md text-ink-3 transition-colors hover:bg-surface-2 hover:text-accent-text lg:grid ${
+            editando ? "" : segurar ? "alca-sempre" : "so-no-mouse"
           } ${compacta ? "bottom-0.5 right-0.5 h-5 w-5" : "bottom-1.5 right-1.5 h-6 w-6"}`}
         >
           <svg width="11" height="11" viewBox="0 0 12 12" aria-hidden>

@@ -25,6 +25,7 @@ export function BlocoFinancas() {
     () => api<ResumoFinancas>(`/api/financas/resumo?mes=${ref}`),
     [ref],
     null,
+    { aoVoltar: true },
   );
   const r = resumo.dados;
 
@@ -100,7 +101,7 @@ export function BlocoFinancas() {
     <div className="@container flex min-h-0 flex-1 flex-col">
       {cabecalho}
       <p className="mt-3 text-sm text-ink-2">Saldo nas contas</p>
-      <p className={`font-display whitespace-nowrap text-[1.6rem] @[17rem]:text-[2.1rem] font-bold leading-tight tabular tracking-tight ${r.saldo_total < 0 ? "text-bad" : "text-ink"}`}>
+      <p className={`font-display whitespace-nowrap text-2xl @[17rem]:text-3xl font-bold leading-tight tabular tracking-tight ${r.saldo_total < 0 ? "text-bad" : "text-ink"}`}>
         {dinheiro(r.saldo_total)}
       </p>
       {mudaAteFim && (

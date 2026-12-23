@@ -1,3 +1,6 @@
+import { ESTUDOS_ATIVO } from "./areas";
+import { ehFotoValida } from "./fotos";
+
 export type TipoCaixa =
   | "hoje"
   | "semana"
@@ -58,6 +61,7 @@ export interface CaixaLayout {
   tipo: TipoCaixa;
   cs: number;
   rs: number;
+  alturaFixa?: boolean;
   nota?: number;
   atalho?: Atalho;
   texto?: TextoBloco;
@@ -99,10 +103,22 @@ export const DESTINOS: { para: string; nome: string; icone: IconeAtalho }[] = [
   { para: "/agenda", nome: "Agenda", icone: "calendario" },
   { para: "/financeiro", nome: "Finanças", icone: "carteira" },
   { para: "/anotacao", nome: "Anotações", icone: "anotacao" },
-  { para: "/estudos", nome: "Estudos", icone: "estudo" },
-  { para: "/estudos/alemao", nome: "Alemão", icone: "idioma" },
+  ...(ESTUDOS_ATIVO
+    ? [
+        { para: "/estudos", nome: "Estudos", icone: "estudo" as const },
+        { para: "/estudos/alemao", nome: "Alemão", icone: "idioma" as const },
+      ]
+    : []),
   { para: "/configuracoes", nome: "Configurações", icone: "config" },
 ];
+
+export function alturaAutomatica(c: CaixaLayout): boolean {
+  return !c.alturaFixa && !["atalho", "imagem", "vazia"].includes(c.tipo);
+}
+
+export function caixaDisponivel(c: CaixaLayout): boolean {
+  return ESTUDOS_ATIVO || (c.tipo !== "alemao" && !c.atalho?.para.startsWith("/estudos"));
+}
 
 const limitar = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
 
@@ -121,7 +137,19 @@ interface ModeloDef {
   caixas: { tipo: TipoCaixa; cs: number; rs: number }[];
 }
 
-export const MODELOS: ModeloDef[] = [
+const DIA_SEM_ESTUDOS: ModeloDef = {
+  id: "dia",
+  nome: "Dia a dia",
+  descricao: "Tarefas, finanças, próximos dias e o verso.",
+  caixas: [
+    { tipo: "hoje", cs: 8, rs: 6 },
+    { tipo: "financas", cs: 4, rs: 5 },
+    { tipo: "semana", cs: 8, rs: 6 },
+    { tipo: "verso", cs: 4, rs: 7 },
+  ],
+};
+
+const TODOS_MODELOS: ModeloDef[] = [
   {
     id: "dia",
     nome: "Dia a dia",
@@ -182,6 +210,10 @@ export const MODELOS: ModeloDef[] = [
   },
 ];
 
+export const MODELOS: ModeloDef[] = ESTUDOS_ATIVO
+  ? TODOS_MODELOS
+  : TODOS_MODELOS.filter((m) => m.id !== "estudo").map((m) => (m.id === "dia" ? DIA_SEM_ESTUDOS : m));
+
 export function caixasDoModelo(id: string): CaixaLayout[] {
   const modelo = MODELOS.find((m) => m.id === id) ?? MODELOS[0];
   return modelo.caixas.map((c) => molduraNova(c.tipo, c.cs, c.rs));
@@ -210,6 +242,7 @@ export function normalizarLayout(entrada: unknown): CaixaLayout[] {
       cs: limitar(Math.round(Number(c.cs)) || 12, 3, 12),
       rs: limitar(Math.round(Number(c.rs)) || 5, tipo === "atalho" || tipo === "texto" ? 1 : 2, 18),
     };
+    if (c.alturaFixa === true) item.alturaFixa = true;
     if (tipo === "nota" && typeof c.nota === "number") item.nota = c.nota;
 
     if (tipo === "texto") {
@@ -221,16 +254,12 @@ export function normalizarLayout(entrada: unknown): CaixaLayout[] {
     }
 
     const img = c.imagem as Partial<Record<keyof ImagemBloco, unknown>> | undefined;
-    if (
-      tipo === "imagem" &&
-      typeof img?.src === "string" &&
-      (img.src.startsWith("data:image/") || img.src.startsWith("https://"))
-    ) {
+    if (tipo === "imagem" && ehFotoValida(img?.src)) {
       item.imagem = { src: img.src, ajuste: AJUSTES_IMAGEM.find((a) => a === img.ajuste) ?? "cobrir" };
     }
 
     const a = c.atalho as Partial<Record<keyof Atalho, unknown>> | undefined;
-    if (tipo === "atalho" && a && typeof a.rotulo === "string" && typeof a.para === "string" && a.para.startsWith("/")) {
+    if (tipo === "atalho" && a && typeof a.rotulo === "string" && typeof a.para === "string" && /^\/(?![/\\])/.test(a.para)) {
       item.atalho = {
         rotulo: a.rotulo.slice(0, 40),
         para: a.para,

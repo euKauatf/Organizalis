@@ -1,91 +1,71 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Plus, CalendarDays, Languages, LayoutGrid, LayoutTemplate, RotateCcw, Check } from "lucide-react";
-import { CabecalhoPagina, Botao, Confirmar, Vazio, AvisoErro, Esqueleto } from "../components/ui";
+import { Plus, LayoutGrid, LayoutTemplate, RotateCcw, Check } from "lucide-react";
+import { CabecalhoPagina, Botao, Confirmar } from "../components/ui";
 import { useToast } from "../components/ui/Toast";
-import { TarefaItem } from "../components/TarefaItem";
 import { TarefaForm } from "../components/TarefaForm";
 import { TarefaDetalhes } from "../components/TarefaDetalhes";
+import { AjustarBloco } from "../components/home/AjustarBloco";
 import { Grade } from "../components/home/Grade";
 import { Verso } from "../components/home/Verso";
 import { BlocoAtalho, BlocoImagem, BlocoNota, BlocoTexto, BlocoVazio } from "../components/home/Blocos";
+import { BlocoAlemao } from "../components/home/BlocoAlemao";
 import { BlocoFinancas } from "../components/home/BlocoFinancas";
+import { BlocoHoje } from "../components/home/BlocoHoje";
+import { BlocoSemana } from "../components/home/BlocoSemana";
 import { EscolherConteudo } from "../components/home/EscolherConteudo";
 import { ModelosTela } from "../components/home/ModelosTela";
-import { useAgenda } from "../lib/agenda";
-import { useCarregar } from "../lib/hooks";
+import { useAgenda, useCategorias } from "../lib/agenda";
 import { useSalvo } from "../lib/armazenamento";
-import { api, mensagemDeErro } from "../lib/api";
+import { useEnviarFotos } from "../lib/fotosDaHome";
+import { useAgora } from "../lib/hooks";
+import { mensagemDeErro } from "../lib/api";
 import {
   CAIXAS_PADRAO,
   LAYOUT_CHAVE,
   ROTULOS,
+  alturaAutomatica,
+  caixaDisponivel,
   caixasDoModelo,
   molduraNova,
   normalizarLayout,
   type CaixaLayout,
   type Conteudo,
 } from "../lib/layout";
-import {
-  capitalizar,
-  dataLonga,
-  hojeISO,
-  inicioDoDia,
-  lerData,
-  MESES,
-  relativo,
-  saudacao,
-  somarDias,
-} from "../lib/format";
-import type { Palavra, Tarefa } from "../lib/types";
+import { capitalizar, dataLonga, inicioDoDia, isoDia, lerData, saudacao } from "../lib/format";
+import type { Tarefa } from "../lib/types";
+
+const NOVA_CAIXA = "nova";
+
+const rotuloDe = (c: CaixaLayout) => (c.tipo === "atalho" && c.atalho ? c.atalho.rotulo : ROTULOS[c.tipo]);
+const minLinhas = (c: CaixaLayout) => (c.tipo === "texto" ? 1 : c.tipo === "hoje" ? 4 : 2);
 
 export function Home() {
   const toast = useToast();
-  const agora = new Date();
+  const agora = useAgora();
   const hoje = inicioDoDia(agora);
   const agenda = useAgenda();
-  const [rapida, setRapida] = useState("");
-  const [enviandoRapida, setEnviandoRapida] = useState(false);
+  const categorias = useCategorias();
   const [editando, setEditando] = useState(false);
   const [editTarefa, setEditTarefa] = useState<Tarefa | null>(null);
   const [detalhe, setDetalhe] = useState<Tarefa | null>(null);
   const [paraApagar, setParaApagar] = useState<Tarefa | null>(null);
   const detalheAtual = detalhe ? (agenda.tarefas.find((t) => t.id === detalhe.id) ?? null) : null;
+  const [feitas, setFeitas] = useState<{ dia: string; ids: ReadonlySet<number> }>({ dia: "", ids: new Set() });
   const [escolhendoId, setEscolhendoId] = useState<string | null>(null);
+  const [depoisDe, setDepoisDe] = useState<string | null>(null);
+  const [ajustando, setAjustando] = useState<string | null>(null);
   const [modelosAberto, setModelosAberto] = useState(false);
   const [modeloPendente, setModeloPendente] = useState<string | null>(null);
   const [layoutSalvo, setLayoutSalvo] = useSalvo<CaixaLayout[]>(LAYOUT_CHAVE, CAIXAS_PADRAO);
-  const layout = normalizarLayout(layoutSalvo);
+  const layout = normalizarLayout(layoutSalvo).filter(caixaDisponivel);
 
-  const vocab = useCarregar(() => api<Palavra[]>("/api/vocabulario"), [], [] as Palavra[]);
+  useEnviarFotos(layout.flatMap((c) => (c.imagem ? [c.imagem.src] : [])));
 
   const pendentes = agenda.tarefas.filter((t) => !t.concluida);
   const atrasadas = pendentes.filter((t) => lerData(t.data_tarefa) < hoje);
   const deHoje = agenda.tarefas.filter((t) => lerData(t.data_tarefa).getTime() === hoje.getTime());
-  const limite = somarDias(hoje, 7);
-  const proximas = pendentes
-    .filter((t) => {
-      const d = lerData(t.data_tarefa);
-      return d > hoje && d <= limite;
-    })
-    .sort((a, b) => a.data_tarefa.localeCompare(b.data_tarefa));
-
-  const adicionarRapida = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const titulo = rapida.trim();
-    if (!titulo || enviandoRapida) return;
-    setEnviandoRapida(true);
-    try {
-      const ok = await agenda.salvar({ titulo, descricao: "", data_tarefa: hojeISO() });
-      if (ok) setRapida("");
-    } finally {
-      setEnviandoRapida(false);
-    }
-  };
-
-  const paraRevisar = vocab.dados.filter(
-    (p) => !p.proxima_revisao || lerData(p.proxima_revisao) <= hoje,
-  ).length;
+  const categoriaDe = (t: Tarefa) => categorias.lista.find((c) => c.id === t.categoria_id) ?? null;
 
   const pendentesHoje = deHoje.filter((t) => !t.concluida).length;
   const partes = [
@@ -95,8 +75,8 @@ export function Home() {
         ? "Tudo de hoje está feito"
         : "Nada marcado para hoje",
   ];
-  const resumo = agenda.carregando ? (
-    "Carregando seu dia…"
+  const resumo = !agenda.pronto ? (
+    agenda.erro ? "Não consegui carregar seus compromissos." : "Carregando seu dia…"
   ) : (
     <>
       {partes.join(". ")}
@@ -109,9 +89,25 @@ export function Home() {
     </>
   );
 
+  const dia = isoDia(hoje);
+  const feitasAgora = feitas.dia === dia ? feitas.ids : new Set<number>();
+  const alternar = (t: Tarefa) => {
+    if (!t.concluida) setFeitas({ dia, ids: new Set(feitasAgora).add(t.id) });
+    agenda.alternar(t);
+  };
+
+  const salvarLayout = (mudar: (atual: CaixaLayout[]) => CaixaLayout[]) => {
+    try {
+      setLayoutSalvo((atual) => mudar(normalizarLayout(atual)));
+      return true;
+    } catch (e) {
+      toast(mensagemDeErro(e), "erro");
+      return false;
+    }
+  };
+
   const reordenar = (ids: string[]) =>
-    setLayoutSalvo((atual) => {
-      const l = normalizarLayout(atual);
+    salvarLayout((l) => {
       const porId = new Map(l.map((c) => [c.id, c]));
       const nova = ids.map((id) => porId.get(id)).filter((c): c is CaixaLayout => c !== undefined);
       const resto = l.filter((c) => !ids.includes(c.id));
@@ -119,17 +115,26 @@ export function Home() {
     });
 
   const atualizarCaixa = (id: string, patch: Partial<CaixaLayout>) =>
-    setLayoutSalvo((atual) =>
-      normalizarLayout(atual).map((c) => (c.id === id ? { ...c, ...patch } : c)),
-    );
+    salvarLayout((l) => l.map((c) => (c.id === id ? { ...c, ...patch } : c)));
 
-  const remover = (id: string) =>
-    setLayoutSalvo((atual) => normalizarLayout(atual).filter((c) => c.id !== id));
+  const remover = (id: string) => {
+    const antes = normalizarLayout(layoutSalvo);
+    const indice = antes.findIndex((c) => c.id === id);
+    if (indice < 0 || !salvarLayout((l) => l.filter((c) => c.id !== id))) return;
+    toast("Bloco removido.", "sucesso", {
+      rotulo: "Desfazer",
+      aoClicar: () =>
+        salvarLayout((l) =>
+          l.some((c) => c.id === id) ? l : [...l.slice(0, indice), antes[indice], ...l.slice(indice)],
+        ),
+    });
+  };
 
-  const adicionarMoldura = () => {
-    const nova = molduraNova("vazia", 6, 5);
-    setLayoutSalvo((atual) => [...normalizarLayout(atual), nova]);
-    setEscolhendoId(nova.id);
+  const trocarLayout = (novo: CaixaLayout[], aviso: string) => {
+    const antes = normalizarLayout(layoutSalvo);
+    if (!salvarLayout(() => novo)) return;
+    setAjustando(null);
+    toast(aviso, "sucesso", { rotulo: "Desfazer", aoClicar: () => salvarLayout(() => antes) });
   };
 
   const escolher = (conteudo: Conteudo) => {
@@ -139,126 +144,61 @@ export function Home() {
     const botao = conteudo.tipo === "atalho";
     const linhaUnica = conteudo.tipo === "texto" && conteudo.texto?.estilo !== "paragrafo";
     const tamanho = botao ? { cs: 3, rs: 1 } : linhaUnica ? { cs: 12, rs: 1 } : {};
-    try {
-      setLayoutSalvo((atual) =>
-        normalizarLayout(atual).map((c) => (c.id !== alvo ? c : { id: c.id, cs: c.cs, rs: c.rs, ...tamanho, ...conteudo })),
+    if (alvo !== NOVA_CAIXA) {
+      salvarLayout((l) =>
+        l.map((c) => (c.id !== alvo ? c : { id: c.id, cs: c.cs, rs: c.rs, ...tamanho, ...conteudo })),
       );
-    } catch (e) {
-      toast(mensagemDeErro(e), "erro");
+      return;
     }
+    const nova = { ...molduraNova(conteudo.tipo, 6, 5), ...tamanho, ...conteudo };
+    const inserir = (l: CaixaLayout[]) => {
+      const indice = l.findIndex((c) => c.id === depoisDe);
+      return indice < 0 ? [...l, nova] : [...l.slice(0, indice + 1), nova, ...l.slice(indice + 1)];
+    };
+    if (!salvarLayout(inserir)) return;
+    requestAnimationFrame(() => {
+      const reduzir = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      document
+        .querySelector(`[data-moldura="${nova.id}"]`)
+        ?.scrollIntoView({ behavior: reduzir ? "auto" : "smooth", block: "center" });
+    });
   };
+
+  const adicionar = (depois: string | null) => {
+    setDepoisDe(depois);
+    setEscolhendoId(NOVA_CAIXA);
+  };
+
+  const posicaoAjustando = layout.findIndex((c) => c.id === ajustando);
+  const emAjuste = layout[posicaoAjustando];
 
   const aplicarModelo = (id: string) => {
     setModeloPendente(null);
-    try {
-      setLayoutSalvo(caixasDoModelo(id));
-      toast("Modelo aplicado. Escolha o que colocar em cada moldura.");
-    } catch (e) {
-      toast(mensagemDeErro(e), "erro");
-    }
+    trocarLayout(caixasDoModelo(id), "Modelo aplicado.");
   };
 
-  const restaurarLayout = () => {
-    try {
-      setLayoutSalvo(CAIXAS_PADRAO);
-      toast("Painel voltou ao padrão.");
-    } catch (e) {
-      toast(mensagemDeErro(e), "erro");
-    }
+  const blocoAgenda = {
+    hoje,
+    agenda,
+    categoriaDe,
+    aoEditar: setEditTarefa,
+    aoApagar: setParaApagar,
+    aoVerDetalhes: setDetalhe,
   };
 
   const painel = (c: CaixaLayout) => {
     switch (c.tipo) {
       case "hoje":
-        return (
-          <div className="flex min-h-0 flex-1 flex-col">
-            <div className="mb-3 flex items-center justify-between">
-              <h2 className="section-title">Hoje</h2>
-              <Link to="/agenda" className="inline-flex min-h-11 items-center text-sm font-semibold text-accent-text underline-offset-2 hover:underline md:min-h-0">
-                Abrir agenda
-              </Link>
-            </div>
-
-            <form onSubmit={adicionarRapida} className="mb-2 flex gap-2">
-              <input
-                className="field"
-                value={rapida}
-                onChange={(e) => setRapida(e.target.value)}
-                placeholder="Adicionar algo para hoje e apertar Enter"
-                aria-label="Nova tarefa para hoje"
-                disabled={editando || enviandoRapida}
-              />
-              <button
-                type="submit"
-                aria-label="Adicionar"
-                disabled={editando || enviandoRapida}
-                className="grid w-11 shrink-0 place-items-center rounded-[10px] bg-accent text-accent-ink hover:bg-accent-hover disabled:opacity-50"
-              >
-                <Plus size={20} />
-              </button>
-            </form>
-
-            {agenda.erro && <AvisoErro texto={agenda.erro} aoTentar={agenda.recarregar} />}
-            {agenda.carregando ? (
-              <div className="space-y-3 pt-3">
-                <Esqueleto className="h-5 w-2/3" />
-                <Esqueleto className="h-5 w-1/2" />
-              </div>
-            ) : (
-              <div className="min-h-0 flex-1">
-                {deHoje.length > 0 ? (
-                  <ul className="mt-2 divide-y divide-line">
-                    {deHoje.map((t) => (
-                      <TarefaItem key={t.id} tarefa={t} aoAlternar={agenda.alternar} aoEditar={setEditTarefa} aoApagar={agenda.apagar} aoVerDetalhes={setDetalhe} />
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="py-4 text-sm text-ink-3">Dia livre. Use o campo acima se algo aparecer.</p>
-                )}
-              </div>
-            )}
-          </div>
-        );
+        return <BlocoHoje {...blocoAgenda} feitasAgora={feitasAgora} aoAlternar={alternar} />;
 
       case "semana":
-        return (
-          <div className="flex min-h-0 flex-1 flex-col">
-            <h2 className="section-title mb-2">Próximos 7 dias</h2>
-            {proximas.length === 0 ? (
-              <Vazio
-                icone={<CalendarDays size={28} />}
-                titulo="Semana tranquila"
-                texto="Nenhum compromisso pendente até a próxima semana."
-              />
-            ) : (
-              <ProximasAgrupadas tarefas={proximas} agenda={agenda} aoEditar={setEditTarefa} aoVerDetalhes={setDetalhe} />
-            )}
-          </div>
-        );
+        return <BlocoSemana {...blocoAgenda} />;
 
       case "financas":
-        return <BlocoFinancas />;
+        return <BlocoFinancas key={dia} />;
 
       case "alemao":
-        return (
-          <Link to="/estudos/alemao" className="flex flex-1 items-center gap-3 rounded-xl p-1 transition-colors hover:bg-surface-2">
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-gold-soft text-gold">
-              <Languages size={20} />
-            </span>
-            <div className="min-w-0">
-              <p className="font-semibold">Alemão</p>
-              <p className="text-sm text-ink-3">
-                {vocab.carregando
-                  ? "…"
-                  : vocab.dados.length === 0
-                    ? "Comece seu banco de palavras"
-                    : paraRevisar > 0
-                      ? `${paraRevisar} ${paraRevisar === 1 ? "palavra pede" : "palavras pedem"} revisão`
-                      : `${vocab.dados.length} palavras, nada atrasado`}
-              </p>
-            </div>
-          </Link>
-        );
+        return <BlocoAlemao />;
 
       case "verso":
         return <Verso />;
@@ -274,13 +214,13 @@ export function Home() {
         return c.atalho ? (
           <BlocoAtalho atalho={c.atalho} />
         ) : (
-          <BlocoVazio aoEscolher={() => setEscolhendoId(c.id)} />
+          <BlocoVazio compacto aoEscolher={() => setEscolhendoId(c.id)} />
         );
 
       case "texto":
         return (
           <BlocoTexto
-            key={`${c.id}-${c.texto?.estilo}`}
+            key={`${c.id}-${c.texto?.estilo}-${c.texto?.conteudo}`}
             texto={c.texto ?? { conteudo: "", estilo: "paragrafo" }}
             aoSalvar={(texto) => atualizarCaixa(c.id, { texto })}
           />
@@ -302,6 +242,8 @@ export function Home() {
     <>
       <CabecalhoPagina
         titulo={capitalizar(dataLonga(agora))}
+        subtituloNoCelular
+        acoesAoLado
         subtitulo={
           <>
             {saudacao(agora)}. {resumo}
@@ -313,8 +255,9 @@ export function Home() {
               <Check size={15} /> Pronto
             </Botao>
           ) : (
-            <Botao tamanho="sm" variante="secundario" onClick={() => setEditando(true)}>
-              <LayoutGrid size={15} /> Personalizar
+            <Botao tamanho="sm" variante="secundario" onClick={() => setEditando(true)} className="max-sm:w-11 max-sm:!px-0">
+              <LayoutGrid size={15} />
+              <span className="max-sm:sr-only">Personalizar</span>
             </Botao>
           )
         }
@@ -322,15 +265,21 @@ export function Home() {
 
       {editando && (
         <div className="anim-rise mb-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-2xl bg-surface-2 px-4 py-2.5">
-          <p className="text-sm text-ink-2">Arraste um bloco para mudar de lugar. Puxe o canto para mudar o tamanho.</p>
-          <div className="flex flex-wrap gap-1">
-            <Botao tamanho="sm" variante="fantasma" onClick={adicionarMoldura}>
-              <Plus size={14} /> Adicionar bloco
+          <p className="text-sm text-ink-2">
+            Use a alça de cada bloco: arraste para mover ou abra para ajustar.
+            <span className="so-com-mouse"> Fora daqui, ela aparece ao passar o mouse.</span>
+          </p>
+          <div className="flex flex-wrap gap-1 max-sm:grid max-sm:w-full max-sm:grid-cols-3 max-sm:[&>button]:!px-1">
+            <Botao tamanho="sm" variante="fantasma" onClick={() => adicionar(null)}>
+              <Plus size={14} />
+              <span>
+                Adicionar<span className="max-sm:sr-only"> bloco</span>
+              </span>
             </Botao>
             <Botao tamanho="sm" variante="fantasma" onClick={() => setModelosAberto(true)}>
               <LayoutTemplate size={14} /> Modelos
             </Botao>
-            <Botao tamanho="sm" variante="fantasma" onClick={restaurarLayout}>
+            <Botao tamanho="sm" variante="fantasma" onClick={() => trocarLayout(CAIXAS_PADRAO, "Painel voltou ao padrão.")}>
               <RotateCcw size={14} /> Restaurar
             </Botao>
           </div>
@@ -348,15 +297,54 @@ export function Home() {
         <Grade
           itens={layout}
           editando={editando}
-          rotulo={(c) => (c.tipo === "atalho" && c.atalho ? c.atalho.rotulo : ROTULOS[c.tipo])}
+          animar
+          rotulo={rotuloDe}
           semMoldura={(c) => ["verso", "atalho", "texto", "imagem"].includes(c.tipo)}
           conteudo={painel}
           fixa={(c) => c.tipo === "atalho"}
-          minLinhas={(c) => (c.tipo === "texto" ? 1 : 2)}
+          minLinhas={minLinhas}
           onReordenar={reordenar}
-          onTamanho={(id, cs, rs) => atualizarCaixa(id, { cs, rs })}
-          onTrocar={(id) => setEscolhendoId(id)}
-          onRemover={remover}
+          alturaAuto={alturaAutomatica}
+          ajustando={ajustando ?? undefined}
+          onAjustar={setAjustando}
+          onTamanho={(id, cs, rs, mudouAltura) =>
+            atualizarCaixa(id, mudouAltura ? { cs, rs, alturaFixa: true } : { cs })
+          }
+        />
+      )}
+
+      {(editando || emAjuste) && <div aria-hidden className="h-72 md:hidden" />}
+      {emAjuste && (
+        <AjustarBloco
+          key={emAjuste.id}
+          id={emAjuste.id}
+          rotulo={rotuloDe(emAjuste)}
+          posicao={posicaoAjustando}
+          total={layout.length}
+          cs={emAjuste.cs}
+          altura={
+            emAjuste.tipo === "atalho"
+              ? "nenhuma"
+              : !alturaAutomatica({ ...emAjuste, alturaFixa: undefined })
+                ? "so-fixa"
+                : emAjuste.alturaFixa
+                  ? "fixa"
+                  : "auto"
+          }
+          minLinhas={minLinhas(emAjuste)}
+          emFila={emAjuste.tipo === "atalho"}
+          aoMover={(posicao) => {
+            const ids = layout.map((c) => c.id).filter((id) => id !== emAjuste.id);
+            ids.splice(posicao, 0, emAjuste.id);
+            reordenar(ids);
+          }}
+          aoLargura={(cs) => atualizarCaixa(emAjuste.id, { cs })}
+          aoAltura={(rs) => atualizarCaixa(emAjuste.id, { rs, alturaFixa: true })}
+          aoAlturaAutomatica={() => atualizarCaixa(emAjuste.id, { alturaFixa: undefined })}
+          aoTrocar={() => setEscolhendoId(emAjuste.id)}
+          aoAdicionar={() => adicionar(emAjuste.id)}
+          aoRemover={() => remover(emAjuste.id)}
+          aoFechar={() => setAjustando(null)}
         />
       )}
 
@@ -386,7 +374,9 @@ export function Home() {
       <TarefaForm
         aberto={!!editTarefa}
         tarefa={editTarefa}
-        dataPadrao={hojeISO()}
+        dataPadrao={dia}
+        categorias={categorias.lista}
+        aoCriarCategoria={categorias.criar}
         aoFechar={() => setEditTarefa(null)}
         aoSalvar={async (d) => {
           if (await agenda.salvar(d, editTarefa)) setEditTarefa(null);
@@ -394,8 +384,14 @@ export function Home() {
       />
       <TarefaDetalhes
         tarefa={detalheAtual}
+        categoria={detalheAtual && categoriaDe(detalheAtual)}
+        aoMover={agenda.mover}
+        aoDuplicar={(t) => {
+          setDetalhe(null);
+          agenda.duplicar(t);
+        }}
         aoFechar={() => setDetalhe(null)}
-        aoAlternar={agenda.alternar}
+        aoAlternar={alternar}
         aoEditar={(t) => {
           setDetalhe(null);
           setEditTarefa(t);
@@ -416,42 +412,5 @@ export function Home() {
         }}
       />
     </>
-  );
-}
-
-function ProximasAgrupadas({
-  tarefas,
-  agenda,
-  aoEditar,
-  aoVerDetalhes,
-}: {
-  tarefas: Tarefa[];
-  agenda: ReturnType<typeof useAgenda>;
-  aoEditar: (t: Tarefa) => void;
-  aoVerDetalhes: (t: Tarefa) => void;
-}) {
-  const grupos = new Map<string, Tarefa[]>();
-  tarefas.forEach((t) => {
-    const k = t.data_tarefa.slice(0, 10);
-    grupos.set(k, [...(grupos.get(k) ?? []), t]);
-  });
-  return (
-    <div className="space-y-4">
-      {[...grupos.entries()].map(([dia, lista]) => (
-        <div key={dia} className="grid gap-x-4 sm:grid-cols-[110px_1fr]">
-          <p className="pt-3 text-sm font-semibold text-ink-2">
-            {capitalizar(relativo(dia))}
-            <span className="block text-xs font-normal text-ink-3">
-              {lerData(dia).getDate()} de {MESES[lerData(dia).getMonth()]}
-            </span>
-          </p>
-          <ul className="divide-y divide-line">
-            {lista.map((t) => (
-              <TarefaItem key={t.id} tarefa={t} aoAlternar={agenda.alternar} aoEditar={aoEditar} aoApagar={agenda.apagar} aoVerDetalhes={aoVerDetalhes} />
-            ))}
-          </ul>
-        </div>
-      ))}
-    </div>
   );
 }

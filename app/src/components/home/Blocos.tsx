@@ -3,18 +3,25 @@ import { Link } from "react-router-dom";
 import { Plus } from "lucide-react";
 import { Botao, Esqueleto } from "../ui";
 import { api } from "../../lib/api";
+import { textoPuro } from "../../lib/format";
+import { useFoto } from "../../lib/fotos";
 import { useCarregar } from "../../lib/hooks";
 import type { Atalho, EstiloTexto, ImagemBloco, TextoBloco } from "../../lib/layout";
 import type { ItemAnotacao } from "../../lib/types";
 import { ICONES, TONS } from "./iconesAtalho";
 
-export function textoPuro(html: string | null): string {
-  if (!html) return "";
-  const doc = new DOMParser().parseFromString(html, "text/html");
-  return (doc.body.textContent ?? "").replace(/\s+/g, " ").trim();
-}
-
-export function BlocoVazio({ aoEscolher }: { aoEscolher: () => void }) {
+export function BlocoVazio({ aoEscolher, compacto = false }: { aoEscolher: () => void; compacto?: boolean }) {
+  if (compacto) {
+    return (
+      <button
+        type="button"
+        onClick={aoEscolher}
+        className="flex min-h-14 flex-1 items-center justify-center gap-2 rounded-xl border-2 border-dashed border-line px-3 text-sm font-semibold text-ink-2 transition-colors hover:border-accent hover:text-accent-text focus-visible:-outline-offset-2!"
+      >
+        <Plus size={16} className="shrink-0" /> Escolher botão
+      </button>
+    );
+  }
   return (
     <button
       type="button"
@@ -33,7 +40,7 @@ export function BlocoVazio({ aoEscolher }: { aoEscolher: () => void }) {
 const ESTILO_TEXTO: Record<EstiloTexto, { classe: string; vazio: string }> = {
   titulo: { classe: "font-display text-3xl font-bold leading-tight tracking-tight text-ink", vazio: "Título" },
   subtitulo: { classe: "font-display text-xl font-semibold leading-snug text-ink", vazio: "Subtítulo" },
-  paragrafo: { classe: "text-[15px] leading-relaxed text-ink-2", vazio: "Escreva algo…" },
+  paragrafo: { classe: "text-corpo leading-relaxed text-ink-2", vazio: "Escreva algo…" },
 };
 
 export function BlocoTexto({ texto, aoSalvar }: { texto: TextoBloco; aoSalvar: (t: TextoBloco) => void }) {
@@ -57,18 +64,28 @@ export function BlocoTexto({ texto, aoSalvar }: { texto: TextoBloco; aoSalvar: (
         }
       }}
       style={{ outline: "none" }}
-      className={`min-h-0 w-full flex-1 resize-none rounded-lg bg-transparent px-1.5 py-1 transition-colors placeholder:text-ink-3/50 hover:bg-surface-2/60 focus:bg-surface-2/60 ${estilo.classe}`}
+      className={`field-sizing-content w-full flex-[1_0_auto] resize-none ${linhaUnica ? "" : "min-h-20"} rounded-lg bg-transparent px-1.5 py-1 transition-colors placeholder:text-ink-3/50 hover:bg-surface-2/60 focus:bg-surface-2/60 ${estilo.classe}`}
     />
   );
 }
 
 export function BlocoImagem({ imagem, aoTrocar }: { imagem: ImagemBloco; aoTrocar: () => void }) {
+  const { url, falha } = useFoto(imagem.src);
   const [falhou, setFalhou] = useState(false);
 
-  if (falhou) {
+  if (falha === "indisponivel") {
+    return (
+      <div className="flex flex-1 flex-col items-center justify-center gap-1 rounded-2xl border border-line bg-surface p-6 text-center text-sm text-ink-3">
+        <p>Foto indisponível agora.</p>
+        <p>Ela volta sozinha quando o app desktop estiver aberto e conectado.</p>
+      </div>
+    );
+  }
+
+  if (falhou || falha) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-3 rounded-2xl border border-line bg-surface p-6 text-center text-sm text-ink-3">
-        <p>Não consegui carregar essa imagem.</p>
+        <p>{falha ? "Essa foto não está mais guardada." : "Não consegui carregar essa imagem."}</p>
         <Botao variante="secundario" tamanho="sm" onClick={aoTrocar}>
           Escolher outra
         </Botao>
@@ -78,12 +95,16 @@ export function BlocoImagem({ imagem, aoTrocar }: { imagem: ImagemBloco; aoTroca
 
   return (
     <div className={`flex min-h-0 flex-1 overflow-hidden rounded-2xl ${imagem.ajuste === "conter" ? "bg-surface-2" : ""}`}>
-      <img
-        src={imagem.src}
-        alt=""
-        onError={() => setFalhou(true)}
-        className={`aspect-video w-full md:aspect-auto md:h-full ${imagem.ajuste === "cobrir" ? "object-cover" : "object-contain"}`}
-      />
+      {url ? (
+        <img
+          src={url}
+          alt=""
+          onError={() => setFalhou(true)}
+          className={`aspect-video w-full md:aspect-auto md:h-full ${imagem.ajuste === "cobrir" ? "object-cover" : "object-contain"}`}
+        />
+      ) : (
+        <Esqueleto className="aspect-video w-full rounded-2xl md:aspect-auto md:h-full" />
+      )}
     </div>
   );
 }
@@ -94,7 +115,7 @@ export function BlocoAtalho({ atalho }: { atalho: Atalho }) {
   return (
     <Link
       to={atalho.para}
-      className="flex min-h-0 flex-1 items-center gap-2.5 rounded-xl border border-line bg-surface px-3 py-2 shadow-soft transition-colors hover:border-accent/50"
+      className="flex min-h-11 flex-1 items-center gap-2.5 rounded-xl border border-line bg-surface px-3 py-2 shadow-soft transition-colors hover:border-accent/50 focus-visible:-outline-offset-2!"
     >
       <Icone size={18} strokeWidth={1.75} className={`shrink-0 ${tom.texto}`} aria-hidden />
       <span className="min-w-0 truncate text-sm font-semibold text-ink">{atalho.rotulo}</span>
@@ -107,6 +128,7 @@ export function BlocoNota({ nota, aoTrocar }: { nota: number; aoTrocar: () => vo
     () => api<ItemAnotacao>(`/api/anotacoes/${nota}`),
     [nota],
     null,
+    { aoVoltar: true },
   );
 
   if (n.carregando) {
@@ -131,7 +153,8 @@ export function BlocoNota({ nota, aoTrocar }: { nota: number; aoTrocar: () => vo
   }
 
   const item = n.dados;
-  const destino = item.parent_id ? `/anotacao/${item.parent_id}` : "/anotacao";
+  const abre = item.tipo === "arquivo" || item.tipo === "pasta" ? item.id : item.parent_id;
+  const destino = abre ? `/anotacao/${abre}` : "/anotacao";
   return (
     <Link
       to={destino}
