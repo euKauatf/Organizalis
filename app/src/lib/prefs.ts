@@ -1,13 +1,16 @@
 import { ler } from "./armazenamento";
 import { ATALHO_NOTAS_PADRAO, atalhoValido, type Atalho } from "./atalhos";
 import {
+  ajustarContraste,
   aplicarPaleta,
-  contraste,
+  BASE,
+  misturar,
   normalizarHex,
   paletaDoModo,
   TEMAS_CHAVE,
   TEMAS_EMBUTIDOS,
   TEMAS_PADRAO,
+  textoSobre,
   type Modo,
   type TemaPersonalizado,
 } from "./temas";
@@ -89,12 +92,18 @@ export function aplicarPrefs(p: Prefs, temas: TemaPersonalizado[] = lerTemas()) 
   const modo = modoEfetivo(p.tema);
   const tema = temaAtivo(p, temas);
   const paleta = paletaDoModo(tema, modo);
-  const acento = normalizarHex(paleta.destaque) ?? normalizarHex(p.acento) ?? PREFS_PADRAO.acento;
+  const superficie = paleta.superficie ?? BASE[modo].superficie;
+  const escolhido = normalizarHex(p.acento) ?? PREFS_PADRAO.acento;
+  const acento =
+    normalizarHex(paleta.destaque) ?? (modo === "dark" ? ajustarContraste(escolhido, superficie, 3) : escolhido);
   const fonte = FONTES.find((f) => f.id === (tema?.fonte ?? p.fonte)) ?? FONTES[0];
   raiz.dataset.theme = modo;
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", superficie);
   aplicarPaleta(raiz, paleta);
   raiz.style.setProperty("--accent", acento);
-  raiz.style.setProperty("--accent-ink", contraste(acento, "#ffffff") >= contraste(acento, "#111111") ? "#ffffff" : "#111111");
+  raiz.style.setProperty("--accent-ink", textoSobre(acento));
+  if (modo === "dark") raiz.style.removeProperty("--accent-text");
+  else raiz.style.setProperty("--accent-text", ajustarContraste(acento, misturar(superficie, acento, 0.13), 4.5));
   raiz.style.setProperty("--font-title", fonte.familia);
   raiz.style.setProperty("--font-title-weight", String(fonte.peso));
 }

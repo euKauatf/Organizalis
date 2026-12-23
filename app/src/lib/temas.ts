@@ -11,9 +11,9 @@ export const CORES = [
   { chave: "texto_2", variavel: "--ink-2", nome: "Texto 2" },
   { chave: "texto_3", variavel: "--ink-3", nome: "Texto 3" },
   { chave: "destaque", variavel: "--accent", nome: "Destaque" },
-  { chave: "sucesso", variavel: "--good", nome: "Sucesso", suave: "--good-soft" },
-  { chave: "alerta", variavel: "--gold", nome: "Alerta", suave: "--gold-soft" },
-  { chave: "perigo", variavel: "--bad", nome: "Perigo", suave: "--bad-soft" },
+  { chave: "sucesso", variavel: "--good", nome: "Sucesso", suave: "--good-soft", tinta: "--good-ink" },
+  { chave: "alerta", variavel: "--gold", nome: "Alerta", suave: "--gold-soft", tinta: "--gold-ink" },
+  { chave: "perigo", variavel: "--bad", nome: "Perigo", suave: "--bad-soft", tinta: "--bad-ink" },
   { chave: "verso", variavel: "--leaf", nome: "Cartão do verso" },
   { chave: "texto_verso", variavel: "--leaf-ink", nome: "Texto do verso" },
 ] as const;
@@ -45,7 +45,7 @@ export const BASE: Record<Modo, Record<ChaveCor, string>> = {
     texto_3: "#6b6b75",
     destaque: "#7a3b5c",
     sucesso: "#1f7a4d",
-    alerta: "#a16b00",
+    alerta: "#946100",
     perigo: "#b03225",
     verso: "#212121",
     texto_verso: "#ffffff",
@@ -57,7 +57,7 @@ export const BASE: Record<Modo, Record<ChaveCor, string>> = {
     linha: "#3a3a3a",
     texto: "#f1f1f1",
     texto_2: "#aaaaaa",
-    texto_3: "#8a8a8a",
+    texto_3: "#969696",
     destaque: "#7a3b5c",
     sucesso: "#6fd39a",
     alerta: "#e0b04a",
@@ -89,6 +89,26 @@ export function contraste(a: string, b: string): number {
   return (l1 + 0.05) / (l2 + 0.05);
 }
 
+export function textoSobre(fundo: string): string {
+  return contraste(fundo, "#ffffff") >= contraste(fundo, "#111111") ? "#ffffff" : "#111111";
+}
+
+export function misturar(de: string, para: string, parte: number): string {
+  const a = parseInt(de.slice(1), 16);
+  const b = parseInt(para.slice(1), 16);
+  const canais = [16, 8, 0].map((d) => Math.round(((a >> d) & 255) * (1 - parte) + ((b >> d) & 255) * parte));
+  return `#${canais.map((c) => c.toString(16).padStart(2, "0")).join("")}`;
+}
+
+export function ajustarContraste(cor: string, fundo: string, minimo: number): string {
+  const alvo = luminancia(fundo) < 0.18 ? "#ffffff" : "#000000";
+  for (let passo = 0; passo < 25; passo++) {
+    const tentativa = misturar(cor, alvo, passo / 25);
+    if (contraste(tentativa, fundo) >= minimo) return tentativa;
+  }
+  return alvo;
+}
+
 export function paletaDoModo(tema: TemaPersonalizado | null | undefined, modo: Modo): Paleta {
   return (modo === "dark" ? tema?.escuro : tema?.claro) ?? {};
 }
@@ -100,9 +120,11 @@ export function aplicarPaleta(raiz: HTMLElement, paleta: Paleta) {
     if (valor) {
       raiz.style.setProperty(cor.variavel, valor);
       if ("suave" in cor) raiz.style.setProperty(cor.suave, `color-mix(in srgb, ${valor} 18%, var(--surface))`);
+      if ("tinta" in cor) raiz.style.setProperty(cor.tinta, textoSobre(valor));
     } else {
       raiz.style.removeProperty(cor.variavel);
       if ("suave" in cor) raiz.style.removeProperty(cor.suave);
+      if ("tinta" in cor) raiz.style.removeProperty(cor.tinta);
     }
   }
 }
@@ -129,7 +151,7 @@ function lerPaleta(bruto: unknown, rotulo: string, avisos: string[]): Paleta | u
 }
 
 function texto(valor: unknown, limite: number): string {
-  return typeof valor === "string" ? valor.trim().slice(0, limite) : "";
+  return typeof valor === "string" ? valor.trim().slice(0, limite).trim() : "";
 }
 
 export function lerArquivoTema(

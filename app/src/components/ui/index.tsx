@@ -1,6 +1,10 @@
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { X, Loader2, ChevronLeft, ChevronRight } from "lucide-react";
+
+import { animarSaida } from "./saida";
+
+export { Abas, Seletor } from "./Seletor";
 
 type Variante = "primario" | "secundario" | "fantasma" | "perigo";
 
@@ -8,7 +12,7 @@ const estilos: Record<Variante, string> = {
   primario: "bg-accent text-accent-ink hover:bg-accent-hover",
   secundario: "bg-surface text-ink border border-line hover:bg-surface-2",
   fantasma: "text-ink-2 hover:bg-surface-2 hover:text-ink",
-  perigo: "bg-bad text-white hover:brightness-95",
+  perigo: "bg-bad text-bad-ink hover:brightness-95",
 };
 
 export function Botao({
@@ -28,7 +32,7 @@ export function Botao({
       {...props}
       disabled={props.disabled || carregando}
       className={`inline-flex items-center justify-center gap-2 rounded-[10px] font-semibold transition-colors disabled:opacity-55 disabled:cursor-not-allowed whitespace-nowrap ${
-        tamanho === "sm" ? "text-sm px-3 py-1.5" : "px-4 py-2.5"
+        tamanho === "sm" ? "text-sm px-3 py-1.5 max-md:min-h-10" : "px-4 py-2.5 max-md:min-h-11"
       } ${estilos[variante]} ${className}`}
     >
       {carregando && <Loader2 size={16} className="animate-spin" />}
@@ -76,20 +80,39 @@ export function Campo({
   );
 }
 
-export function Modal({
-  aberto,
-  aoFechar,
-  titulo,
-  children,
-  largura = "max-w-md",
-}: {
-  aberto: boolean;
+const FOCAVEIS =
+  'a[href], button:not(:disabled), input:not(:disabled):not([type=hidden]), select:not(:disabled), textarea:not(:disabled), [contenteditable="true"], [tabindex]';
+
+function prenderFoco(e: KeyboardEvent, caixa: HTMLElement) {
+  const itens = Array.from(caixa.querySelectorAll<HTMLElement>(FOCAVEIS)).filter(
+    (el) => el.tabIndex >= 0 && el.checkVisibility(),
+  );
+  if (itens.length === 0) {
+    e.preventDefault();
+    return;
+  }
+  const atual = document.activeElement;
+  const dentro = caixa.contains(atual) && atual !== caixa;
+  const borda = e.shiftKey ? itens[0] : itens[itens.length - 1];
+  if (dentro && atual !== borda) return;
+  e.preventDefault();
+  (e.shiftKey ? itens[itens.length - 1] : itens[0]).focus();
+}
+
+interface JanelaProps {
   aoFechar: () => void;
   titulo: string;
   children: React.ReactNode;
   largura?: string;
-}) {
+}
+
+export function Modal({ aberto, ...janela }: JanelaProps & { aberto: boolean }) {
+  return aberto ? <Janela {...janela} /> : null;
+}
+
+function Janela({ aoFechar, titulo, children, largura = "max-w-md" }: JanelaProps) {
   const id = useId();
+  const [anterior] = useState(() => document.activeElement as HTMLElement | null);
   const painel = useRef<HTMLDivElement>(null);
   const fechar = useRef(aoFechar);
 
@@ -98,26 +121,46 @@ export function Modal({
   });
 
   useEffect(() => {
-    if (!aberto) return;
-    const anterior = document.activeElement as HTMLElement | null;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && fechar.current();
+    const onKey = (e: KeyboardEvent) => {
+      const caixa = painel.current;
+      const abertas = document.querySelectorAll('[role="dialog"][aria-modal="true"]');
+      if (!caixa || abertas[abertas.length - 1] !== caixa) return;
+      if (e.key === "Escape") fechar.current();
+      if (e.key === "Tab") prenderFoco(e, caixa);
+    };
     window.addEventListener("keydown", onKey);
     const espera = setTimeout(() => {
       const caixa = painel.current;
       if (!caixa || caixa.contains(document.activeElement)) return;
+      if (window.matchMedia("(pointer: coarse)").matches) return caixa.focus();
       const alvo =
         caixa.querySelector<HTMLElement>("input:not([type=hidden]), textarea, select") ??
         caixa.querySelector<HTMLElement>("button:not([data-fechar])");
-      alvo?.focus();
+      (alvo ?? caixa).focus();
     }, 10);
     return () => {
       clearTimeout(espera);
       window.removeEventListener("keydown", onKey);
       anterior?.focus?.();
     };
-  }, [aberto]);
+  }, [anterior]);
 
-  if (!aberto) return null;
+  useLayoutEffect(() => {
+    const caixa = painel.current;
+    const camada = caixa?.parentElement;
+    if (!caixa || !camada) return;
+    const inicio = performance.now();
+    let rolagem = 0;
+    const guardar = () => {
+      rolagem = caixa.scrollTop;
+    };
+    caixa.addEventListener("scroll", guardar, { passive: true });
+    return () => {
+      caixa.removeEventListener("scroll", guardar);
+      if (performance.now() - inicio > 100) animarSaida(camada, rolagem);
+    };
+  }, []);
+
   return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-leaf/45 backdrop-blur-[2px] anim-fade"
@@ -128,9 +171,10 @@ export function Modal({
         role="dialog"
         aria-modal="true"
         aria-labelledby={id}
-        className={`anim-pop w-full ${largura} bg-surface text-ink rounded-t-2xl sm:rounded-2xl border border-line shadow-soft max-h-[92vh] overflow-y-auto`}
+        tabIndex={-1}
+        className={`outline-none anim-janela w-full ${largura} bg-surface text-ink rounded-t-2xl sm:rounded-2xl border border-line shadow-soft max-h-[92dvh] overflow-y-auto overscroll-contain scroll-pt-16 scroll-pb-24`}
       >
-        <div className="flex items-center justify-between gap-4 px-6 pt-5 pb-2">
+        <div className="sticky top-0 z-10 flex items-center justify-between gap-4 bg-surface px-6 pt-5 pb-2">
           <h2 id={id} className="section-title text-xl">
             {titulo}
           </h2>
@@ -142,6 +186,14 @@ export function Modal({
       </div>
     </div>,
     document.body,
+  );
+}
+
+export function RodapeModal({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="sticky bottom-0 z-10 -mx-6 -mb-6 mt-6 flex flex-wrap items-center justify-end gap-2 border-t border-line bg-surface px-6 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+      {children}
+    </div>
   );
 }
 
@@ -178,22 +230,36 @@ export function Confirmar({
 export function CabecalhoPagina({
   titulo,
   subtitulo,
+  subtituloNoCelular = false,
+  acoesAoLado = false,
   acoes,
   voltar,
 }: {
   titulo: React.ReactNode;
   subtitulo?: React.ReactNode;
+  subtituloNoCelular?: boolean;
+  acoesAoLado?: boolean;
   acoes?: React.ReactNode;
   voltar?: React.ReactNode;
 }) {
   return (
-    <header className="anim-rise flex flex-wrap items-end justify-between gap-x-6 gap-y-4 pb-7">
+    <header
+      className={`flex flex-wrap items-end justify-between gap-x-6 gap-y-4 pb-5 sm:pb-7 ${
+        acoesAoLado ? "max-sm:flex-nowrap max-sm:items-start max-sm:gap-x-3" : ""
+      }`}
+    >
       <div className="min-w-0">
         {voltar}
         <h1 className="page-title text-ink">{titulo}</h1>
-        {subtitulo && <p className="text-ink-2 mt-2.5 text-[15px] max-w-prose">{subtitulo}</p>}
+        {subtitulo && (
+          <p className={`text-ink-2 mt-2.5 text-corpo max-w-prose ${subtituloNoCelular ? "" : "max-sm:hidden"}`}>
+            {subtitulo}
+          </p>
+        )}
       </div>
-      {acoes && <div className="flex flex-wrap items-center gap-2">{acoes}</div>}
+      {acoes && (
+        <div className={`flex flex-wrap items-center gap-2 ${acoesAoLado ? "shrink-0" : "max-sm:w-full"}`}>{acoes}</div>
+      )}
     </header>
   );
 }
@@ -211,41 +277,6 @@ export function Painel({
 }) {
   return (
     <Tag id={id} className={`bg-surface border border-line rounded-2xl ${className}`}>{children}</Tag>
-  );
-}
-
-export function Abas<T extends string>({
-  abas,
-  atual,
-  aoMudar,
-}: {
-  abas: { id: T; rotulo: string; icone?: React.ReactNode }[];
-  atual: T;
-  aoMudar: (id: T) => void;
-}) {
-  return (
-    <div
-      role="tablist"
-      className="flex gap-1 p-1 bg-surface-2 rounded-xl w-full sm:w-fit overflow-x-auto"
-    >
-      {abas.map((a) => (
-        <button
-          key={a.id}
-          type="button"
-          role="tab"
-          aria-selected={atual === a.id}
-          onClick={() => aoMudar(a.id)}
-          className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-semibold whitespace-nowrap transition-colors ${
-            atual === a.id
-              ? "bg-surface text-ink shadow-[0_1px_2px_rgb(0_0_0/0.08)]"
-              : "text-ink-2 hover:text-ink"
-          }`}
-        >
-          {a.icone}
-          {a.rotulo}
-        </button>
-      ))}
-    </div>
   );
 }
 
@@ -300,7 +331,7 @@ export function AvisoErro({ texto, aoTentar }: { texto: string; aoTentar?: () =>
     <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-bad/25 bg-bad-soft text-bad px-4 py-3 text-sm font-medium">
       <span>{texto}</span>
       {aoTentar && (
-        <button onClick={aoTentar} className="underline underline-offset-2 font-semibold">
+        <button onClick={aoTentar} className="-my-2 py-2 underline underline-offset-2 font-semibold">
           Tentar de novo
         </button>
       )}
@@ -309,7 +340,7 @@ export function AvisoErro({ texto, aoTentar }: { texto: string; aoTentar?: () =>
 }
 
 export function Esqueleto({ className = "" }: { className?: string }) {
-  return <div className={`rounded-lg bg-surface-2 animate-pulse ${className}`} />;
+  return <div className={`rounded-lg bg-surface-2 animate-pulse motion-reduce:animate-none ${className}`} />;
 }
 
 export function Progresso({ valor, cor = "bg-accent" }: { valor: number; cor?: string }) {

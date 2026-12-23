@@ -97,3 +97,8 @@ export function saudacao(d = new Date()): string {
   if (h < 18) return "Boa tarde";
   return "Boa noite";
 }
+
+export function textoPuro(html: string | null): string {
+  if (!html) return "";
+  return (new DOMParser().parseFromString(html, "text/html").body.textContent ?? "").replace(/\s+/g, " ").trim();
+}

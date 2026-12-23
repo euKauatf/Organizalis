@@ -11,7 +11,7 @@ const SO_MODIFICADOR = /^(Control|Shift|Alt|Meta|OS)(Left|Right)?$/;
 
 const RESERVADOS: { atalho: string; motivo: string }[] = [
   { atalho: "Ctrl+S", motivo: "salvar" },
-  { atalho: "Ctrl+K", motivo: "inserir link" },
+  { atalho: "Ctrl+K", motivo: "buscar nas anotações e inserir link" },
   { atalho: "Ctrl+C", motivo: "copiar" },
   { atalho: "Ctrl+V", motivo: "colar" },
   { atalho: "Ctrl+X", motivo: "recortar" },
@@ -79,6 +79,7 @@ export function atalhoValido(a: unknown): a is Atalho {
     typeof x.shift === "boolean" &&
     typeof x.codigo === "string" &&
     /^[A-Za-z0-9]+$/.test(x.codigo) &&
+    !SO_MODIFICADOR.test(x.codigo) &&
     (x.ctrl || x.alt)
   );
 }
@@ -89,6 +90,11 @@ export function combina(e: KeyboardEvent, a: Atalho): boolean {
   );
 }
 
+export function atalhoReservado(a: Atalho): string | null {
+  const texto = textoAtalho(a);
+  return RESERVADOS.find((r) => r.atalho === texto)?.motivo ?? null;
+}
+
 export type Captura = { tipo: "incompleto" } | { tipo: "erro"; mensagem: string } | { tipo: "ok"; atalho: Atalho };
 
 export function capturarAtalho(e: KeyboardEvent): Captura {
@@ -97,8 +103,7 @@ export function capturarAtalho(e: KeyboardEvent): Captura {
   if (!atalho.ctrl && !atalho.alt) {
     return { tipo: "erro", mensagem: "Use Ctrl ou Alt junto com outra tecla." };
   }
-  const texto = textoAtalho(atalho);
-  const reservado = RESERVADOS.find((r) => r.atalho === texto);
-  if (reservado) return { tipo: "erro", mensagem: `${texto} já é usado para ${reservado.motivo}.` };
+  const motivo = atalhoReservado(atalho);
+  if (motivo) return { tipo: "erro", mensagem: `${textoAtalho(atalho)} já é usado para ${motivo}.` };
   return { tipo: "ok", atalho };
 }

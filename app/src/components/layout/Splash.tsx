@@ -4,9 +4,9 @@ import "./Splash.css";
 
 const NOME = "Organizalis";
 const FRASE = "Seu mundo, em ordem.";
-const ATRASO = 0.5;
-const SAIDA_MS = 3200;
-const FIM_MS = 3600;
+const ATRASO = 0.1;
+const SAIDA_MS = 1500;
+const SUMIR_MS = 250;
 
 function letras(texto: string, inicio: number, passo: number) {
   return Array.from(texto).map((ch, i) => (
@@ -25,7 +25,7 @@ export function Splash({ onFim }: { onFim: () => void }) {
 
   useEffect(() => {
     const saida = window.setTimeout(() => setSaindo(true), SAIDA_MS);
-    const fim = window.setTimeout(onFim, FIM_MS);
+    const fim = window.setTimeout(onFim, SAIDA_MS + SUMIR_MS);
     return () => {
       window.clearTimeout(saida);
       window.clearTimeout(fim);
@@ -34,7 +34,7 @@ export function Splash({ onFim }: { onFim: () => void }) {
 
   const pular = () => {
     setSaindo(true);
-    window.setTimeout(onFim, 400);
+    window.setTimeout(onFim, SUMIR_MS);
   };
 
   return (
@@ -43,10 +43,10 @@ export function Splash({ onFim }: { onFim: () => void }) {
         <Simbolo className="splash-simbolo" altura="clamp(120px, 22vh, 220px)" />
         <div className="splash-texto">
           <span className="splash-nome" aria-label={NOME}>
-            {letras(NOME, 0.4, 0.035)}
+            {letras(NOME, 0.15, 0.03)}
           </span>
           <span className="splash-frase" aria-label={FRASE}>
-            {letras(FRASE, 0.8, 0.02)}
+            {letras(FRASE, 0.45, 0.015)}
           </span>
         </div>
       </div>

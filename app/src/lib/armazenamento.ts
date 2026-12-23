@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 const EVENTO = "brain:armazenamento";
+const SEM_ESPACO = "Não deu para salvar: o navegador está sem espaço para isso.";
 
 export function ler<T>(chave: string, padrao: T): T {
   try {
@@ -21,9 +22,41 @@ export function gravar<T>(chave: string, valor: T) {
   try {
     localStorage.setItem(chave, JSON.stringify(valor));
   } catch {
-    throw new Error("Não deu para salvar: o navegador está sem espaço para isso.");
+    throw new Error(SEM_ESPACO);
   }
   window.dispatchEvent(new CustomEvent(EVENTO, { detail: chave }));
+}
+
+export interface TextoSalvo {
+  chave: string;
+  texto: string | null;
+}
+
+export function lerTextos(chaves: string[]): TextoSalvo[] {
+  return chaves.map((chave) => ({ chave, texto: localStorage.getItem(chave) }));
+}
+
+function trocarTextos(itens: TextoSalvo[]) {
+  const crescimento = ({ chave, texto }: TextoSalvo) =>
+    (texto?.length ?? 0) - (localStorage.getItem(chave)?.length ?? 0);
+  const doQueEncolhe = itens
+    .map((item) => ({ item, cresce: crescimento(item) }))
+    .sort((a, b) => a.cresce - b.cresce);
+  for (const { item } of doQueEncolhe) {
+    if (item.texto === null) localStorage.removeItem(item.chave);
+    else localStorage.setItem(item.chave, item.texto);
+  }
+}
+
+export function gravarTextos(itens: TextoSalvo[]) {
+  const antes = lerTextos(itens.map((item) => item.chave));
+  try {
+    trocarTextos(itens);
+  } catch {
+    trocarTextos(antes);
+    throw new Error(SEM_ESPACO);
+  }
+  itens.forEach(({ chave }) => window.dispatchEvent(new CustomEvent(EVENTO, { detail: chave })));
 }
 
 export function useSalvo<T>(chave: string, padrao: T): [T, (novo: T | ((atual: T) => T)) => void] {

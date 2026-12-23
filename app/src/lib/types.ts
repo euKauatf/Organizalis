@@ -80,6 +80,31 @@ export interface ItemAnotacao {
   largura?: number | null;
   altura?: number | null;
   capa?: string | null;
+  enquadre_x?: number | null;
+  enquadre_y?: number | null;
+  editado_em?: string;
+  fixado_em?: string | null;
+  versao?: number;
+  caminho?: string[];
+}
+
+export interface InicioAnotacoes {
+  fixados: ItemAnotacao[];
+  recentes: ItemAnotacao[];
+}
+
+export interface AchadoAnotacao extends ItemAnotacao {
+  trecho: string;
+}
+
+export interface ResultadoBusca {
+  itens: AchadoAnotacao[];
+  total: number;
+}
+
+export interface ItemLixeira extends ItemAnotacao {
+  pasta: string | null;
+  dias_restantes: number;
 }
 
 export type TipoAnotacao = "pasta" | "arquivo" | "texto" | "imagem";
