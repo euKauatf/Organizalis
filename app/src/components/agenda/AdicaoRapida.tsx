@@ -12,9 +12,13 @@ import { capitalizar, isoDia, MESES, relativo } from "../../lib/format";
 export function AdicaoRapida({
   dataPadrao,
   aoAdicionar,
+  placeholder = 'Ex.: "Dentista sexta 14h"',
+  ajuda,
 }: {
   dataPadrao: Date;
   aoAdicionar: (dados: DadosTarefa) => Promise<boolean>;
+  placeholder?: string;
+  ajuda?: string;
 }) {
   const [texto, setTexto] = useState("");
   const [salvando, setSalvando] = useState(false);
@@ -38,17 +42,18 @@ export function AdicaoRapida({
     <form onSubmit={enviar} className="mt-4">
       <div className="flex gap-2">
         <input
-          className="field !py-2 text-sm"
+          className="field min-h-11 !py-2 text-sm md:min-h-0"
           value={texto}
           onChange={(e) => setTexto(e.target.value)}
-          placeholder='Ex.: "Dentista sexta 14h"'
+          placeholder={placeholder}
           aria-label="Adicionar compromisso rápido"
           disabled={salvando}
         />
-        <Botao type="submit" tamanho="sm" carregando={salvando} disabled={!titulo} aria-label="Adicionar">
+        <Botao type="submit" tamanho="sm" carregando={salvando} disabled={!titulo} aria-label="Adicionar" className="min-w-11 md:min-w-0">
           {!salvando && <Plus size={16} />}
         </Botao>
       </div>
+      {ajuda && !texto.trim() && <p className="mt-1.5 text-xs text-ink-3">{ajuda}</p>}
       {texto.trim() && (
         <p className="mt-1.5 flex items-center gap-1.5 text-xs text-ink-3">
           <CalendarDays size={13} className="shrink-0" />

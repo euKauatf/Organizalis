@@ -44,7 +44,7 @@ export function TarefaItem({
         <span
           className={`w-[22px] h-[22px] rounded-full border-2 grid place-items-center transition-colors ${
             tarefa.concluida
-              ? "bg-good border-good text-white"
+              ? "bg-good border-good text-good-ink"
               : "border-ink-3/60 hover:border-good hover:bg-good-soft"
           }`}
         >
@@ -74,10 +74,10 @@ export function TarefaItem({
           {tarefa.titulo}
         </p>
         {(mostrarData || horario || tarefa.recorrencia || categoria) && (
-          // cada pedaço fica inteiro numa linha (nowrap); o conjunto quebra entre eles
+          // em telas estreitas a data pode quebrar; nas outras, cada pedaço fica inteiro numa linha
           <p className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-sm">
             {mostrarData && (
-              <span className="inline-flex items-center gap-1.5 whitespace-nowrap font-medium text-ink-2">
+              <span className="inline-flex min-w-0 items-center gap-1.5 font-medium text-ink-2 sm:whitespace-nowrap">
                 {atrasada && <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full bg-bad" />}
                 {atrasada ? `Atrasada, ${relativo(tarefa.data_tarefa)}` : capitalizar(relativo(tarefa.data_tarefa))}
               </span>
@@ -93,12 +93,12 @@ export function TarefaItem({
               </span>
             )}
             {categoria && (
-              <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-ink-3">
+              <span className="inline-flex min-w-0 max-w-full items-center gap-1.5 text-ink-3">
                 <span
-                  className="h-2 w-2 rounded-full"
+                  className="h-2 w-2 shrink-0 rounded-full"
                   style={{ backgroundColor: CORES_CATEGORIA[categoria.cor].hex }}
                 />
-                {categoria.nome}
+                <span className="truncate">{categoria.nome}</span>
               </span>
             )}
           </p>
@@ -110,7 +110,7 @@ export function TarefaItem({
         )}
       </div>
 
-      <div className="flex gap-0.5 opacity-100 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 transition-opacity">
+      <div className={`gap-0.5 opacity-100 pointer-fine:md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 transition-opacity ${clicavel ? "hidden md:flex" : "flex"}`}>
         {aoEditar && (
           <button
             onClick={() => aoEditar(tarefa)}

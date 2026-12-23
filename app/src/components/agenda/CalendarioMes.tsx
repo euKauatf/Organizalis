@@ -1,9 +1,16 @@
 import type { Categoria, Tarefa } from "../../lib/types";
-import { useSoltarEmDia } from "../../lib/agenda";
-import { DIAS_SEMANA_CURTO, isoDia, mesmoDia, MESES, somarDias } from "../../lib/format";
+import { CORES_CATEGORIA, useSoltarEmDia } from "../../lib/agenda";
+import { isoDia, mesmoDia, MESES, somarDias } from "../../lib/format";
+import { diasDaSemana, inicioDaSemana, posicaoNaSemana, type ComecoSemana } from "../../lib/prefsAgenda";
 import { ChipTarefa } from "./ChipTarefa";
 
 const MAX_CHIPS = 3;
+const MAX_PONTOS = 3;
+
+function descreverDia(dia: Date, quantos: number): string {
+  const compromissos = quantos === 0 ? "" : quantos === 1 ? ", 1 compromisso" : `, ${quantos} compromissos`;
+  return `${dia.getDate()} de ${MESES[dia.getMonth()]}${compromissos}`;
+}
 
 export function CalendarioMes({
   mesVisivel,
@@ -16,6 +23,7 @@ export function CalendarioMes({
   aoSoltar,
   previstas,
   catPorId,
+  comecoSemana,
 }: {
   mesVisivel: Date;
   diaSel: Date;
@@ -25,91 +33,122 @@ export function CalendarioMes({
   aoCriarNoDia: (d: Date) => void;
   aoAbrir: (t: Tarefa) => void;
   aoSoltar: (id: number, dia: string) => void;
-  /** Repetições futuras que ainda não existem no banco. */
   previstas: Map<string, Tarefa[]>;
   catPorId: Map<number, Categoria>;
+  comecoSemana: ComecoSemana;
 }) {
   const soltar = useSoltarEmDia(aoSoltar);
 
-  // Grade do mês sempre com semanas completas
   const primeiro = new Date(mesVisivel.getFullYear(), mesVisivel.getMonth(), 1);
-  const inicioGrade = somarDias(primeiro, -primeiro.getDay());
+  const inicioGrade = inicioDaSemana(primeiro, comecoSemana);
   const diasNoMes = new Date(mesVisivel.getFullYear(), mesVisivel.getMonth() + 1, 0).getDate();
-  const semanas = Math.ceil((primeiro.getDay() + diasNoMes) / 7);
+  const semanas = Math.ceil((posicaoNaSemana(primeiro, comecoSemana) + diasNoMes) / 7);
   const celulas = Array.from({ length: semanas * 7 }, (_, i) => somarDias(inicioGrade, i));
+
+  const corDoPonto = (t: Tarefa, dia: Date) => {
+    if (dia < hoje && !t.concluida) return "var(--bad)";
+    const categoria = catPorId.get(t.categoria_id ?? -1);
+    return categoria ? CORES_CATEGORIA[categoria.cor].hex : "var(--gold)";
+  };
 
   return (
     <>
-      <div className="grid grid-cols-7 text-center text-xs font-semibold text-ink-3 mb-2">
-        {DIAS_SEMANA_CURTO.map((d) => (
+      <div className="mb-1 grid grid-cols-7 text-center text-xs font-semibold text-ink-3 @min-[540px]:mb-2">
+        {diasDaSemana(comecoSemana).map((d) => (
           <div key={d}>{d}</div>
         ))}
       </div>
 
-      <div className="grid grid-cols-7 gap-1">
+      <div className="grid grid-cols-7 @min-[540px]:overflow-hidden @min-[540px]:rounded-xl @min-[540px]:border @min-[540px]:border-line">
         {celulas.map((dia) => {
           const k = isoDia(dia);
           const lista = [...(porDia.get(k) ?? [])].sort((a, b) => Number(a.concluida) - Number(b.concluida));
           const repeticoes = previstas.get(k) ?? [];
-          const vagas = Math.max(0, MAX_CHIPS - lista.length);
-          const escondidos = Math.max(0, lista.length - MAX_CHIPS) + Math.max(0, repeticoes.length - vagas);
+          const total = lista.length + repeticoes.length;
+          const cabem = total > MAX_CHIPS ? MAX_CHIPS - 1 : MAX_CHIPS;
+          const visiveis = lista.slice(0, cabem);
+          const repeticoesVisiveis = repeticoes.slice(0, cabem - visiveis.length);
+          const escondidos = total - visiveis.length - repeticoesVisiveis.length;
+          const tamanho = total <= 2 ? "bloco" : "linha";
+          const pontos = [...lista.filter((t) => !t.concluida), ...repeticoes].slice(0, MAX_PONTOS);
           const foraDoMes = dia.getMonth() !== mesVisivel.getMonth();
           const ehHoje = mesmoDia(dia, hoje);
           const sel = mesmoDia(dia, diaSel);
-          const abertas = lista.filter((t) => !t.concluida);
-          const emCima = soltar.alvo === k;
           return (
             <div
               key={k}
-              role="button"
-              tabIndex={0}
-              onClick={() => aoSelecionar(dia)}
-              onDoubleClick={() => aoCriarNoDia(dia)}
-              onKeyDown={(e) => {
-                if (e.target !== e.currentTarget) return; // Enter num compromisso abre o compromisso
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  aoSelecionar(dia);
-                }
-              }}
               {...soltar.props(k)}
-              aria-label={`${dia.getDate()} de ${MESES[dia.getMonth()]}${lista.length ? `, ${lista.length} compromisso(s)` : ""}`}
-              aria-pressed={sel}
-              className={`relative text-left rounded-xl p-1.5 sm:p-2 min-h-14 sm:min-h-[96px] flex flex-col min-w-0 cursor-pointer transition-colors border outline-none focus-visible:ring-2 focus-visible:ring-accent ${
-                emCima
-                  ? "border-accent border-dashed bg-accent-soft"
+              className={`relative flex min-w-0 flex-col transition-colors @min-[540px]:min-h-[104px] @min-[540px]:border-r @min-[540px]:border-b @min-[540px]:border-line @min-[540px]:p-1 @min-[540px]:nth-[7n]:border-r-0 @min-[540px]:nth-last-[-n+7]:border-b-0 ${
+                soltar.alvo === k
+                  ? "bg-accent-soft outline-2 -outline-offset-2 outline-dashed outline-accent"
                   : sel
-                    ? "border-transparent bg-accent-soft"
-                    : "border-transparent hover:bg-surface-2"
-              } ${foraDoMes && !emCima ? "opacity-40" : ""}`}
+                    ? "@min-[540px]:bg-accent-soft"
+                    : foraDoMes
+                      ? "@min-[540px]:bg-surface-2/50 @min-[540px]:hover:bg-surface-2"
+                      : "@min-[540px]:hover:bg-surface-2/60"
+              }`}
             >
-              <span
-                className={`tabular text-sm font-semibold w-7 h-7 grid place-items-center rounded-full ${
-                  ehHoje ? "bg-accent text-accent-ink" : "text-ink"
-                }`}
+              <button
+                type="button"
+                onClick={() => aoSelecionar(dia)}
+                onDoubleClick={() => aoCriarNoDia(dia)}
+                aria-label={descreverDia(dia, total)}
+                aria-pressed={sel}
+                aria-current={ehHoje ? "date" : undefined}
+                className="flex h-[2.875rem] w-full items-start justify-center rounded-lg pt-0.5 after:absolute after:inset-0 focus-visible:-outline-offset-2! @min-[540px]:h-auto @min-[540px]:justify-start @min-[540px]:pt-0"
               >
-                {dia.getDate()}
-              </span>
-              {/* Títulos no desktop, pontinhos no celular */}
-              <span className="hidden sm:flex flex-col gap-0.5 mt-1 w-full min-w-0">
-                {lista.slice(0, MAX_CHIPS).map((t) => (
-                  <ChipTarefa key={t.id} tarefa={t} aoAbrir={aoAbrir} categoria={catPorId.get(t.categoria_id ?? -1)} />
+                <span
+                  className={`tabular grid h-8 w-8 place-items-center rounded-full text-sm @min-[540px]:h-7 @min-[540px]:w-7 ${
+                    ehHoje
+                      ? "bg-accent font-semibold text-accent-ink"
+                      : foraDoMes
+                        ? "text-ink-3"
+                        : "font-semibold text-ink"
+                  } ${
+                    sel
+                      ? ehHoje
+                        ? "ring-2 ring-accent ring-offset-2 ring-offset-surface @min-[540px]:ring-0 @min-[540px]:ring-offset-0"
+                        : "bg-accent-soft text-accent-text! @min-[540px]:bg-transparent"
+                      : ""
+                  }`}
+                >
+                  {dia.getDate()}
+                </span>
+              </button>
+
+              <div
+                className={`mt-0.5 hidden w-full min-w-0 flex-col gap-0.5 @min-[540px]:flex ${foraDoMes ? "opacity-70" : ""}`}
+              >
+                {visiveis.map((t) => (
+                  <ChipTarefa
+                    key={t.id}
+                    tarefa={t}
+                    aoAbrir={aoAbrir}
+                    categoria={catPorId.get(t.categoria_id ?? -1)}
+                    tamanho={tamanho}
+                  />
                 ))}
-                {repeticoes.slice(0, vagas).map((t) => (
+                {repeticoesVisiveis.map((t) => (
                   <ChipTarefa
                     key={`r${t.id}`}
                     tarefa={t}
                     aoAbrir={aoAbrir}
                     categoria={catPorId.get(t.categoria_id ?? -1)}
+                    tamanho={tamanho}
                     prevista
                   />
                 ))}
-                {escondidos > 0 && <span className="text-[11px] text-ink-3 px-1">+{escondidos} mais</span>}
-              </span>
-              {abertas.length > 0 && (
-                <span className="sm:hidden absolute bottom-1.5 left-1/2 -translate-x-1/2 flex gap-0.5">
-                  {abertas.slice(0, 3).map((t) => (
-                    <span key={t.id} className="w-1 h-1 rounded-full bg-gold" />
+                {escondidos > 0 && <span className="px-1.5 text-micro font-medium text-ink-2">mais {escondidos}</span>}
+              </div>
+
+              {pontos.length > 0 && (
+                <span aria-hidden className="absolute inset-x-0 bottom-0.5 flex justify-center gap-1 @min-[540px]:hidden">
+                  {pontos.map((t, i) => (
+                    <span
+                      key={`${t.id}-${i}`}
+                      className="h-1.5 w-1.5 rounded-full"
+                      style={{ backgroundColor: corDoPonto(t, dia) }}
+                    />
                   ))}
                 </span>
               )}

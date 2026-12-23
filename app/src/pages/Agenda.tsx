@@ -9,11 +9,12 @@ import {
   Vazio,
   AvisoErro,
   Confirmar,
-  Abas,
+  Seletor,
   Paginacao,
   Modal,
   Progresso,
 } from "../components/ui";
+import { MoldeLinhas } from "../components/layout/Moldes";
 import { TarefaItem } from "../components/TarefaItem";
 import { TarefaForm } from "../components/TarefaForm";
 import { TarefaDetalhes } from "../components/TarefaDetalhes";
@@ -23,6 +24,7 @@ import { AdicaoRapida } from "../components/agenda/AdicaoRapida";
 import { GerenciarCategorias } from "../components/agenda/GerenciarCategorias";
 import { CORES_CATEGORIA, normalizarBusca, projetarRepeticoes, useAgenda, useCategorias } from "../lib/agenda";
 import { capitalizar, inicioDoDia, isoDia, lerData, MESES, somarDias } from "../lib/format";
+import { inicioDaSemana, usePrefsAgenda, VISOES_AGENDA, type ComecoSemana, type VisaoAgenda } from "../lib/prefsAgenda";
 import type { Tarefa } from "../lib/types";
 
 const DIA_SEMANA_LONGO = new Intl.DateTimeFormat("pt-BR", { weekday: "long" });
@@ -35,12 +37,6 @@ function textoProgresso(feitas: number, total: number): string {
 
 const POR_PAGINA = 5;
 const POR_PAGINA_BUSCA = 8;
-
-type Visao = "mes" | "semana";
-const VISOES: { id: Visao; rotulo: string }[] = [
-  { id: "mes", rotulo: "Mês" },
-  { id: "semana", rotulo: "Semana" },
-];
 
 type FiltroAtraso = "7" | "30" | "90" | "tudo";
 const FILTROS_ATRASO: { id: FiltroAtraso; rotulo: string }[] = [
@@ -57,23 +53,24 @@ function fatiar<T>(lista: T[], pagina: number, porPagina: number) {
   return { total, atual, itens: lista.slice((atual - 1) * porPagina, atual * porPagina) };
 }
 
-/** "13 – 19 de dezembro" ou "28 de dezembro – 3 de janeiro" */
-function tituloSemana(dia: Date): string {
-  const ini = somarDias(dia, -dia.getDay());
+function tituloSemana(dia: Date, hoje: Date, comeco: ComecoSemana): string {
+  const ini = inicioDaSemana(dia, comeco);
   const fim = somarDias(ini, 6);
-  const mesIni = ini.getMonth() !== fim.getMonth() ? ` de ${MESES[ini.getMonth()]}` : "";
-  return `${ini.getDate()}${mesIni} – ${fim.getDate()} de ${MESES[fim.getMonth()]}`;
+  const ano = fim.getFullYear() === hoje.getFullYear() ? "" : ` ${fim.getFullYear()}`;
+  if (ini.getMonth() === fim.getMonth()) return `${ini.getDate()} – ${fim.getDate()} de ${MESES[fim.getMonth()]}${ano}`;
+  const curto = (d: Date) => `${d.getDate()} ${MESES[d.getMonth()].slice(0, 3)}`;
+  return `${curto(ini)} – ${curto(fim)}${ano}`;
 }
 
 function pilulaFiltro(ativo: boolean): string {
-  return `inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
+  return `inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium whitespace-nowrap transition-colors md:min-h-7 md:px-2.5 ${
     ativo ? "border-accent bg-accent-soft text-ink" : "border-line text-ink-2 hover:bg-surface-2"
   }`;
 }
 
 function Tecla({ children }: { children: React.ReactNode }) {
   return (
-    <kbd className="mx-0.5 inline-grid min-w-5 place-items-center rounded border border-line bg-surface-2 px-1 font-sans text-[11px] text-ink-2">
+    <kbd className="mx-0.5 inline-grid min-w-5 place-items-center rounded border border-line bg-surface-2 px-1 font-sans text-micro text-ink-2">
       {children}
     </kbd>
   );
@@ -86,7 +83,8 @@ export function Agenda() {
   }, [hash]);
   const hoje = inicioDoDia();
   const agenda = useAgenda();
-  const [visao, setVisao] = useState<Visao>("mes");
+  const [{ visao: visaoInicial, comecoSemana }] = usePrefsAgenda();
+  const [visao, setVisao] = useState<VisaoAgenda>(visaoInicial);
   const [mesVisivel, setMesVisivel] = useState(new Date(hoje.getFullYear(), hoje.getMonth(), 1));
   const [diaSel, setDiaSel] = useState<Date>(hoje);
   const [form, setForm] = useState<{ aberto: boolean; tarefa: Tarefa | null }>({ aberto: false, tarefa: null });
@@ -145,7 +143,7 @@ export function Agenda() {
     else selecionar(somarDias(diaSel, 7 * delta));
   };
 
-  const mudarVisao = (v: Visao) => {
+  const mudarVisao = (v: VisaoAgenda) => {
     setVisao(v);
     if (v === "mes") setMesVisivel(new Date(diaSel.getFullYear(), diaSel.getMonth(), 1));
   };
@@ -162,8 +160,8 @@ export function Agenda() {
   const feitasDoDia = tarefasDoDia.filter((t) => t.concluida).length;
 
   // Repetições previstas: cobre a grade do mês visível e a semana do dia selecionado
-  const inicioGradeMes = somarDias(mesVisivel, -mesVisivel.getDay());
-  const inicioSemana = somarDias(diaSel, -diaSel.getDay());
+  const inicioGradeMes = inicioDaSemana(mesVisivel, comecoSemana);
+  const inicioSemana = inicioDaSemana(diaSel, comecoSemana);
   const previstas = projetarRepeticoes(
     tarefasBase,
     inicioGradeMes < inicioSemana ? inicioGradeMes : inicioSemana,
@@ -207,7 +205,7 @@ export function Agenda() {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const alvo = e.target as HTMLElement | null;
       if (alvo?.closest("input, textarea, select, [contenteditable='true']")) return;
-      if (form.aberto || detalhe || paraApagar || confirmarMover || gerenciarCats) return;
+      if (form.aberto || detalheAtual || paraApagar || confirmarMover || gerenciarCats) return;
       const k = e.key.toLowerCase();
       if (k === "n") {
         e.preventDefault();
@@ -241,7 +239,7 @@ export function Agenda() {
         subtitulo="Seus compromissos, dia a dia."
         acoes={
           <>
-            <div className="relative w-full sm:w-60">
+            <div className="relative min-w-0 flex-1 sm:w-60 sm:flex-none">
               <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-3" />
               <input
                 ref={buscaRef}
@@ -272,7 +270,10 @@ export function Agenda() {
               )}
             </div>
             <Botao onClick={abrirNovo}>
-              <Plus size={18} /> Novo compromisso
+              <Plus size={18} />
+              <span>
+                Novo<span className="max-sm:sr-only"> compromisso</span>
+              </span>
             </Botao>
           </>
         }
@@ -305,36 +306,44 @@ export function Agenda() {
         </Painel>
       )}
 
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
-        {/* Calendário */}
-        <Painel className="p-4 sm:p-6 min-w-0">
-          <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
-            <h2 className="font-display text-2xl font-bold tracking-tight">
-              {visao === "mes" ? capitalizar(MESES[mesVisivel.getMonth()]) : tituloSemana(diaSel)}{" "}
-              <span>
-                {visao === "mes" ? mesVisivel.getFullYear() : diaSel.getFullYear()}
-              </span>
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
+        <Painel className="@container p-4 sm:p-5 min-w-0">
+          <div className="mb-4 flex flex-wrap items-center gap-x-2 gap-y-3">
+            <h2 className="mr-auto min-w-0 flex-1 font-display text-xl font-bold tracking-tight sm:text-2xl @min-[540px]:flex-none">
+              {visao === "mes"
+                ? `${capitalizar(MESES[mesVisivel.getMonth()])} ${mesVisivel.getFullYear()}`
+                : tituloSemana(diaSel, hoje, comecoSemana)}
             </h2>
-            <div className="flex flex-wrap items-center gap-2">
-              <Abas abas={VISOES} atual={visao} aoMudar={mudarVisao} />
-              <div className="flex items-center gap-1">
-                <Botao variante="fantasma" tamanho="sm" onClick={irParaHoje}>
-                  Hoje
-                </Botao>
-                <BotaoIcone rotulo={visao === "mes" ? "Mês anterior" : "Semana anterior"} onClick={() => navegar(-1)}>
-                  <ChevronLeft size={20} />
-                </BotaoIcone>
-                <BotaoIcone rotulo={visao === "mes" ? "Próximo mês" : "Próxima semana"} onClick={() => navegar(1)}>
-                  <ChevronRight size={20} />
-                </BotaoIcone>
-              </div>
+            <div className="flex items-center gap-1 @min-[540px]:order-last">
+              <BotaoIcone rotulo={visao === "mes" ? "Mês anterior" : "Semana anterior"} onClick={() => navegar(-1)}>
+                <ChevronLeft size={20} />
+              </BotaoIcone>
+              <BotaoIcone rotulo={visao === "mes" ? "Próximo mês" : "Próxima semana"} onClick={() => navegar(1)}>
+                <ChevronRight size={20} />
+              </BotaoIcone>
+            </div>
+            <div className="flex w-full items-center gap-2 @min-[540px]:w-auto">
+              <Seletor
+                rotulo="Visão do calendário"
+                opcoes={VISOES_AGENDA}
+                atual={visao}
+                aoMudar={mudarVisao}
+                cheia
+                className="flex-1"
+              />
+              <Botao variante="fantasma" tamanho="sm" onClick={irParaHoje} className="min-h-11 md:min-h-0">
+                Hoje
+              </Botao>
             </div>
           </div>
 
-          {/* Filtro por categoria */}
-          <div className="mb-4 flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label="Filtrar por categoria">
+          <div className="sem-barra -mx-4 mb-4 flex items-center gap-1.5 overflow-x-auto px-4 sm:-mx-5 sm:px-5 @min-[540px]:flex-wrap">
             {categorias.lista.length > 0 && (
-              <>
+              <div
+                role="radiogroup"
+                aria-label="Filtrar por categoria"
+                className="flex shrink-0 items-center gap-1.5 @min-[540px]:shrink @min-[540px]:flex-wrap"
+              >
                 <button
                   type="button"
                   role="radio"
@@ -357,13 +366,9 @@ export function Agenda() {
                     {c.nome}
                   </button>
                 ))}
-              </>
+              </div>
             )}
-            <button
-              type="button"
-              onClick={() => setGerenciarCats(true)}
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-line px-3 py-1 text-xs font-semibold text-ink-2 hover:bg-surface-2 hover:text-ink md:min-h-0"
-            >
+            <button type="button" onClick={() => setGerenciarCats(true)} className={pilulaFiltro(false)}>
               <Tag size={13} /> {categorias.lista.length > 0 ? "Editar categorias" : "Criar categorias"}
             </button>
           </div>
@@ -380,6 +385,7 @@ export function Agenda() {
               aoSoltar={soltarNoDia}
               previstas={previstas}
               catPorId={catPorId}
+              comecoSemana={comecoSemana}
             />
           ) : (
             <CalendarioSemana
@@ -392,10 +398,11 @@ export function Agenda() {
               aoSoltar={soltarNoDia}
               previstas={previstas}
               catPorId={catPorId}
+              comecoSemana={comecoSemana}
             />
           )}
 
-          <p className="hidden sm:block text-xs leading-relaxed text-ink-3 mt-4">
+          <p className="hidden lg:block text-xs leading-relaxed text-ink-3 mt-4">
             Arraste um compromisso para outro dia para reagendar. Dois cliques num dia criam um compromisso nele.
             <br />
             Atalhos: <Tecla>N</Tecla> novo · <Tecla>T</Tecla> hoje · <Tecla>M</Tecla>
@@ -405,7 +412,7 @@ export function Agenda() {
         </Painel>
 
         {/* Dia selecionado */}
-        <Painel className="flex flex-col p-5 sm:p-6">
+        <Painel className="flex flex-col p-4 sm:p-5">
           <div className="flex items-start justify-between gap-3">
             <div>
               <h2 className="font-display text-2xl font-bold tracking-tight">
@@ -436,7 +443,11 @@ export function Agenda() {
 
           <AdicaoRapida dataPadrao={diaSel} aoAdicionar={(d) => agenda.salvar(d)} />
 
-          {tarefasDoDia.length === 0 && previstasDoDia.length === 0 ? (
+          {!agenda.pronto ? (
+            <div className="mt-3">
+              <MoldeLinhas quantas={3} parado={!!agenda.erro} />
+            </div>
+          ) : tarefasDoDia.length === 0 && previstasDoDia.length === 0 ? (
             <Vazio icone={<CalendarCheck2 size={28} />} titulo="Dia livre" texto="Nada marcado para este dia." />
           ) : (
             <ul className="divide-y divide-line mt-3">
@@ -470,7 +481,7 @@ export function Agenda() {
         </Painel>
       </div>
 
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px] mt-6">
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_320px] mt-5">
         <Painel id="atrasadas" className="p-5 sm:p-6 min-w-0">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="section-title">
@@ -480,7 +491,7 @@ export function Agenda() {
                   atrasadas.length ? "bg-bad-soft text-bad" : "bg-surface-2 text-ink-3"
                 }`}
               >
-                {atrasadasFiltradas.length}
+                {agenda.pronto ? atrasadasFiltradas.length : "–"}
               </span>
             </h2>
             {atrasadasFiltradas.length > 0 && (
@@ -492,8 +503,9 @@ export function Agenda() {
           {atrasadas.length > 0 && (
             <div className="mt-3">
               <p className="text-xs font-medium text-ink-3 mb-1.5">Filtrar por atraso</p>
-              <Abas
-                abas={FILTROS_ATRASO}
+              <Seletor
+                rotulo="Filtrar por atraso"
+                opcoes={FILTROS_ATRASO}
                 atual={filtroAtraso}
                 aoMudar={(f) => {
                   setFiltroAtraso(f);
@@ -502,7 +514,9 @@ export function Agenda() {
               />
             </div>
           )}
-          {atrasadas.length === 0 ? (
+          {!agenda.pronto ? (
+            <MoldeLinhas quantas={3} parado={!!agenda.erro} />
+          ) : atrasadas.length === 0 ? (
             <p className="text-sm text-ink-3 mt-3">Nada atrasado. Bom trabalho.</p>
           ) : atrasadasFiltradas.length === 0 ? (
             <p className="text-sm text-ink-3 mt-3">Nenhum compromisso atrasado nesse período.</p>
@@ -520,10 +534,12 @@ export function Agenda() {
           <h2 className="section-title">
             Próximos 30 dias{" "}
             <span className="ml-1 rounded-full bg-surface-2 px-2 py-0.5 text-xs font-semibold tabular align-middle text-ink-3">
-              {proximas.length}
+              {agenda.pronto ? proximas.length : "–"}
             </span>
           </h2>
-          {proximas.length === 0 ? (
+          {!agenda.pronto ? (
+            <MoldeLinhas quantas={3} parado={!!agenda.erro} />
+          ) : proximas.length === 0 ? (
             <p className="text-sm text-ink-3 mt-3">Nada marcado nos próximos 30 dias.</p>
           ) : (
             <ul className="divide-y divide-line mt-2">

@@ -41,14 +41,14 @@ export function GerenciarCategorias({
 }
 
 function LinhaCategoria({ categoria, aoAtualizar, aoApagar }: { categoria: Categoria } & Omit<Acoes, "aoCriar">) {
-  const [nome, setNome] = useState(categoria.nome);
+  const [rascunho, setRascunho] = useState<string | null>(null);
   const [trocandoCor, setTrocandoCor] = useState(false);
   const [confirmando, setConfirmando] = useState(false);
 
-  const salvarNome = () => {
-    const limpo = nome.trim();
-    if (!limpo) return setNome(categoria.nome);
-    if (limpo !== categoria.nome) aoAtualizar(categoria, { nome: limpo });
+  const salvarNome = async () => {
+    const limpo = rascunho?.trim();
+    if (limpo && limpo !== categoria.nome) await aoAtualizar(categoria, { nome: limpo });
+    setRascunho(null);
   };
 
   return (
@@ -64,10 +64,10 @@ function LinhaCategoria({ categoria, aoAtualizar, aoApagar }: { categoria: Categ
         />
         <input
           className="field !py-1.5 text-sm"
-          value={nome}
+          value={rascunho ?? categoria.nome}
           maxLength={40}
           aria-label="Nome da categoria"
-          onChange={(e) => setNome(e.target.value)}
+          onChange={(e) => setRascunho(e.target.value)}
           onBlur={salvarNome}
           onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
         />

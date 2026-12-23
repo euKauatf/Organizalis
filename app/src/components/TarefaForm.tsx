@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Plus } from "lucide-react";
-import { Modal, Campo, Botao } from "./ui";
+import { Modal, Campo, Botao, RodapeModal } from "./ui";
 import type { Categoria, CorCategoria, Recorrencia, Tarefa } from "../lib/types";
 import { CORES_CATEGORIA, ROTULOS_RECORRENCIA } from "../lib/agenda";
 
@@ -21,7 +21,7 @@ type Props = {
   dataPadrao: string;
   aoFechar: () => void;
   aoSalvar: (dados: DadosTarefa) => Promise<void>;
-  /** Sem a lista, o campo de categoria não aparece (ex.: na Home). */
+  /** Sem a lista, o campo de categoria não aparece. */
   categorias?: Categoria[];
   aoCriarCategoria?: (nome: string, cor: CorCategoria) => Promise<Categoria | null>;
 };
@@ -153,14 +153,14 @@ function Formulario({ tarefa, dataPadrao, aoFechar, aoSalvar, categorias, aoCria
         />
       </Campo>
 
-      <div className="flex justify-end gap-2 pt-2">
+      <RodapeModal>
         <Botao type="button" variante="secundario" onClick={aoFechar}>
           Cancelar
         </Botao>
         <Botao type="submit" carregando={salvando} disabled={!!erroHorario}>
           {tarefa ? "Salvar alterações" : "Adicionar"}
         </Botao>
-      </div>
+      </RodapeModal>
     </form>
   );
 }
@@ -191,7 +191,7 @@ function EscolherCategoria({
   };
 
   const pilula = (ativo: boolean) =>
-    `inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm font-medium transition-colors ${
+    `inline-flex items-center gap-1.5 rounded-full border px-3 py-1 max-md:min-h-10 text-sm font-medium transition-colors ${
       ativo ? "border-accent bg-accent-soft text-ink" : "border-line text-ink-2 hover:bg-surface-2"
     }`;
 

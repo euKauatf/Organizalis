@@ -2,9 +2,9 @@ import { Plus } from "lucide-react";
 import type { Categoria, Tarefa } from "../../lib/types";
 import { useSoltarEmDia } from "../../lib/agenda";
 import { DIAS_SEMANA_CURTO, isoDia, mesmoDia, MESES, somarDias } from "../../lib/format";
+import { inicioDaSemana, type ComecoSemana } from "../../lib/prefsAgenda";
 import { ChipTarefa } from "./ChipTarefa";
 
-/** Os 7 dias da semana do dia selecionado, com todos os compromissos de cada dia. */
 export function CalendarioSemana({
   diaSel,
   hoje,
@@ -15,6 +15,7 @@ export function CalendarioSemana({
   aoSoltar,
   previstas,
   catPorId,
+  comecoSemana,
 }: {
   diaSel: Date;
   hoje: Date;
@@ -23,32 +24,31 @@ export function CalendarioSemana({
   aoCriarNoDia: (d: Date) => void;
   aoAbrir: (t: Tarefa) => void;
   aoSoltar: (id: number, dia: string) => void;
-  /** Repetições futuras que ainda não existem no banco. */
   previstas: Map<string, Tarefa[]>;
   catPorId: Map<number, Categoria>;
+  comecoSemana: ComecoSemana;
 }) {
   const soltar = useSoltarEmDia(aoSoltar);
-  const inicio = somarDias(diaSel, -diaSel.getDay());
+  const inicio = inicioDaSemana(diaSel, comecoSemana);
   const dias = Array.from({ length: 7 }, (_, i) => somarDias(inicio, i));
 
   return (
-    <div className="grid grid-cols-1 gap-2 md:grid-cols-7 md:gap-1.5">
+    <div className="grid grid-cols-1 divide-y divide-line overflow-hidden rounded-xl border border-line @min-[660px]:grid-cols-7 @min-[660px]:divide-x @min-[660px]:divide-y-0">
       {dias.map((dia) => {
         const k = isoDia(dia);
         const lista = [...(porDia.get(k) ?? [])].sort((a, b) => Number(a.concluida) - Number(b.concluida));
         const ehHoje = mesmoDia(dia, hoje);
         const sel = mesmoDia(dia, diaSel);
-        const emCima = soltar.alvo === k;
         return (
           <div
             key={k}
             {...soltar.props(k)}
-            className={`group flex md:flex-col gap-2 rounded-xl border p-2 min-w-0 md:min-h-[340px] transition-colors ${
-              emCima
-                ? "border-accent border-dashed bg-accent-soft"
+            className={`flex min-w-0 items-start gap-2 p-2 transition-colors @min-[660px]:min-h-[380px] @min-[660px]:flex-col @min-[660px]:items-stretch @min-[660px]:p-1.5 ${
+              soltar.alvo === k
+                ? "bg-accent-soft outline-2 -outline-offset-2 outline-dashed outline-accent"
                 : sel
-                  ? "border-accent bg-accent-soft"
-                  : "border-line"
+                  ? "bg-accent-soft"
+                  : ""
             }`}
           >
             <button
@@ -56,12 +56,13 @@ export function CalendarioSemana({
               onClick={() => aoSelecionar(dia)}
               onDoubleClick={() => aoCriarNoDia(dia)}
               aria-pressed={sel}
+              aria-current={ehHoje ? "date" : undefined}
               aria-label={`${dia.getDate()} de ${MESES[dia.getMonth()]}`}
-              className="flex md:flex-col items-center md:items-start gap-2 md:gap-0.5 shrink-0 w-24 md:w-auto text-left rounded-lg"
+              className="flex min-h-11 w-[4.75rem] shrink-0 items-center justify-between gap-1 rounded-lg px-1 @min-[660px]:w-auto @min-[660px]:flex-col @min-[660px]:justify-center"
             >
               <span className="text-xs font-semibold text-ink-3">{DIAS_SEMANA_CURTO[dia.getDay()]}</span>
               <span
-                className={`tabular text-lg font-semibold w-8 h-8 grid place-items-center rounded-full ${
+                className={`tabular grid h-9 w-9 place-items-center rounded-full text-lg font-semibold ${
                   ehHoje ? "bg-accent text-accent-ink" : "text-ink"
                 }`}
               >
@@ -69,9 +70,15 @@ export function CalendarioSemana({
               </span>
             </button>
 
-            <div className="flex-1 min-w-0 flex flex-col gap-1">
+            <div className="flex min-w-0 flex-1 flex-col gap-1 self-center @min-[660px]:self-stretch">
               {lista.map((t) => (
-                <ChipTarefa key={t.id} tarefa={t} aoAbrir={aoAbrir} categoria={catPorId.get(t.categoria_id ?? -1)} grande />
+                <ChipTarefa
+                  key={t.id}
+                  tarefa={t}
+                  aoAbrir={aoAbrir}
+                  categoria={catPorId.get(t.categoria_id ?? -1)}
+                  tamanho="semana"
+                />
               ))}
               {(previstas.get(k) ?? []).map((t) => (
                 <ChipTarefa
@@ -79,19 +86,21 @@ export function CalendarioSemana({
                   tarefa={t}
                   aoAbrir={aoAbrir}
                   categoria={catPorId.get(t.categoria_id ?? -1)}
-                  grande
+                  tamanho="semana"
                   prevista
                 />
               ))}
-              <button
-                type="button"
-                onClick={() => aoCriarNoDia(dia)}
-                aria-label={`Adicionar em ${dia.getDate()} de ${MESES[dia.getMonth()]}`}
-                className="md:mt-auto flex items-center justify-center gap-1 rounded-md py-1 text-xs text-ink-3 hover:bg-surface-2 hover:text-ink transition-opacity md:opacity-0 md:group-hover:opacity-100 focus-visible:opacity-100"
-              >
-                <Plus size={14} /> Adicionar
-              </button>
             </div>
+
+            <button
+              type="button"
+              onClick={() => aoCriarNoDia(dia)}
+              aria-label={`Adicionar em ${dia.getDate()} de ${MESES[dia.getMonth()]}`}
+              title="Adicionar neste dia"
+              className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-ink-3 transition-colors hover:bg-surface-2 hover:text-ink @min-[660px]:h-8 @min-[660px]:w-full"
+            >
+              <Plus size={17} />
+            </button>
           </div>
         );
       })}

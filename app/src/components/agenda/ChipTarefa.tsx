@@ -3,34 +3,49 @@ import type { Categoria, Tarefa } from "../../lib/types";
 import { CORES_CATEGORIA, iniciarArraste } from "../../lib/agenda";
 import { inicioDoDia, lerData } from "../../lib/format";
 
-/**
- * Compromisso dentro do calendário: clique abre os detalhes, arrastar muda o dia.
- * `prevista`: repetição que ainda não existe no banco (só aparece; não arrasta).
- */
+function horaCurta(hora: string): string {
+  const [h, min] = hora.split(":");
+  return `${Number(h)}h${min === "00" ? "" : min}`;
+}
+
+const TAMANHOS = {
+  linha: "truncate px-1.5 py-0.5 text-micro leading-tight",
+  bloco: "px-1.5 py-1 text-micro leading-tight",
+  semana: "px-2.5 py-2 text-sm leading-snug @min-[660px]:px-2 @min-[660px]:py-1.5 @min-[660px]:text-xs",
+};
+
 export function ChipTarefa({
   tarefa,
   aoAbrir,
-  grande = false,
+  tamanho = "linha",
   categoria,
   prevista = false,
 }: {
   tarefa: Tarefa;
   aoAbrir: (t: Tarefa) => void;
-  /** Visão de semana: letra maior e até 2 linhas. */
-  grande?: boolean;
+  tamanho?: keyof typeof TAMANHOS;
   categoria?: Categoria | null;
   prevista?: boolean;
 }) {
   const atrasada = !prevista && !tarefa.concluida && lerData(tarefa.data_tarefa) < inicioDoDia();
-  const hora = tarefa.hora_inicio?.slice(0, 5);
+  const hora = tarefa.hora_inicio ? horaCurta(tarefa.hora_inicio) : null;
   const hex = categoria ? CORES_CATEGORIA[categoria.cor].hex : null;
 
-  // Concluído e atrasado têm prioridade sobre a cor da categoria; a categoria vira a borda.
   const corPorCategoria = hex && !tarefa.concluida && !atrasada;
   const estilo: React.CSSProperties = {
     ...(hex ? { borderLeft: `3px solid ${hex}` } : {}),
     ...(corPorCategoria ? { backgroundColor: `${hex}26` } : {}),
   };
+
+  const texto = (
+    <>
+      {prevista && <Repeat size={10} className="-mt-px mr-0.5 inline" />}
+      {hora && (
+        <span className={`font-semibold tabular ${tamanho === "semana" ? "@min-[660px]:block" : ""}`}>{hora}</span>
+      )}{" "}
+      {tarefa.titulo}
+    </>
+  );
 
   return (
     <button
@@ -44,13 +59,11 @@ export function ChipTarefa({
       onDoubleClick={(e) => e.stopPropagation()}
       title={prevista ? `${tarefa.titulo} (repetição prevista)` : tarefa.titulo}
       style={estilo}
-      className={`w-full min-w-0 text-left rounded transition-[filter] hover:brightness-95 ${
-        prevista ? "cursor-pointer opacity-60 border border-dashed border-line" : "cursor-grab active:cursor-grabbing"
-      } ${
-        grande ? "text-xs leading-snug px-1.5 py-1" : "text-[11px] leading-tight px-1 py-0.5 truncate"
-      } ${
+      className={`relative w-full min-w-0 rounded-md text-left transition-[filter] hover:brightness-95 ${
+        prevista ? "cursor-pointer border border-dashed border-line opacity-70" : "cursor-grab active:cursor-grabbing"
+      } ${TAMANHOS[tamanho]} ${
         tarefa.concluida && !prevista
-          ? "text-ink-3 line-through bg-surface-2"
+          ? "bg-surface-2 text-ink-3 line-through"
           : atrasada
             ? "bg-bad-soft text-bad"
             : corPorCategoria
@@ -58,23 +71,10 @@ export function ChipTarefa({
               : "bg-gold-soft text-ink"
       }`}
     >
-      {grande ? (
-        // semana: horário em cima, título embaixo em até 2 linhas
-        <>
-          {(hora || prevista) && (
-            <span className="flex items-center gap-1 font-semibold tabular">
-              {prevista && <Repeat size={10} />}
-              {hora}
-            </span>
-          )}
-          <span className="line-clamp-2 break-words">{tarefa.titulo}</span>
-        </>
+      {tamanho === "linha" ? (
+        texto
       ) : (
-        <>
-          {prevista && <Repeat size={10} className="inline mr-0.5 -mt-px" />}
-          {hora && <span className="font-semibold tabular mr-1">{hora}</span>}
-          {tarefa.titulo}
-        </>
+        <span className={`break-words ${tamanho === "semana" ? "line-clamp-5" : "line-clamp-2"}`}>{texto}</span>
       )}
     </button>
   );

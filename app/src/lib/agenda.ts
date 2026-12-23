@@ -1,18 +1,31 @@
-import { useState, type DragEvent } from "react";
-import { api, mensagemDeErro } from "./api";
+import { useEffect, useState, type DragEvent } from "react";
+import { api, ApiError, mensagemDeErro } from "./api";
 import { useCarregar } from "./hooks";
 import type { Categoria, CorCategoria, Recorrencia, Tarefa } from "./types";
 import type { DadosTarefa } from "../components/TarefaForm";
 import { useToast } from "../components/ui/Toast";
 import { inicioDoDia, isoDia, lerData, relativo, somarDias } from "./format";
 
+const EVENTO_AGENDA = "organizalis:agenda";
+
 export function useAgenda() {
   const toast = useToast();
-  const { dados: tarefas, setDados, carregando, erro, recarregar } = useCarregar<Tarefa[]>(
+  const { dados: tarefas, setDados, pronto, erro, recarregar } = useCarregar<Tarefa[]>(
     () => api<Tarefa[]>("/api/agenda"),
     [],
     [],
+    { aoVoltar: true },
   );
+
+  useEffect(() => {
+    window.addEventListener(EVENTO_AGENDA, recarregar);
+    return () => window.removeEventListener(EVENTO_AGENDA, recarregar);
+  }, [recarregar]);
+
+  const falhou = (e: unknown) => {
+    toast(mensagemDeErro(e), "erro");
+    if (e instanceof ApiError && e.status === 404) recarregar();
+  };
 
   const alternar = async (t: Tarefa) => {
     setDados((l) => l.map((x) => (x.id === t.id ? { ...x, concluida: !x.concluida } : x)));
@@ -28,14 +41,14 @@ export function useAgenda() {
       }
     } catch (e) {
       setDados((l) => l.map((x) => (x.id === t.id ? { ...x, concluida: t.concluida } : x)));
-      toast(mensagemDeErro(e), "erro");
+      falhou(e);
     }
   };
 
   const salvar = async (dados: DadosTarefa, existente?: Tarefa | null) => {
     try {
       if (existente) {
-        await api(`/api/agenda/${existente.id}`, { method: "PUT", body: { ...dados, concluida: existente.concluida } });
+        await api(`/api/agenda/${existente.id}`, { method: "PUT", body: { ...dados, ...(existente.concluida && { concluida: true }) } });
         toast("Compromisso atualizado.");
       } else {
         await api("/api/agenda", { method: "POST", body: dados });
@@ -44,7 +57,7 @@ export function useAgenda() {
       await recarregar();
       return true;
     } catch (e) {
-      toast(mensagemDeErro(e), "erro");
+      falhou(e);
       return false;
     }
   };
@@ -55,7 +68,7 @@ export function useAgenda() {
       setDados((l) => l.filter((x) => x.id !== t.id));
       toast("Compromisso apagado.");
     } catch (e) {
-      toast(mensagemDeErro(e), "erro");
+      falhou(e);
     }
   };
 
@@ -68,23 +81,42 @@ export function useAgenda() {
       toast(`Movido para ${relativo(data)}.`);
     } catch (e) {
       setDados((l) => l.map((x) => (x.id === t.id ? { ...x, data_tarefa: t.data_tarefa } : x)));
-      toast(mensagemDeErro(e), "erro");
+      falhou(e);
     }
   };
 
   /** Move várias de uma vez (ex.: todas as atrasadas para hoje). */
   const moverVarias = async (lista: Tarefa[], data: string) => {
+    const gravar = async (itens: Tarefa[], diaDe: (t: Tarefa) => string) => {
+      const respostas = await Promise.allSettled(
+        itens.map((t) => api(`/api/agenda/${t.id}`, { method: "PUT", body: { data_tarefa: diaDe(t) } })),
+      );
+      const falha = respostas.find((r) => r.status === "rejected");
+      if (falha) toast(mensagemDeErro(falha.reason), "erro");
+      return itens.filter((_, i) => respostas[i].status === "fulfilled");
+    };
+
     const ids = new Set(lista.map((t) => t.id));
     setDados((l) => l.map((x) => (ids.has(x.id) ? { ...x, data_tarefa: data } : x)));
-    try {
-      await Promise.all(
-        lista.map((t) => api(`/api/agenda/${t.id}`, { method: "PUT", body: { data_tarefa: data } })),
-      );
-      toast(`${lista.length} compromisso(s) movido(s) para ${relativo(data)}.`);
-    } catch (e) {
-      toast(mensagemDeErro(e), "erro");
-      await recarregar();
-    }
+    const movidas = await gravar(lista, () => data);
+    if (movidas.length < lista.length) await recarregar();
+    if (movidas.length === 0) return;
+
+    const desfazer = async () => {
+      const antes = new Map(movidas.map((t) => [t.id, t.data_tarefa.slice(0, 10)]));
+      try {
+        const atuais = await api<Tarefa[]>("/api/agenda");
+        await gravar(
+          atuais.filter((t) => antes.has(t.id) && t.data_tarefa.slice(0, 10) === data),
+          (t) => antes.get(t.id) ?? data,
+        );
+        window.dispatchEvent(new Event(EVENTO_AGENDA));
+      } catch (e) {
+        toast(mensagemDeErro(e), "erro");
+      }
+    };
+    const texto = movidas.length === 1 ? "1 compromisso movido" : `${movidas.length} compromissos movidos`;
+    toast(`${texto} para ${relativo(data)}.`, "sucesso", { rotulo: "Desfazer", aoClicar: desfazer });
   };
 
   const duplicar = async (t: Tarefa) => {
@@ -108,7 +140,7 @@ export function useAgenda() {
     }
   };
 
-  return { tarefas, carregando, erro, recarregar, alternar, salvar, apagar, mover, moverVarias, duplicar };
+  return { tarefas, pronto, erro, recarregar, alternar, salvar, apagar, mover, moverVarias, duplicar };
 }
 
 /* ---------------- Categorias ---------------- */
@@ -131,6 +163,7 @@ export function useCategorias() {
     () => api<Categoria[]>("/api/agenda/categorias"),
     [],
     [],
+    { aoVoltar: true },
   );
 
   const criar = async (nome: string, cor: CorCategoria): Promise<Categoria | null> => {
@@ -183,6 +216,10 @@ export function textoHorario(t: Pick<Tarefa, "hora_inicio" | "hora_fim">): strin
   if (!t.hora_inicio) return null;
   const ini = t.hora_inicio.slice(0, 5);
   return t.hora_fim ? `${ini}–${t.hora_fim.slice(0, 5)}` : ini;
+}
+
+export function porHorario(a: Tarefa, b: Tarefa): number {
+  return (a.hora_inicio ?? "").localeCompare(b.hora_inicio ?? "") || a.id - b.id;
 }
 
 /** Mesma regra do backend (api/routers/agenda.py, _proxima_data). */

@@ -1,7 +1,8 @@
 import { Check, Clock, Copy, Pencil, Repeat, Trash2 } from "lucide-react";
-import { Modal, Botao } from "./ui";
+import { Modal, Botao, RodapeModal } from "./ui";
 import type { Categoria, Tarefa } from "../lib/types";
 import { CORES_CATEGORIA, ROTULOS_RECORRENCIA, textoHorario } from "../lib/agenda";
+import { useAgora } from "../lib/hooks";
 import { capitalizar, dataLonga, inicioDoDia, isoDia, lerData, relativo, somarDias } from "../lib/format";
 
 export function TarefaDetalhes({
@@ -24,13 +25,13 @@ export function TarefaDetalhes({
   aoMover?: (t: Tarefa, data: string) => void;
   aoDuplicar?: (t: Tarefa) => void;
 }) {
-  const hoje = inicioDoDia();
+  const hoje = inicioDoDia(useAgora());
   const atalhos = [
     { rotulo: "Hoje", data: isoDia(hoje) },
     { rotulo: "Amanhã", data: isoDia(somarDias(hoje, 1)) },
     { rotulo: "Próxima segunda", data: isoDia(somarDias(hoje, (1 - hoje.getDay() + 7) % 7 || 7)) },
   ];
-  const atrasada = !!tarefa && !tarefa.concluida && lerData(tarefa.data_tarefa) < inicioDoDia();
+  const atrasada = !!tarefa && !tarefa.concluida && lerData(tarefa.data_tarefa) < hoje;
   const status = !tarefa
     ? null
     : tarefa.concluida
@@ -57,7 +58,7 @@ export function TarefaDetalhes({
 
           <div className="mt-4">
             <p className="text-sm font-semibold text-ink-2">Quando</p>
-            <p className="mt-1 text-[15px] text-ink">
+            <p className="mt-1 text-corpo text-ink">
               <span className={atrasada ? "font-semibold text-bad" : "font-semibold"}>
                 {capitalizar(relativo(tarefa.data_tarefa.slice(0, 10)))}
               </span>
@@ -86,7 +87,7 @@ export function TarefaDetalhes({
 
           <div className="mt-4">
             <p className="text-sm font-semibold text-ink-2">Detalhes</p>
-            <p className="mt-1 whitespace-pre-wrap break-words text-[15px] leading-relaxed text-ink">
+            <p className="mt-1 whitespace-pre-wrap break-words text-corpo leading-relaxed text-ink">
               {tarefa.descricao || <span className="text-ink-3">Nenhum detalhe adicionado.</span>}
             </p>
           </div>
@@ -114,7 +115,7 @@ export function TarefaDetalhes({
             </div>
           )}
 
-          <div className="mt-6 flex flex-wrap items-center justify-end gap-2 border-t border-line pt-4">
+          <RodapeModal>
             <Botao onClick={() => aoAlternar(tarefa)}>
               <Check size={16} /> {tarefa.concluida ? "Desmarcar" : "Concluir"}
             </Botao>
@@ -129,7 +130,7 @@ export function TarefaDetalhes({
             <Botao variante="fantasma" className="!text-bad hover:!bg-bad-soft" onClick={() => aoApagar(tarefa)}>
               <Trash2 size={16} /> Apagar
             </Botao>
-          </div>
+          </RodapeModal>
         </div>
       )}
     </Modal>
