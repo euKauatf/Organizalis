@@ -20,11 +20,21 @@ Rodar tudo a partir de `app\`:
 - `src/lib/`: funções e tipos compartilhados.
   - `api.ts`: único cliente HTTP. Use `api<T>(caminho, { method, body })` para chamar o backend, e não `fetch` direto.
   - `types.ts`: interfaces dos dados que vêm da API. Mantenha-as alinhadas com os modelos Pydantic do backend.
-  - `hooks.ts`, `armazenamento.ts`, `prefs.ts`, `format.ts`, `layout.ts`, `agenda.ts`, `verso.ts`, `imagem.ts`: utilitários de cada área.
+  - `hooks.ts`, `armazenamento.ts`, `prefs.ts`, `format.ts`, `layout.ts`, `agenda.ts`, `verso.ts`, `imagem.ts`, `fotos.ts`, `fotosDaHome.ts`: utilitários de cada área.
 
 ## Referências visuais
 
 Para qualquer mudança visual ou de movimento, use a skill `referencias-front` (`.claude/skills/referencias-front/`). Ela aponta como usar reactbits.dev, transitions.dev e tasteskill.dev como base.
+
+## Base visual
+
+- Escolha entre opções: `Seletor` (vale na hora ou no formulário) ou `Abas` (troca o que aparece embaixo), de `components/ui`. Não monte outro seletor à mão. Os dois rolam para o lado quando não cabem e aceitam as setas do teclado.
+- Janela com formulário: `Modal` com os botões dentro de `RodapeModal`, que fica preso embaixo. O `Modal` já segura o Tab, responde ao Esc e trava a página atrás.
+- Tamanho de texto: use os degraus do Tailwind, mais `text-micro` (11 px, o menor permitido) e `text-corpo` (15 px). Não use `text-[13px]` e parecidos.
+- Texto sobre fundo de cor cheia: `text-accent-ink`, `text-good-ink`, `text-bad-ink`, `text-gold-ink`. Branco fixo some no modo escuro. Vermelho sobre o cartão escuro (`leaf`): `text-leaf-bad`.
+- `lib/prefs.ts` clareia a cor de destaque no modo escuro e calcula `--accent-text` no claro, para qualquer cor escolhida continuar legível. As cores base estão em `index.css` e repetidas em `BASE` (`lib/temas.ts`): mude nos dois.
+- Celular: campo de texto fica com 16 px abaixo de 768 px e em telas de toque (regra em `index.css`), senão o iPhone dá zoom sozinho. Alvo de toque com pelo menos 40 px de altura. Botão que só aparece com o mouse em cima usa `pointer-fine:` para não sumir no tablet. O subtítulo do `CabecalhoPagina` some no celular; use `subtituloNoCelular` quando ele tiver informação, e `acoesAoLado` quando a única ação couber ao lado do título.
+- Movimento: `Modal` e Toast têm entrada e saída prontas (no celular a janela sobe de baixo). A saída do `Modal` usa uma cópia da janela (`components/ui/saida.ts`), então pode ser desmontado direto. Ele também devolve o foco a quem o abriu. Ao navegar pelo menu, o `AppShell` volta ao topo; no "voltar", a rolagem é mantida. A abertura (`Splash`) aparece uma vez por sessão.
 
 ## Convenções
 

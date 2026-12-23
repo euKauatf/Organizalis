@@ -16,8 +16,9 @@ Dependências em `requirements.txt`: `fastapi`, `uvicorn[standard]`, `psycopg2-b
 - `main.py`: cria o app, configura o CORS e inclui os routers. Todo router novo precisa ser importado e incluído aqui.
 - `database.py`: `get_db_connection()`, a única forma de abrir conexão com o banco.
 - `ia.py`: cliente Gemini (`client`) e o nome do modelo (`MODELO_IA`). Lê `GEMINI_API_KEY` e `GEMINI_MODELO` de `api/.env`.
-- `routers/`: um arquivo por área (`agenda.py`, `anotacoes.py`, `estudos.py`, `financas.py`). Cada um tem seu `APIRouter`.
-- `migracoes/` e `migrar.py`: mudanças no esquema do banco. Cada mudança vira um arquivo `.sql` numerado (`002_...sql`) que pode rodar mais de uma vez (`IF NOT EXISTS`). Para aplicar, a partir de `api\`: `python migrar.py`.
+- `routers/`: um arquivo por área. Cada um tem seu `APIRouter`. Só `estudos.py` ainda vale: Agenda, Finanças e Anotações são servidas pela API Rust (`../desktop/src-tauri/src/api/`), e `agenda.py`, `anotacoes.py` e `financas.py` ficaram como referência.
+- `levar_imagens.py`: copia `envios/anotacoes/` para a tabela `anotacoes_imagens`. Pode rodar mais de uma vez.
+- `migracoes/` e `migrar.py`: mudanças no esquema do banco. Cada mudança vira um arquivo `.sql` numerado (`002_...sql`) que pode rodar mais de uma vez (`IF NOT EXISTS`). Quem aplica é o app desktop, ao abrir: acrescente o arquivo novo à lista `MIGRACOES`, em `../desktop/src-tauri/src/api/estrutura.rs`. O `migrar.py` só avisa isso.
 
 ## Convenções
 
@@ -37,4 +38,4 @@ Dependências em `requirements.txt`: `fastapi`, `uvicorn[standard]`, `psycopg2-b
 
 - `api/.env` tem a chave do Gemini. Ele está no `.gitignore`. Não o leia em voz alta nem copie o conteúdo para outro lugar.
 - `database.py` tem usuário e senha do banco fixos no código. Não repita essa senha em nenhum arquivo novo. Quando for editar `database.py`, proponha mover os dados para `.env` (ex.: `DB_HOST`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`).
-- CORS: só `http://localhost:5173` e `http://127.0.0.1:5173` são aceitos. Se o front mudar de endereço, ajuste `main.py`.
+- CORS: só são aceitos `http://localhost:5173`, `http://127.0.0.1:5173` e `http://tauri.localhost` (o app instalado). Se o front mudar de endereço, ajuste `main.py`.

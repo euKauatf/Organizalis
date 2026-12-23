@@ -1,5 +1,7 @@
 # Plano: migrar a API do Organizalis para Rust
 
+Mudança em 2026-12-22: o usuário decidiu usar o app em outros PCs com os mesmos dados, num PostgreSQL online. A etapa 4 (SQLite) sai de cena. Ver `PLANO_INSTALADOR.md`.
+
 Status: aprovado em 2026-12-20 com as decisões 1 a 3. Etapa 0 concluída. Etapa 1 (Agenda) ligada no front: `api.ts` manda `/api/agenda*` para a porta 8001. Finanças fica por último, a pedido do usuário. Atalho "Organizalis" na área de trabalho abre tudo pelo `desktop/Abrir-Organizalis.ps1`.
 
 ## Estado atual
@@ -21,7 +23,7 @@ Status: aprovado em 2026-12-20 com as decisões 1 a 3. Etapa 0 concluída. Etapa
 
 **Etapa 0: segurança antes de tudo.**
 - `pg_dump` completo do `brain_db` guardado fora do repositório, em `Documentos\Organizalis-backups\`. Restaurado em banco de teste e conferido: contagens iguais em todas as 10 tabelas.
-- `pg_dump --schema-only` versionado em `api/esquema/esquema_atual.sql`. Fica fora de `api/migracoes/` de propósito: o `migrar.py` aplica tudo que estiver lá, e esse arquivo não é idempotente.
+- `pg_dump --schema-only` versionado em `api/esquema/esquema_atual.sql`. Fica fora de `api/migracoes/` de propósito: tudo que estiver lá é aplicado pelo app (`estrutura.rs`), e esse arquivo não é idempotente.
 - Nenhum código de produto nesta etapa.
 
 **Etapa 1: servidor axum com Agenda.** (Estado: rotas da Agenda escritas em `src-tauri/src/api/agenda.rs`. Comparação com a API Python: 62 de 62 passos iguais, contra cópias de teste do banco, com ids e datas iguais. Porta provisória 8001, porque a API Python continua no 8000. O teste no front foi feito em 2026-12-20: a Agenda carregou, criou, concluiu (com a próxima repetição) e apagou compromissos, e também criou, renomeou e recolorriu categorias, editou um compromisso e o reagendou arrastando, com a API Rust e um banco de teste.)
@@ -30,7 +32,7 @@ Status: aprovado em 2026-12-20 com as decisões 1 a 3. Etapa 0 concluída. Etapa
 - Teste de equivalência: um script chama as duas APIs com as mesmas requisições e compara as respostas. A API Python continua existindo até a etapa 5.
 - Critério de pronto: o front funciona com a Agenda servida pelo Rust, sem nenhuma mudança em `api.ts`.
 
-**Etapa 2: Anotações e Finanças.**
+**Etapa 2: Anotações e Finanças.** (Estado: as duas já rodam no Rust desde 2026-12-23. Só Estudos, desligado, continua no Python.)
 - Anotações usa CTE recursiva (`cadeia`, `arvore`) para o caminho das pastas, e isso precisa de cuidado.
 - Finanças tem `TO_CHAR` e `ON CONFLICT`, que precisam de equivalente.
 - Mesmo teste de equivalência.
