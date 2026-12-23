@@ -1,5 +1,5 @@
-import { useEffect } from "react";
-import { Link, NavLink, Outlet } from "react-router-dom";
+import { useEffect, useLayoutEffect } from "react";
+import { Link, NavLink, Outlet, useLocation, useNavigationType } from "react-router-dom";
 import {
   Sun,
   Moon,
@@ -17,8 +17,12 @@ import {
 import { useTema } from "../../lib/hooks";
 import { useSalvo } from "../../lib/armazenamento";
 import { useModoFoco } from "../../lib/foco";
+import { ESTUDOS_ATIVO } from "../../lib/areas";
 import { MENU_RECOLHIDO_CHAVE, PREFS_CHAVE, PREFS_PADRAO, posicaoMenu, type Prefs } from "../../lib/prefs";
 import { Simbolo } from "../brand/Simbolo";
+import { AvisoAppAntigo } from "./AvisoAppAntigo";
+import { Protecao } from "./Protecao";
+import { BotaoNotas } from "../notas-rapidas/BotaoNotas";
 import { NotasRapidas } from "../notas-rapidas/NotasRapidas";
 
 const NAV = [
@@ -26,7 +30,7 @@ const NAV = [
   { para: "/agenda", rotulo: "Agenda", icone: CalendarDays },
   { para: "/financeiro", rotulo: "Finanças", icone: Wallet },
   { para: "/anotacao", rotulo: "Anotações", icone: NotebookPen },
-  { para: "/estudos", rotulo: "Estudos", icone: GraduationCap },
+  ...(ESTUDOS_ATIVO ? [{ para: "/estudos", rotulo: "Estudos", icone: GraduationCap }] : []),
 ];
 
 const CONFIG = { para: "/configuracoes", rotulo: "Configurações", icone: Settings, fim: false };
@@ -38,7 +42,7 @@ function Marca({ recolhida, compacta }: { recolhida: boolean; compacta?: boolean
     <span className={`flex items-center gap-2.5 px-3 ${recolhida ? "justify-center" : ""}`}>
       <Simbolo altura="1.9rem" />
       <span
-        className={`font-display text-[1.5rem] leading-none tracking-tight text-ink ${
+        className={`font-display text-2xl leading-none tracking-tight text-ink ${
           recolhida ? "sr-only" : compacta ? "sr-only lg:not-sr-only" : ""
         }`}
       >
@@ -62,10 +66,16 @@ export function AppShell() {
   const [prefs] = useSalvo<Prefs>(PREFS_CHAVE, PREFS_PADRAO);
   const [recolhida, setRecolhida] = useSalvo<boolean>(MENU_RECOLHIDO_CHAVE, false);
   const foco = useModoFoco();
+  const { pathname, hash, key: visita } = useLocation();
+  const navegacao = useNavigationType();
   const posicao = posicaoMenu(prefs);
   const lateral = posicao === "esquerda" || posicao === "direita";
   const direita = posicao === "direita";
   const largura = recolhida ? 72 : 232;
+
+  useLayoutEffect(() => {
+    if (navegacao === "PUSH" && !hash) window.scrollTo(0, 0);
+  }, [visita, navegacao, hash]);
 
   useEffect(() => {
     const estilo = document.documentElement.style;
@@ -121,9 +131,9 @@ export function AppShell() {
                 end={fim}
                 title={recolhida ? rotulo : undefined}
                 className={({ isActive }) =>
-                  `flex items-center gap-3 rounded-xl py-2.5 text-[15px] font-medium transition-colors ${
+                  `flex items-center gap-3 rounded-xl py-2.5 text-corpo font-medium transition-colors ${
                     recolhida ? "justify-center px-0" : "px-3"
-                  } ${isActive ? "bg-surface-2 text-ink" : "text-ink-2 hover:bg-surface-2 hover:text-ink"}`
+                  } ${isActive ? "bg-accent-soft text-accent-text" : "text-ink-2 hover:bg-surface-2 hover:text-ink"}`
                 }
               >
                 {({ isActive }) => (
@@ -137,6 +147,7 @@ export function AppShell() {
           </nav>
 
           <div className="mt-auto flex flex-col gap-1">
+            <BotaoNotas comRotulo={!recolhida} className={botaoLinha} />
             <button
               type="button"
               onClick={() => setRecolhida((r) => !r)}
@@ -183,8 +194,8 @@ export function AppShell() {
                 end={fim}
                 title={rotulo}
                 className={({ isActive }) =>
-                  `flex items-center gap-2 rounded-xl px-3 py-2 text-[15px] font-medium whitespace-nowrap transition-colors ${
-                    isActive ? "bg-surface-2 text-ink" : "text-ink-2 hover:bg-surface-2 hover:text-ink"
+                  `flex items-center gap-2 rounded-xl px-3 py-2 text-corpo font-medium whitespace-nowrap transition-colors ${
+                    isActive ? "bg-accent-soft text-accent-text" : "text-ink-2 hover:bg-surface-2 hover:text-ink"
                   }`
                 }
               >
@@ -197,6 +208,7 @@ export function AppShell() {
               </NavLink>
             ))}
           </nav>
+          <BotaoNotas className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-ink-2 transition-colors hover:bg-surface-2 hover:text-ink" />
           <BotaoTema
             tema={tema}
             alternar={alternar}
@@ -206,35 +218,41 @@ export function AppShell() {
       )}
 
       <div
-        className={`sticky top-0 z-30 items-center justify-between border-b border-line bg-surface px-4 py-3 md:hidden ${
+        className={`sticky top-0 z-30 items-center justify-between border-b border-line bg-surface px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] md:hidden ${
           foco ? "hidden" : "flex"
         }`}
       >
         <Marca recolhida={false} />
-        <button
-          onClick={alternar}
-          aria-label={tema === "dark" ? "Usar tema claro" : "Usar tema escuro"}
-          className="rounded-lg p-2 text-ink-2 hover:text-ink"
-        >
-          {tema === "dark" ? <Sun size={19} /> : <Moon size={19} />}
-        </button>
+        <div className="-my-1 -mr-2 flex">
+          <BotaoNotas className="grid h-11 w-11 place-items-center rounded-lg text-ink-2 hover:text-ink" />
+          <BotaoTema
+            tema={tema}
+            alternar={alternar}
+            className="grid h-11 w-11 place-items-center rounded-lg text-ink-2 hover:text-ink"
+          />
+        </div>
       </div>
 
       <main
         className={`min-w-0 px-5 sm:px-8 ${
           foco
             ? "pb-10 pt-5 md:pt-6"
-            : `pb-28 pt-8 md:pt-12 lg:px-12 ${posicao === "baixo" ? "md:pb-28" : "md:pb-16"}`
+            : `pb-[calc(7rem+env(safe-area-inset-bottom))] pt-6 sm:pt-8 md:pt-12 lg:px-12 ${posicao === "baixo" ? "md:pb-28" : "md:pb-16"}`
         } ${lateral ? "md:col-start-2 md:row-start-1" : "md:flex-1"}`}
       >
         <div className={`mx-auto ${foco ? "max-w-[1400px]" : "max-w-6xl"}`}>
-          <Outlet />
+          <AvisoAppAntigo />
+          <Protecao local={pathname}>
+            <div key={pathname.split("/")[1]} className="anim-pagina">
+              <Outlet />
+            </div>
+          </Protecao>
         </div>
       </main>
 
       <nav
         aria-label="Principal"
-        className={`fixed inset-x-0 bottom-0 z-40 grid-cols-6 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden ${foco ? "hidden" : "grid"}`}
+        className={`fixed inset-x-0 bottom-0 z-40 auto-cols-fr grid-flow-col border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden ${foco ? "hidden" : "grid"}`}
       >
         {[...NAV, { ...CONFIG, rotulo: "Config." }].map(({ para, rotulo, icone: Icone, fim }) => (
           <NavLink
@@ -242,7 +260,7 @@ export function AppShell() {
             to={para}
             end={fim}
             className={({ isActive }) =>
-              `flex flex-col items-center gap-0.5 py-2.5 text-[10px] font-semibold ${
+              `flex flex-col items-center gap-0.5 py-2.5 text-micro font-semibold ${
                 isActive ? "text-accent-text" : "text-ink-3"
               }`
             }
@@ -253,7 +271,7 @@ export function AppShell() {
         ))}
       </nav>
 
-      <NotasRapidas />
+      <NotasRapidas flutuante={foco} />
     </div>
   );
 }
