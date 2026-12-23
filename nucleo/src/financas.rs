@@ -3,7 +3,7 @@ use axum::{
     extract::{Path, State},
     routing::{delete, get, post, put},
 };
-use chrono::{Datelike, Local, Months, NaiveDate};
+use chrono::{Datelike, Months, NaiveDate};
 use serde::{Deserialize, Serialize, Serializer};
 use serde_json::{Value, json};
 use sqlx::{FromRow, PgConnection, PgPool, Postgres, Transaction};
@@ -11,6 +11,7 @@ use sqlx::{FromRow, PgConnection, PgPool, Postgres, Transaction};
 use super::{
     comum::{Consulta, Corpo, ErroApi, esperar_a_vez},
     envio::Envio,
+    hoje::hoje,
 };
 
 mod recorrentes;
@@ -177,7 +178,7 @@ fn uma_das(valor: &str, opcoes: &[&str], erro: &str) -> Result<(), ErroApi> {
 }
 
 fn intervalo_do_mes(mes: Option<&str>) -> Result<(String, NaiveDate, NaiveDate), ErroApi> {
-    let hoje = Local::now().date_naive();
+    let hoje = hoje();
     let inicio = match mes {
         Some(texto) => NaiveDate::parse_from_str(&format!("{}-01", texto.trim()), "%Y-%m-%d")
             .map_err(|_| ErroApi::ruim("Mês inválido. Use o formato 2026-12."))?,
@@ -1224,7 +1225,7 @@ async fn resumo(
     Consulta(filtro): Consulta<FiltroMes>,
 ) -> Result<Json<Resumo>, ErroApi> {
     let (mes, inicio, fim) = intervalo_do_mes(filtro.mes.as_deref())?;
-    let hoje = Local::now().date_naive();
+    let hoje = hoje();
     let corte = fim.min(hoje);
     let mut conexao = pool.acquire().await?;
     gerar_previstos(&mut conexao, fim).await?;
@@ -1480,7 +1481,7 @@ async fn atualizar_conclusao(conexao: &mut PgConnection, meta_id: i32) -> Result
          WHERE id = $1",
     )
     .bind(meta_id)
-    .bind(Local::now().date_naive())
+    .bind(hoje())
     .execute(conexao)
     .await?;
     Ok(())
@@ -1630,7 +1631,7 @@ async fn criar_movimento(
         _ => return Err(ErroApi::ruim("Escolha entre guardar e retirar.")),
     };
     let valor = valor_positivo(dados.valor)?;
-    let data = dados.data.unwrap_or_else(|| Local::now().date_naive());
+    let data = dados.data.unwrap_or_else(hoje);
 
     let mut transacao = escrever(&pool).await?;
     if let Some(resposta) = envio.repetido(&mut transacao).await? {
@@ -1943,7 +1944,7 @@ struct ParcelaAberta {
 async fn recalcular_faturas(conexao: &mut PgConnection, cartao: &Cartao) -> Result<(), ErroApi> {
     let fechamento = cartao.dia_fechamento as u32;
     let vencimento = cartao.dia_vencimento as u32;
-    let hoje = Local::now().date_naive();
+    let hoje = hoje();
     let aberta = mes_da_fatura(hoje, fechamento, vencimento)
         .format("%Y-%m")
         .to_string();
@@ -2233,7 +2234,7 @@ async fn ver_fatura(
 ) -> Result<Json<FaturaDetalhe>, ErroApi> {
     let mut conexao = pool.acquire().await?;
     let cartao = buscar_cartao(&mut conexao, cartao_id).await?;
-    let hoje = Local::now().date_naive();
+    let hoje = hoje();
     let aberta = mes_da_fatura(
         hoje,
         cartao.dia_fechamento as u32,
@@ -2313,7 +2314,7 @@ async fn pagar_fatura(
 ) -> Result<Json<Value>, ErroApi> {
     let (chave, inicio, _) = intervalo_do_mes(Some(&dados.mes))?;
     let valor = valor_positivo(dados.valor)?;
-    let data = dados.data.unwrap_or_else(|| Local::now().date_naive());
+    let data = dados.data.unwrap_or_else(hoje);
 
     let mut transacao = escrever(&pool).await?;
     if let Some(resposta) = envio.repetido(&mut transacao).await? {
@@ -2572,7 +2573,7 @@ async fn relatorio(
 ) -> Result<Json<Relatorio>, ErroApi> {
     let quantos = filtro.meses.unwrap_or(12).clamp(2, 36);
     let (_, inicio_ate, _) = intervalo_do_mes(filtro.ate.as_deref())?;
-    let hoje = Local::now().date_naive();
+    let hoje = hoje();
     let mut conexao = pool.acquire().await?;
     gerar_previstos(&mut conexao, inicio_ate).await?;
     let ids_cartoes: Vec<i32> = sqlx::query_scalar("SELECT id FROM fin_cartoes")

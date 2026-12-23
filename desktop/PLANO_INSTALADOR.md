@@ -1,6 +1,6 @@
 # Plano: instalador para outros PCs, com os dados na nuvem
 
-Status: etapas 1 a 3 feitas em 2026-12-23, sem commit. Etapa 4 feita em 2026-12-23: os dados estão na nuvem. Etapa 5 esperando aprovação.
+Status: etapas 1 a 3 feitas em 2026-12-23, sem commit. Etapa 4 feita em 2026-12-23: os dados estão na nuvem. Etapa 5 substituída pelo `PLANO_CONTAS.md` (login em vez de conexão com o banco), proposto e esperando aprovação.
 
 Testado no app instalado (numa pasta de teste, com uma cópia do banco): primeira conexão e mensagens de erro, reabertura, troca de conexão, banco fora do ar e volta, segunda abertura, porta 8011 ocupada, exportar ajustes, backup e registro de erros sem senha.
 

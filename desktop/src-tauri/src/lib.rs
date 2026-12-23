@@ -1,6 +1,6 @@
 mod api;
 mod bandeja;
-mod conexao;
+mod cofre;
 mod ferramentas;
 mod inicio;
 mod nuvem;
@@ -10,13 +10,13 @@ use std::str::FromStr;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use nucleo::conexao::Conexao;
 use serde::{Deserialize, Serialize};
 use tauri::Manager;
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut};
 
 use api::Api;
 use bandeja::Bandeja;
-use conexao::Conexao;
 
 const INSTALADO: bool = !cfg!(debug_assertions);
 const PORTA_INSTALADO: u16 = 8011;
@@ -46,7 +46,7 @@ impl Banco {
     }
 
     async fn trocar(&self, conexao: &Conexao) -> Result<(), String> {
-        conexao.guardar_no_cofre()?;
+        cofre::guardar(conexao)?;
         self.api.ligar(conexao).await;
         let mut ligacao = self.ligacao();
         ligacao.conexao = Some(conexao.clone());
@@ -141,7 +141,7 @@ fn situacao_conexao(banco: tauri::State<'_, Banco>) -> SituacaoConexao {
         configurada: ligacao.conexao.is_some(),
         destino: ligacao.conexao.as_ref().map(Conexao::destino),
         local,
-        nuvem_guardada: Conexao::nuvem_do_cofre()
+        nuvem_guardada: cofre::nuvem()
             .filter(|_| local && recusar_na_copia_de_teste().is_ok())
             .map(|nuvem| nuvem.destino()),
         problema: ligacao
@@ -170,7 +170,7 @@ async fn ligar_ao_banco(
     let conexao = match pedido {
         PedidoConexao::Endereco { endereco } => Conexao::do_endereco(&endereco)?,
         PedidoConexao::Local { senha } => Conexao::deste_computador(senha, "brain_db".to_string()),
-        PedidoConexao::Nuvem => Conexao::nuvem_do_cofre()
+        PedidoConexao::Nuvem => cofre::nuvem()
             .ok_or("Não achei a conexão da nuvem guardada neste computador.")?,
     };
     conexao.testar().await?;
@@ -255,13 +255,13 @@ fn banco_de_teste() -> bool {
 
 #[cfg(not(debug_assertions))]
 fn conexao_inicial() -> Result<Option<Conexao>, String> {
-    Conexao::ler_do_cofre()
+    cofre::ler()
 }
 
 #[cfg(debug_assertions)]
 fn conexao_inicial() -> Result<Option<Conexao>, String> {
     let olhar_o_cofre = !banco_de_teste() || std::env::var_os("ORGANIZALIS_COFRE").is_some();
-    if olhar_o_cofre && let Some(conexao) = Conexao::ler_do_cofre()? {
+    if olhar_o_cofre && let Some(conexao) = cofre::ler()? {
         return Ok(Some(conexao));
     }
     let banco = std::env::var("ORGANIZALIS_BANCO").unwrap_or_else(|_| "brain_db".to_string());

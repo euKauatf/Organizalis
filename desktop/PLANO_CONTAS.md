@@ -1,0 +1,140 @@
+# Plano: contas com login e uso no celular
+
+Status: etapa 1 feita em 2026-12-23. As outras esperam aprovação. Nada está na internet.
+
+## O que foi decidido
+
+- Login com e-mail e senha, para umas 5 pessoas próximas. Sem lançamento ao público.
+- Usar no celular e no computador, com os mesmos dados.
+- Isto substitui a etapa 5 do `PLANO_INSTALADOR.md`: os outros computadores vão entrar com login, não com a conexão do banco.
+
+## Como vai funcionar
+
+```
+Celular (navegador) ─────────────┐
+                                 ├─> Servidor (API em Rust + site) ─> Neon: um banco por conta
+Computador (app Organizalis) ────┘
+```
+
+- **Servidor:** a mesma API em Rust de hoje, rodando na internet. Só ele conhece a senha do banco. Ele também entrega o site.
+- **Contas:** só por convite, com link de uso único. Cada conta tem um banco próprio no mesmo projeto do Neon, então as consultas de hoje continuam iguais, sem filtro por pessoa.
+- **Celular:** o site abre no navegador e pode ser instalado na tela inicial, no Android e no iPhone, sem loja.
+- **Computador:** o app continua o mesmo. A API local vira um repassador: recebe os pedidos da tela e os leva ao servidor com a sessão, que fica no Gerenciador de Credenciais do Windows.
+
+## Serviços
+
+| Serviço | Para quê | Custo esperado |
+|---|---|---|
+| Fly.io, São Paulo, 1 máquina de 256 MB que dorme sem uso | servidor | US$ 0, dentro dos US$ 5 mensais do plano grátis. Exige cartão |
+| Neon, São Paulo (já existe) | banco | US$ 0 |
+
+- No Fly.io, se o uso passar de US$ 5 no mês, a conta muda sozinha para o plano pago e o mês inteiro é cobrado. Uma máquina de 256 MB sempre ligada em São Paulo fica perto de US$ 3,50, então cabe.
+- Preços conferidos nas páginas oficiais em 2026-12-23. Conferir de novo ao criar a conta.
+- Reserva: Google Cloud Run em São Paulo, com a mesma imagem. Para trocar ser simples, o servidor não guarda nada em disco.
+- Descartados: Render e Railway (sem região no Brasil), Koyeb (conta nova só paga) e Oracle (recupera máquina ociosa e exige cuidar do servidor).
+- No Neon grátis, todas as contas dividem 1 GB, 100 CU-horas e 5 GB de tráfego por mês. O primeiro limite a apertar deve ser o 1 GB, por causa das imagens. Cada conta terá uma cota. Se faltar, o plano pago do Neon não tem mínimo mensal e deve custar poucos dólares.
+- O banco só dorme sem consultas. Verificação de saúde do servidor não pode tocar no banco.
+
+## Segurança
+
+O pior erro possível é uma pessoa ver os dados de outra. Regras:
+
+1. O banco é escolhido só pela sessão, nunca por algo que o aparelho manda. Testes provam que a conta A não lê nem grava na B, inclusive imagens, fotos, backup e envio repetido.
+2. Senha guardada com argon2id (19 MiB, 2 passagens), mínimo de 15 caracteres, de preferência uma frase. Tentativas com espera crescente, por conta e por endereço. Mesma mensagem para e-mail inexistente e senha errada.
+3. Sessão sorteada de 256 bits; o banco guarda só o hash. No site, cookie `__Host-`, `Secure`, `HttpOnly`, `SameSite=Strict`. Vale 30 dias sem uso e 180 no total. Tela com os aparelhos conectados e botão de encerrar.
+4. Todo pedido confere a origem, inclusive os GET, porque alguns das Finanças gravam (`gerar_previstos`).
+5. O repassador do computador confere `Host` e `Origin`. Sem isso, qualquer site ou programa local usaria a conta.
+6. CSP no site e no app. Hoje não há nenhuma.
+7. Esqueci a senha: o dono gera um link de uso único, válido por 1 hora. Um comando no servidor recupera a conta do dono.
+8. Nenhum conteúdo, endereço de banco ou senha em registro.
+
+Quem cuida do servidor consegue, tecnicamente, ver os dados de todos. As pessoas precisam saber disso antes de entrar.
+
+## O que impede hoje
+
+1. A API guarda uma ligação só, para o processo inteiro (`api/mod.rs`), e nenhuma rota pede login.
+2. O crate é um só e traz Tauri, cofre do Windows e registro. O servidor é Linux.
+3. Banco vazio não abre: nenhuma migração cria `agenda_tarefas` nem `anotacoes`, e a 001 falha. As outras tabelas antigas não são usadas pelo Rust.
+4. Finanças e Anotações usam `Local::now()`. Num servidor em UTC, das 21h à meia-noite já seria amanhã, e compras previstas no cartão seriam marcadas como pagas um dia antes.
+5. Tema, blocos, verso, modo das Finanças e opções da Agenda ficam no aparelho. O celular começaria do zero (etapa 2 do `PLANO_AJUSTES.md`).
+6. Fotos e blocos de uma pessoa iriam para a conta de outra no mesmo navegador (`fotosDaHome.ts` envia o que estiver guardado).
+7. O backup depende do `pg_dump` deste computador.
+8. A tabela `envios` só é limpa quando o app abre. Num servidor sempre ligado, cresceria sem parar.
+
+## Etapas
+
+### Etapa 1: servidor com contas, rodando só neste computador
+
+- Separar um núcleo em Rust (API e banco), usado pelo app e pelo servidor novo, em `servidor/`.
+- Criar uma conta do zero: as duas tabelas que faltam e depois as migrações de sempre.
+- Banco de contas: pessoas, convites, sessões e redefinições.
+- Uma ligação por conta, com 1 ou 2 conexões cada, e login na frente de todas as rotas, inclusive `/arquivos`.
+- Uma função única para "hoje", com o fuso de São Paulo.
+- Limites de tamanho por rota, cota por conta e limpeza de `envios`.
+
+Pronto quando: duas contas de teste usam o servidor ao mesmo tempo, nenhuma alcança a outra, e o app atual continua funcionando como antes.
+
+Feito em 2026-12-23:
+
+- `nucleo/` (a API, sem mudança nas rotas) e `servidor/` (contas, sessões, convites, redefinição, cota de 150 MB por conta). Pacotes novos: `argon2`, `blake2`, `password-hash` e `phc`, só no servidor.
+- Duas contas usadas ao mesmo tempo, com os mesmos números de item e as mesmas chaves de envio: nenhuma viu dado, imagem ou foto da outra. A estrutura de uma conta nova ficou igual à do `brain_db`.
+- App: 171 pedidos comparados entre o executável anterior e o novo, sem diferença.
+- Memória: 11 MB parado e pico de 87 MB com 4 imagens de 8 MB e logins juntos. 256 MB bastam (medido no Windows; medir de novo na etapa 3).
+- Revisão de segurança: 9 achados confirmados, nenhum que alcance outra conta. Corrigidos, menos a busca em contas com muito texto. O que sobrou está anotado nas etapas 2 e 3.
+
+### Etapa 2: site com login e pronto para o celular
+
+- Telas de entrar, convite, nova senha, aparelhos conectados e sair.
+- Ajustes no banco, pela etapa 2 do `PLANO_AJUSTES.md`.
+- Dados do aparelho separados por conta e limpos ao sair, incluindo fotos e imagens guardadas.
+- Instalação na tela inicial, aviso de versão nova e CSP. Esconder no celular o que é só de computador (atalhos, pasta de backup).
+- Apagar fotos da Home que não estão em uso. Hoje elas contam na cota para sempre, porque o servidor ainda não conhece os ajustes.
+- Trocar os textos que falam do PostgreSQL e de "Configurações > Dados" para quem usa pelo servidor.
+- Texto de nota que não chegou ao servidor fica guardado no aparelho e é enviado depois.
+
+Pronto quando: numa tela de celular simulada, dá para entrar, usar todas as páginas e sair sem deixar dados.
+
+### Etapa 3: no ar, com uma conta de teste
+
+- O usuário cria a conta no Fly.io e digita as senhas dos serviços.
+- Publicar, com endereço HTTPS `.fly.dev`, e medir a velocidade e o tempo para acordar.
+- Testar no celular de verdade com dados fictícios.
+- Medir envio lento: um GIF de 8 MB não termina em 60 segundos abaixo de 1,4 Mbit/s.
+- A busca lê o texto de todas as notas de uma vez. Só pesa em conta com dezenas de MB de texto.
+
+Pronto quando: o celular do usuário entra na conta de teste, cria e edita coisas, e o computador vê o mesmo.
+
+### Etapa 4: os dados do usuário
+
+- Backup. O banco que já está no Neon passa a ser o da conta dele, sem copiar nada.
+- O app do computador passa a pedir login, e a tela de conexão com o banco sai.
+- Trocar a senha do banco, para nenhum app antigo entrar sem login.
+- Instalador novo.
+
+Pronto quando: celular e computador mostram os mesmos dados, conferidos com o backup.
+
+### Etapa 5: as outras pessoas
+
+- Backup de todas as contas, testado com restauração, antes do primeiro convite. O histórico grátis do Neon é de 6 horas.
+- "Baixar meus dados" e "Apagar minha conta".
+- Página curta dizendo o que é guardado, onde e quem consegue ver.
+- Convidar uma pessoa, esperar alguns dias e depois as outras.
+
+## Depois
+
+- Notificações dos compromissos. No iPhone, só com o site na tela inicial e iOS 16.4 ou mais novo.
+- Criar e editar sem internet. É um projeto à parte.
+- Compartilhar algo entre contas, entrar com Google, app de loja (no iPhone exige Mac e US$ 99 por ano).
+
+## Riscos
+
+- O login é a parte em que errar custa mais. Por isso ele é testado aqui antes de ir para a internet.
+- Se o servidor cair, o app para para todos, no celular e no computador.
+- Sem internet, continua sem funcionar, como hoje.
+- A primeira abertura do dia soma o servidor e o banco acordando. Medir na etapa 3.
+- Duas etapas de verificação no Fly.io, no Neon e no e-mail do dono: quem entrar neles alcança os dados de todos.
+- LGPD: uso particular entre pessoas próximas pode ficar fora da lei, mas isso não é garantido. O plano já segue o básico: avisar, exportar e apagar. Se um dia houver cobrança ou abertura ao público, procurar orientação jurídica antes.
+
+## Falta saber
+
+- Quais pessoas usam iPhone e em qual versão.

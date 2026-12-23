@@ -11,15 +11,20 @@ use super::{
 const TRAVA_DA_ESTRUTURA: i64 = 7_403_300;
 const CONFERIR_DE_NOVO: Duration = Duration::from_secs(5 * 60);
 const TENTAR_DE_NOVO: Duration = Duration::from_secs(30);
+const LIMPAR_DE_NOVO: Duration = Duration::from_secs(24 * 60 * 60);
+// As tabelas que já existiam antes da primeira migração.
+const CONTA_NOVA: &str = include_str!("../../api/esquema/conta_nova.sql");
 
 macro_rules! migracoes {
     ($($numero:literal $arquivo:literal)*) => {
-        &[$(($numero, $arquivo, include_str!(concat!("../../../../api/migracoes/", $arquivo)))),*]
+        &[$(($numero, $arquivo, include_str!(concat!("../../api/migracoes/", $arquivo)))),*]
     };
 }
 
+pub type Migracoes = &'static [(i32, &'static str, &'static str)];
+
 /// Número, arquivo e SQL. Migração nova entra no fim, com o próximo número.
-const MIGRACOES: &[(i32, &str, &str)] = migracoes![
+pub const MIGRACOES: Migracoes = migracoes![
     1 "001_agenda_horario_repeticao_categorias.sql"
     2 "002_financas.sql"
     3 "003_financas_metas.sql"
@@ -44,19 +49,22 @@ enum Situacao {
 struct Estado {
     conferida: Option<(Instant, Situacao)>,
     falha: Option<(Instant, ErroApi)>,
+    limpo: Option<Instant>,
 }
 
 /// Mantém as tabelas do banco na versão deste app e recusa os pedidos quando o banco já é
 /// de uma versão mais nova.
 pub struct Estrutura {
     pool: PgPool,
+    migracoes: Migracoes,
     estado: Mutex<Estado>,
 }
 
 impl Estrutura {
-    pub fn nova(pool: PgPool) -> Self {
+    pub fn nova(pool: PgPool, migracoes: Migracoes) -> Self {
         Self {
             pool,
+            migracoes,
             estado: Mutex::default(),
         }
     }
@@ -75,13 +83,16 @@ impl Estrutura {
         {
             return Err(erro.clone());
         }
-        match atualizar(&self.pool).await {
+        match atualizar(&self.pool, self.migracoes).await {
             Ok(situacao) => {
-                if estado.conferida.is_none()
-                    && situacao == Situacao::EmDia
-                    && let Err(erro) = envio::apagar_antigos(&self.pool).await
-                {
-                    log::warn!("não consegui apagar os envios antigos: {erro}");
+                let limpar = estado
+                    .limpo
+                    .is_none_or(|quando| quando.elapsed() > LIMPAR_DE_NOVO);
+                if limpar && situacao == Situacao::EmDia {
+                    estado.limpo = Some(Instant::now());
+                    if let Err(erro) = envio::apagar_antigos(&self.pool).await {
+                        log::warn!("não consegui apagar os envios antigos: {erro}");
+                    }
                 }
                 estado.conferida = Some((Instant::now() + CONFERIR_DE_NOVO, situacao));
                 responder(situacao)
@@ -105,11 +116,11 @@ fn responder(situacao: Situacao) -> Result<(), ErroApi> {
     Ok(())
 }
 
-fn situacao(aplicadas: &[i32]) -> Situacao {
-    let conhecida = |numero: &i32| MIGRACOES.iter().any(|(meu, ..)| meu == numero);
+fn situacao(aplicadas: &[i32], migracoes: Migracoes) -> Situacao {
+    let conhecida = |numero: &i32| migracoes.iter().any(|(meu, ..)| meu == numero);
     if !aplicadas.iter().all(conhecida) {
         Situacao::AppAntigo
-    } else if MIGRACOES
+    } else if migracoes
         .iter()
         .all(|(numero, ..)| aplicadas.contains(numero))
     {
@@ -130,9 +141,21 @@ async fn ler_aplicadas(conexao: &mut PgConnection) -> Result<Vec<i32>, sqlx::Err
     }
 }
 
-async fn atualizar(pool: &PgPool) -> Result<Situacao, ErroApi> {
+/// Prepara um banco vazio para uma conta nova.
+pub async fn criar_conta(pool: &PgPool) -> Result<(), ErroApi> {
+    let mut transacao = pool.begin().await?;
+    transacao.execute(CONTA_NOVA).await?;
+    transacao.commit().await?;
+    aplicar(pool, MIGRACOES).await
+}
+
+pub async fn aplicar(pool: &PgPool, migracoes: Migracoes) -> Result<(), ErroApi> {
+    responder(atualizar(pool, migracoes).await?)
+}
+
+async fn atualizar(pool: &PgPool, migracoes: Migracoes) -> Result<Situacao, ErroApi> {
     let mut conexao = pool.acquire().await?;
-    let antes = situacao(&ler_aplicadas(&mut conexao).await?);
+    let antes = situacao(&ler_aplicadas(&mut conexao).await?, migracoes);
     if antes != Situacao::FaltaAplicar {
         return Ok(antes);
     }
@@ -148,10 +171,10 @@ async fn atualizar(pool: &PgPool) -> Result<Situacao, ErroApi> {
     .execute(&mut *transacao)
     .await?;
     let aplicadas = ler_aplicadas(&mut transacao).await?;
-    if situacao(&aplicadas) == Situacao::AppAntigo {
+    if situacao(&aplicadas, migracoes) == Situacao::AppAntigo {
         return Ok(Situacao::AppAntigo);
     }
-    for &(numero, arquivo, sql) in MIGRACOES {
+    for &(numero, arquivo, sql) in migracoes {
         if aplicadas.contains(&numero) {
             continue;
         }
@@ -173,7 +196,7 @@ mod testes {
 
     #[test]
     fn a_lista_tem_todos_os_arquivos_da_pasta() {
-        let pasta = concat!(env!("CARGO_MANIFEST_DIR"), "/../../api/migracoes");
+        let pasta = concat!(env!("CARGO_MANIFEST_DIR"), "/../api/migracoes");
         let mut na_pasta: Vec<String> = std::fs::read_dir(pasta)
             .unwrap()
             .map(|entrada| entrada.unwrap().file_name().into_string().unwrap())
@@ -190,12 +213,12 @@ mod testes {
     #[test]
     fn reconhece_banco_antigo_em_dia_e_mais_novo() {
         let todas: Vec<i32> = MIGRACOES.iter().map(|(numero, ..)| *numero).collect();
-        assert_eq!(situacao(&[]), Situacao::FaltaAplicar);
-        assert_eq!(situacao(&todas[1..]), Situacao::FaltaAplicar);
-        assert_eq!(situacao(&todas), Situacao::EmDia);
+        assert_eq!(situacao(&[], MIGRACOES), Situacao::FaltaAplicar);
+        assert_eq!(situacao(&todas[1..], MIGRACOES), Situacao::FaltaAplicar);
+        assert_eq!(situacao(&todas, MIGRACOES), Situacao::EmDia);
         let mut nova = todas.clone();
         nova.push(9999);
-        assert_eq!(situacao(&nova), Situacao::AppAntigo);
-        assert_eq!(situacao(&[9999]), Situacao::AppAntigo);
+        assert_eq!(situacao(&nova, MIGRACOES), Situacao::AppAntigo);
+        assert_eq!(situacao(&[9999], MIGRACOES), Situacao::AppAntigo);
     }
 }

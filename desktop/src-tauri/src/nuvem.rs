@@ -1,5 +1,6 @@
 use std::{collections::BTreeMap, path::Path, time::Duration};
 
+use nucleo::conexao::Conexao;
 use serde::Serialize;
 use sqlx::{ConnectOptions, Connection, Executor, PgConnection};
 use tokio::{
@@ -10,7 +11,6 @@ use uuid::Uuid;
 
 use crate::{
     api::Api,
-    conexao::Conexao,
     ferramentas::{FalhaDaFerramenta, Ferramentas},
 };
 

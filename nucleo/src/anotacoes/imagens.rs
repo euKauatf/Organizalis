@@ -1,7 +1,7 @@
-use std::collections::BTreeSet;
+use std::{collections::BTreeSet, sync::Arc};
 
 use axum::{
-    Json,
+    Extension, Json,
     extract::{Path, State, rejection::JsonRejection},
     http::{StatusCode, header},
     response::IntoResponse,
@@ -16,7 +16,6 @@ use super::super::comum::ErroApi;
 
 const TAMANHO_MAXIMO: usize = 8 * 1024 * 1024;
 const TAMANHO_DO_CODIGO: usize = 32;
-const ABERTAS_AO_MESMO_TEMPO: usize = 3;
 const ENDERECO: &str = "/arquivos/anotacoes/";
 const TIPOS: &[(&str, &str)] = &[
     ("image/jpeg", ".jpg"),
@@ -25,8 +24,15 @@ const TIPOS: &[(&str, &str)] = &[
     ("image/gif", ".gif"),
 ];
 
-// Sobram conexões do pool para o resto do app enquanto as imagens chegam.
-static VEZ: Semaphore = Semaphore::const_new(ABERTAS_AO_MESMO_TEMPO);
+/// Sobram conexões do pool para o resto do app enquanto as imagens chegam.
+#[derive(Clone)]
+pub struct Vez(Arc<Semaphore>);
+
+impl Vez {
+    pub fn nova(conexoes: u32) -> Self {
+        Self(Arc::new(Semaphore::new(conexoes.div_ceil(2) as usize)))
+    }
+}
 
 #[derive(Deserialize)]
 pub struct Envio {
@@ -62,13 +68,14 @@ pub async fn enviar(
 
 pub async fn mostrar(
     State(pool): State<PgPool>,
+    Extension(Vez(vez)): Extension<Vez>,
     Path(nome): Path<String>,
 ) -> Result<impl IntoResponse, ErroApi> {
     let nao_existe = || ErroApi::nao_encontrado("Essa imagem não existe mais.");
     if tamanho_do_nome(&nome) != Some(nome.len()) {
         return Err(nao_existe());
     }
-    let _vez = VEZ.acquire().await;
+    let _vez = vez.acquire().await;
     let (tipo, dados): (String, Vec<u8>) =
         sqlx::query_as("SELECT tipo, dados FROM anotacoes_imagens WHERE nome = $1")
             .bind(nome)

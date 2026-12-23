@@ -3,7 +3,7 @@ use axum::{
     extract::{Path, State},
     routing::{get, put},
 };
-use chrono::{Datelike, Local, Months, NaiveDate};
+use chrono::{Datelike, Months, NaiveDate};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlx::{Connection, FromRow, PgConnection, PgPool};
@@ -13,6 +13,7 @@ use super::{
     cartao_para_compra, escrever, esperar_a_vez, inserir_lancamento, no_dia, ser_reais,
     validar_lancamento, verdadeiro,
 };
+use crate::hoje::hoje;
 
 const NAO_EXISTE: &str = "Esse recorrente não existe mais.";
 const MESES_A_FRENTE: u32 = 24;
@@ -204,7 +205,7 @@ pub async fn gerar_previstos(conexao: &mut PgConnection, ate: NaiveDate) -> Resu
 }
 
 async fn gerar_e_pagar(conexao: &mut PgConnection, ate: NaiveDate) -> Result<(), ErroApi> {
-    let hoje = Local::now().date_naive();
+    let hoje = hoje();
     let limite = hoje
         .checked_add_months(Months::new(MESES_A_FRENTE))
         .unwrap_or(hoje);
@@ -318,7 +319,7 @@ async fn acertar_cartao(
     if lancamento.cartao_id.is_none() {
         return Ok(());
     }
-    lancamento.pago = lancamento.data <= Local::now().date_naive();
+    lancamento.pago = lancamento.data <= hoje();
     sqlx::query("UPDATE fin_lancamentos SET pago = $1 WHERE id = $2")
         .bind(lancamento.pago)
         .bind(lancamento.id)
@@ -339,7 +340,7 @@ pub async fn repetir_lancamento(
             "Uma compra parcelada não pode se repetir todo mês.",
         ));
     }
-    let hoje = Local::now().date_naive();
+    let hoje = hoje();
     let dia = lancamento.data.day() as i16;
     let mes = primeiro_dia(lancamento.data);
     let inicio = if mes >= primeiro_dia(hoje) {
@@ -454,7 +455,7 @@ pub async fn mudou_arquivo(
     arquivado: bool,
 ) -> Result<(), ErroApi> {
     let (coluna, id) = lugar.coluna();
-    let hoje = Local::now().date_naive();
+    let hoje = hoje();
     let recorrentes: Vec<(i32, i16, NaiveDate)> = sqlx::query_as(&format!(
         "SELECT id, dia, inicio FROM fin_recorrentes WHERE {coluna} = $1 ORDER BY id"
     ))
@@ -483,7 +484,7 @@ pub async fn usa_lugar(conexao: &mut PgConnection, lugar: Lugar) -> Result<bool,
 }
 
 async fn listar(State(pool): State<PgPool>) -> Result<Json<Vec<RecorrenteNaLista>>, ErroApi> {
-    let hoje = Local::now().date_naive();
+    let hoje = hoje();
     let mut conexao = pool.acquire().await?;
     gerar_previstos(&mut conexao, mes_seguinte(hoje)).await?;
     let recorrentes = sqlx::query_as::<_, Recorrente>(&format!(
@@ -521,7 +522,7 @@ async fn criar(
     envio: Envio,
     Corpo(dados): Corpo<RecorrenteDados>,
 ) -> Result<Json<Value>, ErroApi> {
-    let hoje = Local::now().date_naive();
+    let hoje = hoje();
     let mut transacao = escrever(&pool).await?;
     if let Some(resposta) = envio.repetido(&mut transacao).await? {
         return Ok(resposta);
@@ -565,7 +566,7 @@ async fn atualizar(
     Path(recorrente_id): Path<i32>,
     Corpo(dados): Corpo<RecorrenteDados>,
 ) -> Result<Json<Recorrente>, ErroApi> {
-    let hoje = Local::now().date_naive();
+    let hoje = hoje();
     gerar_previstos(&mut *pool.acquire().await?, hoje).await?;
     let mut transacao = escrever(&pool).await?;
     let antes = travar(&mut transacao, recorrente_id).await?;
@@ -629,7 +630,7 @@ async fn deletar(
     State(pool): State<PgPool>,
     Path(recorrente_id): Path<i32>,
 ) -> Result<Json<Value>, ErroApi> {
-    let hoje = Local::now().date_naive();
+    let hoje = hoje();
     let mut transacao = escrever(&pool).await?;
     travar(&mut transacao, recorrente_id).await?;
     apagar_futuros(&mut transacao, &[recorrente_id], hoje).await?;

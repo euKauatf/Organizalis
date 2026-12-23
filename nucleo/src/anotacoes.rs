@@ -4,11 +4,11 @@ mod texto;
 use std::collections::BTreeSet;
 
 use axum::{
-    Json, Router,
+    Extension, Json, Router,
     extract::{DefaultBodyLimit, Path, State},
     routing::{get, post, put},
 };
-use chrono::{DateTime, Local, NaiveDateTime, Timelike, Utc};
+use chrono::{DateTime, NaiveDateTime, Timelike, Utc};
 use serde::{Deserialize, Serialize, Serializer};
 use serde_json::{Value, json};
 use sqlx::{FromRow, PgConnection, PgPool, QueryBuilder};
@@ -16,6 +16,7 @@ use sqlx::{FromRow, PgConnection, PgPool, QueryBuilder};
 use super::{
     comum::{self, Consulta, Corpo, ErroApi, duplo},
     envio::Envio,
+    hoje::{agora, em_brasilia},
 };
 use texto::{achar, normalizar, recortar, sem_acento, texto_do_html};
 
@@ -56,7 +57,7 @@ const ARVORE: &str = "WITH RECURSIVE arvore AS (\
         WHERE a.apagado_em IS NULL\
     )";
 
-pub fn rotas() -> Router<PgPool> {
+pub fn rotas(conexoes: u32) -> Router<PgPool> {
     Router::new()
         .route("/api/anotacoes", get(listar).post(criar))
         .route("/api/anotacoes/inicio", get(inicio))
@@ -78,13 +79,13 @@ pub fn rotas() -> Router<PgPool> {
         .route("/api/arquivos", get(listar_arquivos))
         .route("/arquivos/anotacoes/{nome}", get(imagens::mostrar))
         .layer(DefaultBodyLimit::max(TAMANHO_DO_ENVIO))
+        .layer(Extension(imagens::Vez::nova(conexoes)))
 }
 
 fn ser_momento<S: Serializer>(valor: &Option<DateTime<Utc>>, s: S) -> Result<S::Ok, S::Error> {
     valor
         .map(|momento| {
-            momento
-                .with_timezone(&Local)
+            em_brasilia(&momento)
                 .format("%Y-%m-%dT%H:%M:%S%.6f%:z")
                 .to_string()
         })
@@ -733,7 +734,7 @@ async fn criar(
     .bind(novo.parent_id)
     .bind(novo.tipo.como_texto())
     .bind(novo.conteudo.unwrap_or_default())
-    .bind(Local::now().naive_local())
+    .bind(agora())
     .fetch_one(&mut *transacao)
     .await?;
     let resposta = json!({
@@ -1076,7 +1077,7 @@ async fn guardar_copia(
             .bind(lugar)
             .bind(tipo)
             .bind(conteudo)
-            .bind(Local::now().naive_local())
+            .bind(agora())
             .bind(original.largura.filter(|_| !da_pasta))
             .bind(original.altura.filter(|_| !da_pasta))
             .bind(original.capa.as_ref().filter(|_| !da_pasta))

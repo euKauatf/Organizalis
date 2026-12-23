@@ -16,9 +16,9 @@ Dependências em `requirements.txt`: `fastapi`, `uvicorn[standard]`, `psycopg2-b
 - `main.py`: cria o app, configura o CORS e inclui os routers. Todo router novo precisa ser importado e incluído aqui.
 - `database.py`: `get_db_connection()`, a única forma de abrir conexão com o banco.
 - `ia.py`: cliente Gemini (`client`) e o nome do modelo (`MODELO_IA`). Lê `GEMINI_API_KEY` e `GEMINI_MODELO` de `api/.env`.
-- `routers/`: um arquivo por área. Cada um tem seu `APIRouter`. Só `estudos.py` ainda vale: Agenda, Finanças e Anotações são servidas pela API Rust (`../desktop/src-tauri/src/api/`), e `agenda.py`, `anotacoes.py` e `financas.py` ficaram como referência.
+- `routers/`: um arquivo por área. Cada um tem seu `APIRouter`. Só `estudos.py` ainda vale: Agenda, Finanças e Anotações são servidas pela API Rust (`../nucleo/src/`), e `agenda.py`, `anotacoes.py` e `financas.py` ficaram como referência.
 - `levar_imagens.py`: copia `envios/anotacoes/` para a tabela `anotacoes_imagens`. Pode rodar mais de uma vez.
-- `migracoes/` e `migrar.py`: mudanças no esquema do banco. Cada mudança vira um arquivo `.sql` numerado (`002_...sql`) que pode rodar mais de uma vez (`IF NOT EXISTS`). Quem aplica é o app desktop, ao abrir: acrescente o arquivo novo à lista `MIGRACOES`, em `../desktop/src-tauri/src/api/estrutura.rs`. O `migrar.py` só avisa isso.
+- `migracoes/` e `migrar.py`: mudanças no esquema do banco. Cada mudança vira um arquivo `.sql` numerado (`002_...sql`) que pode rodar mais de uma vez (`IF NOT EXISTS`). Quem aplica é o app desktop, ao abrir: acrescente o arquivo novo à lista `MIGRACOES`, em `../nucleo/src/estrutura.rs`. O `migrar.py` só avisa isso.
 
 ## Convenções
 

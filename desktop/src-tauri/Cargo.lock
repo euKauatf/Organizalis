@@ -86,14 +86,12 @@ name = "app"
 version = "0.1.0"
 dependencies = [
  "axum",
- "base64 0.22.1",
  "chrono",
  "keyring",
  "log",
- "percent-encoding",
+ "nucleo",
  "serde",
  "serde_json",
- "sha2 0.10.9",
  "sqlx",
  "tauri",
  "tauri-build",
@@ -101,10 +99,7 @@ dependencies = [
  "tauri-plugin-log",
  "tauri-plugin-single-instance",
  "tokio",
- "tower",
  "tower-http",
- "unicode-normalization",
- "url",
  "uuid",
  "winreg",
 ]
@@ -2521,6 +2516,26 @@ name = "new_debug_unreachable"
 version = "1.0.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "650eef8c711430f1a879fdd01d4745a7deea475becfb90269c06775983bbf086"
+
+[[package]]
+name = "nucleo"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "chrono",
+ "log",
+ "percent-encoding",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "sqlx",
+ "tokio",
+ "tower",
+ "unicode-normalization",
+ "url",
+ "uuid",
+]
 
 [[package]]
 name = "num"

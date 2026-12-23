@@ -1,18 +1,9 @@
-mod agenda;
-mod anotacoes;
 mod backup;
-mod banco;
-mod comum;
-mod envio;
-mod estrutura;
-mod financas;
-mod imagens_home;
 
 use std::{
     net::TcpListener,
     path::PathBuf,
     sync::{Arc, RwLock},
-    time::Duration,
 };
 
 use axum::{
@@ -21,22 +12,11 @@ use axum::{
     http::HeaderValue,
     response::{IntoResponse, Response},
 };
-use tokio::time::timeout;
-use tower::ServiceExt;
+use nucleo::{Ligada, comum::ErroApi, conexao::Conexao};
 use tower_http::cors::{AllowOrigin, Any, CorsLayer};
 
-use crate::conexao::Conexao;
-use comum::{DEMOROU, ErroApi};
-use estrutura::Estrutura;
-
-const ESPERA_POR_RESPOSTA: Duration = Duration::from_secs(60);
+const CONEXOES: u32 = 5;
 const ROTA_BACKUP: &str = "/api/backup";
-
-#[derive(Clone)]
-struct Ligada {
-    rotas: Router,
-    estrutura: Arc<Estrutura>,
-}
 
 #[derive(Clone)]
 pub struct Api {
@@ -53,21 +33,15 @@ impl Api {
     }
 
     pub async fn ligar(&self, conexao: &Conexao) {
-        let pool = banco::criar_pool(conexao);
-        let rotas = Router::new()
-            .merge(agenda::rotas())
-            .merge(anotacoes::rotas())
-            .merge(financas::rotas())
-            .merge(imagens_home::rotas())
-            .merge(backup::rotas(&self.documentos, conexao.clone()))
-            .with_state(pool.clone());
+        let ligada = Ligada::nova(
+            conexao,
+            CONEXOES,
+            backup::rotas(&self.documentos, conexao.clone()),
+        );
         *self
             .ligada
             .write()
-            .unwrap_or_else(|trava| trava.into_inner()) = Some(Ligada {
-            rotas,
-            estrutura: Arc::new(Estrutura::nova(pool)),
-        });
+            .unwrap_or_else(|trava| trava.into_inner()) = Some(ligada);
     }
 
     /// Faz um backup do banco e devolve o caminho do arquivo.
@@ -96,22 +70,14 @@ async fn despachar(State(api): State<Api>, pedido: Request) -> Response {
         .read()
         .unwrap_or_else(|trava| trava.into_inner())
         .clone();
-    let Some(Ligada { rotas, estrutura }) = ligada else {
+    let Some(ligada) = ligada else {
         return ErroApi::indisponivel("O Organizalis ainda não está ligado a um banco de dados.")
             .into_response();
     };
     if pedido.uri().path() == ROTA_BACKUP {
-        return rotas.oneshot(pedido).await.into_response();
-    }
-    let responder = async {
-        match estrutura.conferir().await {
-            Ok(()) => rotas.oneshot(pedido).await.into_response(),
-            Err(erro) => erro.into_response(),
-        }
-    };
-    match timeout(ESPERA_POR_RESPOSTA, responder).await {
-        Ok(resposta) => resposta,
-        Err(_) => ErroApi::indisponivel(DEMOROU).into_response(),
+        ligada.atender_direto(pedido).await
+    } else {
+        ligada.atender(pedido).await
     }
 }
 

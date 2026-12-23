@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::{path::PathBuf, time::Duration};
 
 use percent_encoding::{NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
 use serde::{Deserialize, Serialize};
@@ -9,11 +9,6 @@ use sqlx::{
 use tokio::time::timeout;
 use url::Url;
 
-use crate::ferramentas::raiz_de_teste;
-
-const COFRE: &str = "Organizalis";
-const ENTRADA: &str = "banco";
-const ENTRADA_DA_NUVEM: &str = "banco-nuvem";
 const SEM_OS_DADOS: &str = "Conectei, mas esse banco não tem os dados do Organizalis. Para enviá-los, use Levar para a nuvem, em Configurações > Dados, no computador onde eles estão.";
 const USUARIO_ERRADO: &str = "Esse endereço é do dono do servidor. Use o que o Organizalis copia em Configurações > Dados, no computador que já está ligado à nuvem. Se não houver outro, redefina a senha do usuário que começa com organizalis no painel do serviço e copie o endereço dele.";
 const PORTA_PADRAO: u16 = 5432;
@@ -175,48 +170,6 @@ impl Conexao {
         };
         texto.to_string()
     }
-
-    pub fn ler_do_cofre() -> Result<Option<Self>, String> {
-        Self::ler_da_entrada(ENTRADA)
-    }
-
-    /// A última conexão com a nuvem, guardada mesmo depois de trocar para o banco daqui. A
-    /// senha dela não aparece em nenhum outro lugar.
-    pub fn nuvem_do_cofre() -> Option<Self> {
-        Self::ler_da_entrada(ENTRADA_DA_NUVEM).ok().flatten()
-    }
-
-    fn ler_da_entrada(nome: &str) -> Result<Option<Self>, String> {
-        let falha = |erro: &dyn std::fmt::Display| {
-            log::error!("não consegui ler o cofre de credenciais: {erro}");
-            "Não consegui ler a conexão guardada no Windows. Informe de novo.".to_string()
-        };
-        let texto = match entrada(nome).and_then(|entrada| entrada.get_password()) {
-            Ok(texto) => texto,
-            Err(keyring::Error::NoEntry) => return Ok(None),
-            Err(erro) => return Err(falha(&erro)),
-        };
-        serde_json::from_str(&texto)
-            .map(Some)
-            .map_err(|_| falha(&"conteúdo em formato desconhecido"))
-    }
-
-    pub fn guardar_no_cofre(&self) -> Result<(), String> {
-        let falha = |erro: &dyn std::fmt::Display| {
-            log::error!("não consegui gravar no cofre de credenciais: {erro}");
-            "Conectei, mas não consegui guardar a conexão no Windows. Tente de novo.".to_string()
-        };
-        let texto = serde_json::to_string(self).map_err(|erro| falha(&erro))?;
-        let guardar = |nome| {
-            entrada(nome)
-                .and_then(|entrada| entrada.set_password(&texto))
-                .map_err(|erro| falha(&erro))
-        };
-        if !self.local() {
-            guardar(ENTRADA_DA_NUVEM)?;
-        }
-        guardar(ENTRADA)
-    }
 }
 
 fn certificado_recusado(erro: &sqlx::Error) -> bool {
@@ -228,15 +181,12 @@ fn certificado_recusado(erro: &sqlx::Error) -> bool {
     }
 }
 
-fn entrada(nome: &str) -> keyring::Result<keyring::Entry> {
-    keyring::Entry::new(COFRE, &nome_da_entrada(nome))
-}
-
-/// As cópias de teste guardam a conexão delas em outra entrada, para não tocar na do usuário.
-fn nome_da_entrada(nome: &str) -> String {
-    match std::env::var("ORGANIZALIS_COFRE") {
-        Ok(teste) if cfg!(debug_assertions) => format!("{teste}-{nome}"),
-        _ => nome.to_string(),
+/// Certificado extra aceito só no desenvolvimento, para testar com um servidor próprio.
+pub fn raiz_de_teste() -> Option<PathBuf> {
+    if cfg!(debug_assertions) {
+        std::env::var_os("ORGANIZALIS_RAIZ").map(PathBuf::from)
+    } else {
+        None
     }
 }
 

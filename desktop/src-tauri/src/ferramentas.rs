@@ -5,10 +5,9 @@ use std::{
     time::Duration,
 };
 
+use nucleo::conexao::{Conexao, raiz_de_teste};
 use tokio::{process::Command, time::timeout};
 use uuid::Uuid;
-
-use crate::conexao::Conexao;
 
 // Lista de certificados da Mozilla (pacote certifi). As ferramentas do PostgreSQL não
 // conseguem usar a do Windows.
@@ -113,15 +112,6 @@ impl Raizes {
 impl Drop for Raizes {
     fn drop(&mut self) {
         let _ = fs::remove_file(&self.0);
-    }
-}
-
-/// Certificado extra aceito só no desenvolvimento, para testar com um servidor próprio.
-pub fn raiz_de_teste() -> Option<PathBuf> {
-    if cfg!(debug_assertions) {
-        std::env::var_os("ORGANIZALIS_RAIZ").map(PathBuf::from)
-    } else {
-        None
     }
 }
 

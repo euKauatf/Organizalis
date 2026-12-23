@@ -27,6 +27,10 @@ const AO_MESMO_TEMPO: &str = "Outra mudança foi gravada no mesmo instante. Tent
 pub struct ErroApi(StatusCode, String);
 
 impl ErroApi {
+    pub fn com(codigo: StatusCode, mensagem: &str) -> Self {
+        Self(codigo, mensagem.to_string())
+    }
+
     pub fn ruim(mensagem: &str) -> Self {
         Self(StatusCode::BAD_REQUEST, mensagem.to_string())
     }

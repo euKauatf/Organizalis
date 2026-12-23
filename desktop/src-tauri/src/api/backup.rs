@@ -7,18 +7,16 @@ use std::{
 
 use axum::{Extension, Json, Router, routing::get};
 use chrono::{Local, NaiveDateTime};
+use nucleo::{
+    comum::{Corpo, ErroApi},
+    conexao::Conexao,
+};
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use tokio::sync::Mutex;
 
-use super::{
-    ROTA_BACKUP,
-    comum::{Corpo, ErroApi},
-};
-use crate::{
-    conexao::Conexao,
-    ferramentas::{FalhaDaFerramenta, Ferramentas, rodar},
-};
+use super::ROTA_BACKUP;
+use crate::ferramentas::{FalhaDaFerramenta, Ferramentas, rodar};
 
 const PREFIXO: &str = "organizalis-";
 const FORMATO_DATA: &str = "%Y-%m-%d-%H%M%S";
