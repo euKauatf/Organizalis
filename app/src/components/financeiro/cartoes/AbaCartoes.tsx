@@ -51,6 +51,7 @@ export function AbaCartoes({
     async () => (id ? api<FaturaDetalhe>(`/api/financas/cartoes/${id}/fatura${mes ? `?mes=${mes}` : ""}`) : null),
     [id, mes, versao],
     null as FaturaDetalhe | null,
+    { aoVoltar: true },
   );
 
   const escolher = (novo: number) => {
@@ -121,7 +122,7 @@ export function AbaCartoes({
 
       {detalhe.erro && <AvisoErro texto={detalhe.erro} aoTentar={detalhe.recarregar} />}
 
-      <div className="grid gap-6 xl:grid-cols-[5fr_7fr] items-start">
+      <div className="grid gap-6 xl:grid-cols-[5fr_7fr] xl:grid-rows-[auto_1fr] items-start">
           <Painel className="p-5 sm:p-6 min-w-0 xl:col-start-1 xl:row-start-1">
             <div className="flex items-start gap-3">
               <SeloCartao cor={cartao.cor} tamanho={42} />
@@ -194,11 +195,14 @@ export function AbaCartoes({
                         }`}
                       >
                         <span className="w-16 shrink-0 font-semibold text-sm capitalize">{rotuloMes(x.mes)}</span>
-                        <span className={`shrink-0 text-[11px] font-semibold uppercase tracking-wide rounded px-1.5 py-0.5 ${st.classe}`}>
+                        <span className={`shrink-0 text-micro font-semibold uppercase tracking-wide rounded px-1.5 py-0.5 ${st.classe}`}>
                           {x.mes === d.aberta && x.status !== "paga" ? "Atual" : st.rotulo}
                         </span>
                         <span className="flex-1" />
-                        <span className={`tabular text-sm font-semibold ${x.total > 0 ? "" : "text-ink-3"}`}>{dinheiro(x.total)}</span>
+                        <span className="text-right tabular">
+                          <span className={`block text-sm font-semibold ${x.total > 0 ? "" : "text-ink-3"}`}>{dinheiro(x.total)}</span>
+                          {x.previsto > 0.004 && <span className="block text-xs text-ink-3">+ {dinheiro(x.previsto)} previstos</span>}
+                        </span>
                       </button>
                     </li>
                   );
@@ -220,7 +224,7 @@ export function AbaCartoes({
                   <div className="flex items-center gap-2">
                     <h2 className="section-title">Fatura de {rotuloMes(f.mes)}</h2>
                     {status && (
-                      <span className={`text-[11px] font-semibold uppercase tracking-wide rounded px-1.5 py-0.5 ${status.classe}`}>
+                      <span className={`text-micro font-semibold uppercase tracking-wide rounded px-1.5 py-0.5 ${status.classe}`}>
                         {status.rotulo}
                       </span>
                     )}
@@ -235,6 +239,7 @@ export function AbaCartoes({
                       {f.restante > 0.004 ? ` · falta ${dinheiro(f.restante)}` : ""}
                     </p>
                   )}
+                  {f.previsto > 0.004 && <p className="text-sm text-ink-2 mt-1 tabular">Mais {dinheiro(f.previsto)} previstos até fechar</p>}
                 </div>
                 {f.restante > 0.004 && (
                   <Botao

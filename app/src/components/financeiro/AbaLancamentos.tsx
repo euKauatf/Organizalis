@@ -54,22 +54,22 @@ export function AbaLancamentos({
         <div className="relative flex-1 min-w-0">
           <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-3" />
           <input
-            className="field !py-2 !pl-9 text-sm"
+            className="field !py-2 !pl-9 text-sm placeholder-shown:text-ellipsis"
             placeholder="Buscar por descrição, categoria ou observação"
             value={busca}
             onChange={(e) => setBusca(e.target.value)}
             aria-label="Buscar lançamentos"
           />
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 xl:flex">
-          <select className="field !py-2 text-sm xl:!w-auto" value={tipo} onChange={(e) => setTipo(e.target.value as FiltroTipo)} aria-label="Tipo">
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 xl:flex">
+          <select className="field !py-2 text-sm max-sm:!px-2 xl:!w-auto" value={tipo} onChange={(e) => setTipo(e.target.value as FiltroTipo)} aria-label="Tipo">
             <option value="todos">Todos os tipos</option>
             <option value="saida">Saídas</option>
             <option value="entrada">Entradas</option>
             <option value="transferencia">Transferências</option>
             <option value="previstos">Só previstos</option>
           </select>
-          <select className="field !py-2 text-sm xl:!w-auto" value={conta} onChange={(e) => setConta(e.target.value)} aria-label="Conta">
+          <select className="field !py-2 text-sm max-sm:!px-2 xl:!w-auto" value={conta} onChange={(e) => setConta(e.target.value)} aria-label="Conta">
             <option value="">Todas as contas</option>
             {contas.map((c) => (
               <option key={c.id} value={`c:${c.id}`}>
@@ -86,7 +86,7 @@ export function AbaLancamentos({
               </optgroup>
             )}
           </select>
-          <select className="field !py-2 text-sm xl:!w-auto" value={categoria} onChange={(e) => setCategoria(e.target.value)} aria-label="Categoria">
+          <select className="field !py-2 text-sm max-sm:col-span-2 max-sm:!px-2 xl:!w-auto" value={categoria} onChange={(e) => setCategoria(e.target.value)} aria-label="Categoria">
             <option value="">Todas as categorias</option>
             {categorias.map((c) => (
               <option key={c.id} value={c.id}>

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Modal, Campo, Botao } from "../../ui";
+import { Modal, Campo, Botao, RodapeModal, Seletor } from "../../ui";
 import { useToast } from "../../ui/Toast";
 import { api, mensagemDeErro } from "../../../lib/api";
 import { dinheiro, hojeISO } from "../../../lib/format";
@@ -59,26 +59,19 @@ export function MovimentoForm({
   return (
     <Modal aberto aoFechar={aoFechar} titulo={meta.titulo} largura="max-w-md">
       <form onSubmit={enviar} className="space-y-4" noValidate>
-        <div className="grid grid-cols-2 gap-1 p-1 bg-surface-2 rounded-xl" role="radiogroup" aria-label="O que fazer">
-          {(["guardar", "retirar"] as const).map((t) => (
-            <button
-              key={t}
-              type="button"
-              role="radio"
-              aria-checked={tipo === t}
-              disabled={t === "retirar" && meta.guardado <= 0}
-              onClick={() => {
-                setTipo(t);
-                setErro(null);
-              }}
-              className={`min-h-10 rounded-lg text-sm font-semibold transition-colors disabled:opacity-40 ${
-                tipo === t ? `bg-surface shadow-sm ${t === "guardar" ? "text-good" : "text-ink"}` : "text-ink-2 hover:text-ink"
-              }`}
-            >
-              {t === "guardar" ? "Guardar" : "Retirar"}
-            </button>
-          ))}
-        </div>
+        <Seletor
+          rotulo="O que fazer"
+          cheia
+          opcoes={[
+            { id: "guardar", rotulo: "Guardar", corAtiva: "text-good" },
+            { id: "retirar", rotulo: "Retirar", desativada: meta.guardado <= 0 },
+          ]}
+          atual={tipo}
+          aoMudar={(t) => {
+            setTipo(t);
+            setErro(null);
+          }}
+        />
 
         <div className="grid grid-cols-[1fr_auto] gap-3">
           <Campo rotulo="Valor">
@@ -129,14 +122,14 @@ export function MovimentoForm({
           </p>
         )}
 
-        <div className="flex justify-end gap-2 pt-1">
+        <RodapeModal>
           <Botao type="button" variante="secundario" onClick={aoFechar}>
             Cancelar
           </Botao>
           <Botao type="submit" carregando={salvando}>
             {tipo === "guardar" ? "Guardar" : "Retirar"}
           </Botao>
-        </div>
+        </RodapeModal>
       </form>
     </Modal>
   );

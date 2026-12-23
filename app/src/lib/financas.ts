@@ -78,6 +78,40 @@ export interface LancamentoDados {
   parcelas?: number;
   pago: boolean;
   observacao: string | null;
+  repetir?: boolean;
+}
+
+export interface RecorrenteDados {
+  tipo: "entrada" | "saida";
+  descricao: string;
+  valor: number;
+  categoria_id: number | null;
+  conta_id: number | null;
+  cartao_id: number | null;
+  dia: number;
+  inicio: string;
+  fim: string | null;
+  ativo: boolean;
+}
+
+export interface Recorrente extends RecorrenteDados {
+  id: number;
+  proxima: string | null;
+  atrasados: number;
+}
+
+export function passouNesteMes(dia: number, hoje = new Date()): boolean {
+  const ultimo = new Date(hoje.getFullYear(), hoje.getMonth() + 1, 0).getDate();
+  return Math.min(dia, ultimo) < hoje.getDate();
+}
+
+export function mesAPartirDe(hoje: Date, meses: number): string {
+  const d = new Date(hoje.getFullYear(), hoje.getMonth() + meses, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+}
+
+export function inicioSugerido(dia: number, hoje = new Date()): string {
+  return mesAPartirDe(hoje, passouNesteMes(dia, hoje) ? 1 : 0);
 }
 
 export interface Cartao {
@@ -100,6 +134,7 @@ export interface Fatura {
   total: number;
   pago: number;
   restante: number;
+  previsto: number;
   status: StatusFatura;
 }
 
@@ -113,6 +148,7 @@ export interface ResumoCartao {
   conta_pagamento_id: number | null;
   fatura: Fatura;
   atrasado: number;
+  em_aberto: Fatura[];
 }
 
 export interface FaturaDetalhe {
@@ -169,6 +205,7 @@ export interface SaldoConta {
   cor: CorCategoria;
   saldo: number;
   saldo_previsto: number;
+  dia_a_dia: boolean;
 }
 
 export interface GastoCategoria {
@@ -178,6 +215,32 @@ export interface GastoCategoria {
   icone: string | null;
   total: number;
   limite: number | null;
+}
+
+export interface LivreParaGastar {
+  disponivel: number;
+  por_dia: number;
+  dias: number;
+  ate: string;
+  em_contas: number;
+  previstos: number;
+  faturas: { cartao_id: number; nome: string; valor: number }[];
+  metas: number;
+  a_receber: number;
+}
+
+export interface ComparacaoMes {
+  ate: string;
+  parcial: boolean;
+  entrou: number;
+  saiu: number;
+  entrou_antes: number;
+  saiu_antes: number;
+}
+
+export interface RitmoMes {
+  atual: number[];
+  anterior: number[];
 }
 
 export interface ResumoFinancas {
@@ -190,7 +253,9 @@ export interface ResumoFinancas {
   resultado: number;
   a_receber: number;
   a_pagar: number;
-  anterior: { entrou: number; saiu: number };
+  comparacao: ComparacaoMes | null;
+  livre: LivreParaGastar | null;
+  ritmo: RitmoMes;
   por_categoria: GastoCategoria[];
   pendentes: Lancamento[];
   cartoes: ResumoCartao[];

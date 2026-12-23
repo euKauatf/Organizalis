@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Archive, Plus } from "lucide-react";
-import { Painel, Vazio, Botao, Modal, Campo, Confirmar } from "../ui";
+import { Painel, Vazio, Botao, Modal, Campo, Confirmar, RodapeModal, Seletor } from "../ui";
 import { useToast } from "../ui/Toast";
 import { api, mensagemDeErro } from "../../lib/api";
 import { dinheiro } from "../../lib/format";
@@ -97,7 +97,7 @@ export function AbaAjustes({
                   <button
                     key={c.id}
                     onClick={() => setCategoria(c)}
-                    className={`inline-flex items-center gap-1.5 min-h-9 pl-1 pr-3 rounded-full border border-line text-sm font-medium text-ink-2 hover:border-ink-3 hover:text-ink ${
+                    className={`inline-flex items-center gap-1.5 min-h-10 md:min-h-9 pl-1 pr-3 rounded-full border border-line text-sm font-medium text-ink-2 hover:border-ink-3 hover:text-ink ${
                       c.arquivada ? "opacity-55" : ""
                     }`}
                   >
@@ -213,23 +213,19 @@ function ContaForm({ conta, aoFechar, aoMudar }: { conta: Conta; aoFechar: () =>
               Arquivada (some do painel e dos formulários, o histórico fica)
             </label>
           )}
-          <div className="flex items-center justify-between gap-2 pt-2">
-            {editando ? (
-              <Botao type="button" variante="fantasma" className="!text-bad" onClick={() => setApagar(true)}>
+          <RodapeModal>
+            {editando && (
+              <Botao type="button" variante="fantasma" className="mr-auto !text-bad" onClick={() => setApagar(true)}>
                 Apagar
               </Botao>
-            ) : (
-              <span />
             )}
-            <div className="flex gap-2">
-              <Botao type="button" variante="secundario" onClick={aoFechar}>
-                Cancelar
-              </Botao>
-              <Botao type="submit" carregando={salvando}>
-                {editando ? "Salvar" : "Criar conta"}
-              </Botao>
-            </div>
-          </div>
+            <Botao type="button" variante="secundario" onClick={aoFechar}>
+              Cancelar
+            </Botao>
+            <Botao type="submit" carregando={salvando}>
+              {editando ? "Salvar" : "Criar conta"}
+            </Botao>
+          </RodapeModal>
         </form>
       </Modal>
       <Confirmar
@@ -302,20 +298,16 @@ function CategoriaForm({
               <input required autoFocus maxLength={40} className="field" placeholder="Assinaturas" value={f.nome} onChange={(e) => setF({ ...f, nome: e.target.value })} />
             </Campo>
           </div>
-          <div className="grid grid-cols-2 gap-1 p-1 bg-surface-2 rounded-xl" role="radiogroup" aria-label="Tipo">
-            {(["saida", "entrada"] as const).map((t) => (
-              <button
-                key={t}
-                type="button"
-                role="radio"
-                aria-checked={f.tipo === t}
-                onClick={() => setF({ ...f, tipo: t })}
-                className={`min-h-9 rounded-lg text-sm font-semibold transition-colors ${f.tipo === t ? "bg-surface shadow-sm text-ink" : "text-ink-2"}`}
-              >
-                {t === "saida" ? "Saída" : "Entrada"}
-              </button>
-            ))}
-          </div>
+          <Seletor
+            rotulo="Tipo"
+            cheia
+            opcoes={[
+              { id: "saida", rotulo: "Saída" },
+              { id: "entrada", rotulo: "Entrada" },
+            ]}
+            atual={f.tipo}
+            aoMudar={(tipo) => setF({ ...f, tipo })}
+          />
           <fieldset>
             <legend className="block text-sm font-semibold text-ink-2 mb-2">Cor</legend>
             <SeletorCor valor={f.cor} aoMudar={(cor) => setF({ ...f, cor })} />
@@ -330,23 +322,19 @@ function CategoriaForm({
               Arquivada (não aparece ao lançar)
             </label>
           )}
-          <div className="flex items-center justify-between gap-2 pt-2">
-            {existente ? (
-              <Botao type="button" variante="fantasma" className="!text-bad" onClick={() => setApagar(true)}>
+          <RodapeModal>
+            {existente && (
+              <Botao type="button" variante="fantasma" className="mr-auto !text-bad" onClick={() => setApagar(true)}>
                 Apagar
               </Botao>
-            ) : (
-              <span />
             )}
-            <div className="flex gap-2">
-              <Botao type="button" variante="secundario" onClick={aoFechar}>
-                Cancelar
-              </Botao>
-              <Botao type="submit" carregando={salvando}>
-                {existente ? "Salvar" : "Criar categoria"}
-              </Botao>
-            </div>
-          </div>
+            <Botao type="button" variante="secundario" onClick={aoFechar}>
+              Cancelar
+            </Botao>
+            <Botao type="submit" carregando={salvando}>
+              {existente ? "Salvar" : "Criar categoria"}
+            </Botao>
+          </RodapeModal>
         </form>
       </Modal>
       <Confirmar

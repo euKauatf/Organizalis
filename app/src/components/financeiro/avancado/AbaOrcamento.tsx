@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Pencil, Plus } from "lucide-react";
-import { Painel, Botao, Modal, Campo, Esqueleto, AvisoErro } from "../../ui";
+import { Painel, Botao, Modal, Campo, Esqueleto, AvisoErro, RodapeModal } from "../../ui";
 import { useToast } from "../../ui/Toast";
 import { api, mensagemDeErro } from "../../../lib/api";
 import { useCarregar } from "../../../lib/hooks";
@@ -16,7 +16,9 @@ function limiteDe(l: LinhaOrcamento): number | null {
 
 export function AbaOrcamento({ mes, versao, aoMudar }: { mes: string; versao: number; aoMudar: () => void }) {
   const [editando, setEditando] = useState<LinhaOrcamento | null>(null);
-  const dados = useCarregar(() => api<Orcamentos>(`/api/financas/orcamentos?mes=${mes}`), [mes, versao], null as Orcamentos | null);
+  const dados = useCarregar(() => api<Orcamentos>(`/api/financas/orcamentos?mes=${mes}`), [mes, versao], null as Orcamentos | null, {
+    aoVoltar: true,
+  });
   const [a, m] = mes.split("-").map(Number);
   const nomeMes = `${capitalizar(MESES[m - 1])} de ${a}`;
 
@@ -103,7 +105,7 @@ export function AbaOrcamento({ mes, versao, aoMudar }: { mes: string; versao: nu
                       <p className="font-medium truncate">
                         {l.nome}
                         {l.limite_mes !== null && (
-                          <span className="ml-2 text-[11px] font-semibold uppercase tracking-wide text-ink-3">só este mês</span>
+                          <span className="ml-2 text-micro font-semibold uppercase tracking-wide text-ink-3">só este mês</span>
                         )}
                       </p>
                       <p className="text-sm tabular text-ink-3 shrink-0">
@@ -247,7 +249,7 @@ function LimiteForm({
           </p>
         )}
 
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+        <RodapeModal>
           <div className="flex flex-wrap gap-1">
             {linha.limite_mes !== null && (
               <Botao type="button" variante="fantasma" tamanho="sm" onClick={() => remover(true)}>
@@ -268,7 +270,7 @@ function LimiteForm({
               Salvar
             </Botao>
           </div>
-        </div>
+        </RodapeModal>
       </form>
     </Modal>
   );

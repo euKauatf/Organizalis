@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Modal, Campo, Botao } from "../../ui";
+import { Modal, Campo, Botao, RodapeModal } from "../../ui";
 import { useToast } from "../../ui/Toast";
 import { api, mensagemDeErro } from "../../../lib/api";
 import { dinheiro, hojeISO } from "../../../lib/format";
@@ -98,14 +98,14 @@ export function PagarFaturaForm({
           </p>
         )}
 
-        <div className="flex justify-end gap-2 pt-1">
+        <RodapeModal>
           <Botao type="button" variante="secundario" onClick={aoFechar}>
             Cancelar
           </Botao>
           <Botao type="submit" carregando={salvando}>
             Pagar
           </Botao>
-        </div>
+        </RodapeModal>
       </form>
     </Modal>
   );

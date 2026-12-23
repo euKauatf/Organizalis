@@ -1,4 +1,4 @@
-import { Check, Pencil, Trash2 } from "lucide-react";
+import { Check, Pencil, Repeat, Trash2 } from "lucide-react";
 import { dinheiro, lerData, MESES, relativo } from "../../lib/format";
 import { detalheLancamento, type Cartao, type CategoriaFin, type Conta, type Lancamento } from "../../lib/financas";
 import { SeloLancamento, ValorLancamento } from "./Pecas";
@@ -33,17 +33,18 @@ export function LinhaLancamento({
           <InfoLancamento l={l} detalhe={detalheLancamento(l, contas, categorias, cartoes)} />
         </div>
       )}
-      {!l.pago && aoPagar && (
+      {!l.pago && !l.cartao_id && aoPagar && (
         <button
           onClick={() => aoPagar(l)}
-          className="shrink-0 inline-flex items-center gap-1 min-h-9 px-2.5 rounded-lg border border-line text-xs font-semibold text-ink-2 hover:text-ink hover:bg-surface-2"
+          aria-label={`${l.tipo === "entrada" ? "Recebi" : "Paguei"} ${l.descricao}`}
+          className="shrink-0 inline-flex items-center gap-1 min-h-10 min-w-10 justify-center md:min-h-9 px-2.5 rounded-lg border border-line text-xs font-semibold text-ink-2 hover:text-ink hover:bg-surface-2"
         >
-          <Check size={14} /> {l.tipo === "entrada" ? "Recebi" : "Paguei"}
+          <Check size={14} /> <span className="hidden sm:inline">{l.tipo === "entrada" ? "Recebi" : "Paguei"}</span>
         </button>
       )}
       <ValorLancamento l={l} />
-      {(aoEditar || aoApagar) && (
-        <span className="hidden md:flex shrink-0 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 transition-opacity">
+      {aoApagar && (
+        <span className="hidden md:flex shrink-0 pointer-fine:md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 transition-opacity">
           {aoEditar && (
             <button
               onClick={() => aoEditar(l)}
@@ -54,15 +55,13 @@ export function LinhaLancamento({
               <Pencil size={15} />
             </button>
           )}
-          {aoApagar && (
-            <button
-              onClick={() => aoApagar(l)}
-              aria-label={`Apagar ${l.descricao}`}
-              className="grid place-items-center w-8 h-8 rounded-md text-ink-3 hover:text-bad hover:bg-bad-soft"
-            >
-              <Trash2 size={15} />
-            </button>
-          )}
+          <button
+            onClick={() => aoApagar(l)}
+            aria-label={`Apagar ${l.descricao}`}
+            className="grid place-items-center w-8 h-8 rounded-md text-ink-3 hover:text-bad hover:bg-bad-soft"
+          >
+            <Trash2 size={15} />
+          </button>
         </span>
       )}
     </li>
@@ -74,8 +73,13 @@ function InfoLancamento({ l, detalhe }: { l: Lancamento; detalhe: string }) {
     <>
       <span className="flex items-center gap-2 min-w-0">
         <span className="font-medium truncate">{l.descricao}</span>
+        {l.recorrente_id && <Repeat size={13} role="img" aria-label="Repete todo mês" className="shrink-0 text-ink-3" />}
         {!l.pago && (
-          <span className="shrink-0 text-[11px] font-semibold uppercase tracking-wide text-gold bg-gold-soft rounded px-1.5 py-0.5">
+          <span
+            className={`shrink-0 text-micro font-semibold uppercase tracking-wide text-gold bg-gold-soft rounded px-1.5 py-0.5 ${
+              l.cartao_id ? "" : "hidden sm:inline"
+            }`}
+          >
             Previsto
           </span>
         )}

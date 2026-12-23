@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ArrowDown, ArrowUp, Download, Search, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Download, Repeat, Search, X } from "lucide-react";
 import { Painel, Botao, Vazio, Confirmar } from "../../ui";
 import { useToast } from "../../ui/Toast";
 import { api, mensagemDeErro } from "../../../lib/api";
@@ -68,7 +68,7 @@ export function TabelaLancamentos({
   const [categoria, setCategoria] = useState("");
   const [ordem, setOrdem] = useState<{ coluna: Coluna; desc: boolean }>({ coluna: "data", desc: true });
   const [selecionados, setSelecionados] = useState<Set<number>>(new Set());
-  const [celula, setCelula] = useState<{ id: number; campo: Campo } | null>(null);
+  const [celula, setCelula] = useState<{ id: number; campo: Campo; inicial: string } | null>(null);
   const [rascunho, setRascunho] = useState("");
   const [apagarLote, setApagarLote] = useState(false);
   const [ocupado, setOcupado] = useState(false);
@@ -142,22 +142,23 @@ export function TabelaLancamentos({
       return;
     }
     if (campo === "categoria" && l.tipo === "transferencia") return;
-    setCelula({ id: l.id, campo });
-    setRascunho(
+    const inicial =
       campo === "descricao"
         ? l.descricao
         : campo === "valor"
           ? valorParaCampo(l.valor)
           : campo === "data"
             ? l.data.slice(0, 10)
-            : String(l.categoria_id ?? ""),
-    );
+            : String(l.categoria_id ?? "");
+    setCelula({ id: l.id, campo, inicial });
+    setRascunho(inicial);
   };
 
   const salvarCelula = async (l: Lancamento, valorNovo = rascunho) => {
     if (!celula) return;
-    const campo = celula.campo;
+    const { campo, inicial } = celula;
     setCelula(null);
+    if (valorNovo === inicial) return;
     const dados: LancamentoDados = {
       tipo: l.tipo as LancamentoDados["tipo"],
       descricao: l.descricao,
@@ -443,8 +444,9 @@ export function TabelaLancamentos({
                             onKeyDown={teclas(l)}
                           />
                         ) : (
-                          <span className="block max-w-[320px] truncate font-medium" title={l.observacao ?? undefined}>
-                            {l.descricao}
+                          <span className="flex max-w-[320px] items-center gap-1.5 font-medium" title={l.observacao ?? undefined}>
+                            <span className="truncate">{l.descricao}</span>
+                            {l.recorrente_id && <Repeat size={13} role="img" aria-label="Repete todo mês" className="shrink-0 text-ink-3" />}
                           </span>
                         )}
                       </td>
@@ -500,12 +502,12 @@ export function TabelaLancamentos({
                       </td>
                       <td className="px-2 py-2 border-b border-line">
                         {l.cartao_id || l.tipo === "pagamento_fatura" ? (
-                          <span className="text-xs text-ink-3">{l.tipo === "pagamento_fatura" ? "Pago" : "Na fatura"}</span>
+                          <span className="text-xs text-ink-3">{l.tipo === "pagamento_fatura" ? "Pago" : l.pago ? "Na fatura" : "Previsto"}</span>
                         ) : (
                           <button
                             onClick={() => alternarPago(l)}
                             title={l.pago ? "Marcar como previsto" : "Marcar como pago"}
-                            className={`text-[11px] font-semibold uppercase tracking-wide rounded px-1.5 py-0.5 ${
+                            className={`text-micro font-semibold uppercase tracking-wide rounded px-1.5 py-0.5 ${
                               l.pago ? "text-good bg-good-soft" : "text-gold bg-gold-soft"
                             }`}
                           >

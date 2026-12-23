@@ -12,7 +12,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { Painel, Esqueleto, AvisoErro } from "../../ui";
+import { Painel, Esqueleto, AvisoErro, Seletor } from "../../ui";
 import { api } from "../../../lib/api";
 import { useCarregar } from "../../../lib/hooks";
 import { dinheiro } from "../../../lib/format";
@@ -81,24 +81,16 @@ export function AbaRelatorios({ mes, versao, categorias }: { mes: string; versao
     () => api<Relatorio>(`/api/financas/relatorio?ate=${mes}&meses=${quantos}`),
     [mes, quantos, versao],
     null as Relatorio | null,
+    { aoVoltar: true },
   );
 
   const seletor = (
-    <div className="flex items-center gap-1 p-1 bg-surface-2 rounded-xl w-fit" role="radiogroup" aria-label="Período">
-      {PERIODOS.map((p) => (
-        <button
-          key={p}
-          role="radio"
-          aria-checked={quantos === p}
-          onClick={() => setQuantos(p)}
-          className={`min-h-9 px-3 rounded-lg text-sm font-semibold transition-colors ${
-            quantos === p ? "bg-surface shadow-sm text-ink" : "text-ink-2 hover:text-ink"
-          }`}
-        >
-          {p} meses
-        </button>
-      ))}
-    </div>
+    <Seletor
+      rotulo="Período"
+      opcoes={PERIODOS.map((p) => ({ id: p, rotulo: `${p} meses` }))}
+      atual={quantos}
+      aoMudar={setQuantos}
+    />
   );
 
   if (dados.erro) return <AvisoErro texto={dados.erro} aoTentar={dados.recarregar} />;

@@ -65,7 +65,7 @@ export function AbaMetas({ metas, contas, aoMudar }: { metas: Meta[]; contas: Co
       ) : (
         <>
           {abertas.length > 0 && (
-            <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
               {abertas.map((m) => (
                 <CartaoMeta
                   key={m.id}
@@ -174,7 +174,7 @@ function CartaoMeta({
       </div>
 
       <div className="mt-5 flex items-baseline justify-between gap-3">
-        <p className="font-display text-[1.7rem] font-bold tracking-tight tabular leading-none">{dinheiro(meta.guardado)}</p>
+        <p className="font-display text-2xl font-bold tracking-tight tabular leading-none">{dinheiro(meta.guardado)}</p>
         <p className="text-sm text-ink-3 tabular">de {dinheiro(meta.valor_alvo)}</p>
       </div>
       <div

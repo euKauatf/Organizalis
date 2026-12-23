@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Modal, Campo, Botao, Confirmar } from "../../ui";
+import { Modal, Campo, Botao, Confirmar, RodapeModal } from "../../ui";
 import { useToast } from "../../ui/Toast";
 import { api, mensagemDeErro } from "../../../lib/api";
 import type { CorCategoria } from "../../../lib/types";
@@ -126,23 +126,19 @@ export function CartaoForm({
             </p>
           )}
 
-          <div className="flex items-center justify-between gap-2 pt-1">
-            {cartao ? (
-              <Botao type="button" variante="fantasma" className="!text-bad" onClick={() => setApagar(true)}>
+          <RodapeModal>
+            {cartao && (
+              <Botao type="button" variante="fantasma" className="mr-auto !text-bad" onClick={() => setApagar(true)}>
                 Apagar
               </Botao>
-            ) : (
-              <span />
             )}
-            <div className="flex gap-2">
-              <Botao type="button" variante="secundario" onClick={aoFechar}>
-                Cancelar
-              </Botao>
-              <Botao type="submit" carregando={salvando}>
-                {cartao ? "Salvar" : "Criar cartão"}
-              </Botao>
-            </div>
-          </div>
+            <Botao type="button" variante="secundario" onClick={aoFechar}>
+              Cancelar
+            </Botao>
+            <Botao type="submit" carregando={salvando}>
+              {cartao ? "Salvar" : "Criar cartão"}
+            </Botao>
+          </RodapeModal>
         </form>
       </Modal>
       <Confirmar
