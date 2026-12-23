@@ -1,8 +1,8 @@
 [package]
 name = "app"
 version = "0.1.0"
-description = "A Tauri App"
-authors = ["you"]
+description = "Organizalis"
+authors = []
 license = ""
 repository = ""
 edition = "2024"
@@ -21,11 +21,23 @@ tauri-build = { version = "2.8.1", features = [] }
 serde_json = "1.0"
 serde = { version = "1.0", features = ["derive"] }
 log = "0.4"
-tauri = { version = "2.13.1", features = [] }
+tauri = { version = "2.13.1", features = ["tray-icon"] }
 tauri-plugin-log = "2"
 axum = "0.8"
 chrono = { version = "0.4", features = ["serde"] }
-sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "tls-none", "postgres", "macros", "chrono"] }
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "tls-rustls-ring-webpki", "postgres", "macros", "chrono"] }
 tokio = { version = "1", features = ["full"] }
 tower-http = { version = "0.6", features = ["cors"] }
 tauri-plugin-global-shortcut = "2"
+tauri-plugin-single-instance = "2"
+keyring = "4"
+percent-encoding = "2"
+tower = { version = "0.5", features = ["util"] }
+url = "2"
+base64 = "0.22"
+unicode-normalization = "0.1"
+uuid = { version = "1", features = ["v4"] }
+sha2 = "0.10"
+
+[target.'cfg(windows)'.dependencies]
+winreg = "0.56"

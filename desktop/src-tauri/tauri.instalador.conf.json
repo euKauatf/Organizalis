@@ -1,0 +1,15 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "identifier": "com.organizalis.desktop",
+  "mainBinaryName": "organizalis",
+  "bundle": {
+    "publisher": "Organizalis",
+    "shortDescription": "Organizalis",
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": ["PortugueseBR"]
+      }
+    }
+  }
+}

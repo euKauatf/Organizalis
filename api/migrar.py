@@ -1,27 +1,9 @@
-"""Aplica os arquivos .sql de api/migracoes/ em ordem alfabética.
+"""As migrações agora são aplicadas pelo próprio Organizalis.
 
-Uso, a partir de api\\ com o venv ativado:  python migrar.py
-
-Cada arquivo precisa poder rodar mais de uma vez (use IF NOT EXISTS),
-porque o script sempre aplica todos.
+Ao abrir, o app aplica o que falta de api/migracoes/ e registra na tabela `migracoes`
+(desktop/src-tauri/src/api/estrutura.rs). Este script só avisa, para ninguém aplicar por fora
+do registro.
 """
-from pathlib import Path
-
-from database import get_db_connection
-
-
-def main():
-    pasta = Path(__file__).with_name("migracoes")
-    conn = get_db_connection()
-    cursor = conn.cursor()
-    for arquivo in sorted(pasta.glob("*.sql")):
-        print(f"Aplicando {arquivo.name}...")
-        cursor.execute(arquivo.read_text(encoding="utf-8"))
-    conn.commit()
-    cursor.close()
-    conn.close()
-    print("Pronto.")
-
 
 if __name__ == "__main__":
-    main()
+    print("Nada foi feito. Abra o Organizalis: ele aplica sozinho as migrações que faltam.")

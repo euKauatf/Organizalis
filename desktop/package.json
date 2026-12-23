@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "instalador": "tauri build --config src-tauri/tauri.instalador.conf.json"
   },
   "keywords": [],
   "author": "",

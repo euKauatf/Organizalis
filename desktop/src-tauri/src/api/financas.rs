@@ -6,20 +6,29 @@ use axum::{
 use chrono::{Datelike, Local, Months, NaiveDate};
 use serde::{Deserialize, Serialize, Serializer};
 use serde_json::{Value, json};
-use sqlx::{FromRow, PgConnection, PgPool};
+use sqlx::{FromRow, PgConnection, PgPool, Postgres, Transaction};
 
-use super::comum::{Consulta, Corpo, ErroApi};
+use super::{
+    comum::{Consulta, Corpo, ErroApi, esperar_a_vez},
+    envio::Envio,
+};
+
+mod recorrentes;
+
+use recorrentes::{Lugar, gerar_previstos};
 
 const NAO_EXISTE_CONTA: &str = "Essa conta não existe mais.";
 const NAO_EXISTE_CATEGORIA: &str = "Essa categoria não existe mais.";
 const NAO_EXISTE_LANCAMENTO: &str = "Esse lançamento não existe mais.";
 const NAO_EXISTE_CARTAO: &str = "Esse cartão não existe mais.";
 const MAXIMO_PARCELAS: i16 = 48;
+const TRAVA_DAS_FINANCAS: i64 = 7_403_301;
 
 const CORES: &[&str] = &[
     "azul", "verde", "roxo", "rosa", "laranja", "amarelo", "vermelho", "cinza",
 ];
 const TIPOS_CONTA: &[&str] = &["corrente", "poupanca", "carteira", "investimento"];
+const TIPOS_DIA_A_DIA: &[&str] = &["corrente", "carteira"];
 const ICONES: &[&str] = &[
     "talheres", "carrinho", "onibus", "carro", "casa", "recibo", "lazer", "saude", "estudo",
     "igreja", "pessoa", "maleta", "notebook", "presente", "viagem", "pet", "roupa", "celular",
@@ -34,6 +43,7 @@ const COLUNAS_LANCAMENTO: &str = "id, tipo, descricao, valor, data, categoria_id
 
 pub fn rotas() -> Router<PgPool> {
     Router::new()
+        .merge(recorrentes::rotas())
         .route(
             "/api/financas/contas",
             get(listar_contas).post(criar_conta),
@@ -103,6 +113,14 @@ pub fn rotas() -> Router<PgPool> {
             "/api/financas/movimentos-meta/{movimento_id}",
             delete(deletar_movimento),
         )
+}
+
+/// Quem grava nas Finanças espera a vez. Assim, dois PCs mudando a mesma compra ou o mesmo
+/// recorrente não duplicam nada nem travam um ao outro.
+async fn escrever(pool: &PgPool) -> Result<Transaction<'static, Postgres>, ErroApi> {
+    let mut transacao = pool.begin().await?;
+    esperar_a_vez(&mut transacao, TRAVA_DAS_FINANCAS).await?;
+    Ok(transacao)
 }
 
 fn reais(centavos: i64) -> f64 {
@@ -310,6 +328,8 @@ struct LancamentoDados {
     #[serde(default = "verdadeiro")]
     pago: bool,
     observacao: Option<String>,
+    #[serde(default)]
+    repetir: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -468,15 +488,19 @@ async fn cartao_para_compra(conexao: &mut PgConnection, id: i32) -> Result<Carta
     })
 }
 
+/// `ids` são os números que o lançamento já tinha, um por parcela. Mantê-los na edição evita que
+/// outro PC, com a tela antiga, receba "não existe mais". O que faltar ganha número novo.
 async fn inserir_lancamento(
     conexao: &mut PgConnection,
     l: LancamentoValidado,
+    ids: &[i32],
 ) -> Result<Lancamento, ErroApi> {
     let sql = format!(
         "INSERT INTO fin_lancamentos \
          (tipo, descricao, valor, data, categoria_id, conta_id, conta_destino_id, cartao_id, \
-          fatura_mes, parcela_num, parcela_total, grupo_parcela, pago, observacao) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) \
+          fatura_mes, parcela_num, parcela_total, grupo_parcela, pago, observacao, id) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, \
+          COALESCE($15, nextval(pg_get_serial_sequence('fin_lancamentos', 'id')))) \
          RETURNING {COLUNAS_LANCAMENTO}"
     );
     let Some(cartao) = l.cartao else {
@@ -495,6 +519,7 @@ async fn inserir_lancamento(
             .bind(None::<i32>)
             .bind(l.pago)
             .bind(&l.observacao)
+            .bind(ids.first())
             .fetch_one(conexao)
             .await?;
         return Ok(novo);
@@ -531,8 +556,9 @@ async fn inserir_lancamento(
             .bind(numero)
             .bind(de)
             .bind(primeira.as_ref().map(|p| p.id))
-            .bind(true)
+            .bind(l.pago)
             .bind(&l.observacao)
+            .bind(ids.get(i as usize))
             .fetch_one(&mut *conexao)
             .await?;
         if primeira.is_none() {
@@ -550,18 +576,20 @@ async fn inserir_lancamento(
     Ok(primeira)
 }
 
-async fn apagar_compra(conexao: &mut PgConnection, atual: &Lancamento) -> Result<(), ErroApi> {
-    match atual.grupo_parcela {
-        Some(grupo) => sqlx::query("DELETE FROM fin_lancamentos WHERE grupo_parcela = $1")
-            .bind(grupo)
-            .execute(conexao)
-            .await?,
-        None => sqlx::query("DELETE FROM fin_lancamentos WHERE id = $1")
-            .bind(atual.id)
-            .execute(conexao)
-            .await?,
-    };
-    Ok(())
+async fn apagar_compra(
+    conexao: &mut PgConnection,
+    atual: &Lancamento,
+) -> Result<Vec<i32>, ErroApi> {
+    let mut parcelas: Vec<(Option<i16>, i32)> = sqlx::query_as(
+        "DELETE FROM fin_lancamentos WHERE id = $1 OR grupo_parcela = $2 \
+         RETURNING parcela_num, id",
+    )
+    .bind(atual.id)
+    .bind(atual.grupo_parcela)
+    .fetch_all(conexao)
+    .await?;
+    parcelas.sort_unstable();
+    Ok(parcelas.into_iter().map(|(_, id)| id).collect())
 }
 
 #[derive(Deserialize)]
@@ -588,9 +616,14 @@ async fn listar_contas(State(pool): State<PgPool>) -> Result<Json<Vec<Conta>>, E
 
 async fn criar_conta(
     State(pool): State<PgPool>,
+    envio: Envio,
     Corpo(dados): Corpo<ContaDados>,
-) -> Result<Json<Conta>, ErroApi> {
+) -> Result<Json<Value>, ErroApi> {
     let c = validar_conta(dados)?;
+    let mut transacao = escrever(&pool).await?;
+    if let Some(resposta) = envio.repetido(&mut transacao).await? {
+        return Ok(resposta);
+    }
     let conta = sqlx::query_as::<_, Conta>(
         "INSERT INTO fin_contas (nome, tipo, cor, saldo_inicial, arquivada) \
          VALUES ($1, $2, $3, $4, $5) \
@@ -601,9 +634,9 @@ async fn criar_conta(
     .bind(c.cor)
     .bind(c.saldo_inicial)
     .bind(c.arquivada)
-    .fetch_one(&pool)
+    .fetch_one(&mut *transacao)
     .await?;
-    Ok(Json(conta))
+    envio.concluir(transacao, conta).await
 }
 
 async fn atualizar_conta(
@@ -612,6 +645,14 @@ async fn atualizar_conta(
     Corpo(dados): Corpo<ContaDados>,
 ) -> Result<Json<Conta>, ErroApi> {
     let c = validar_conta(dados)?;
+    let mut transacao = escrever(&pool).await?;
+    recorrentes::travar_do_lugar(&mut transacao, Lugar::Conta(conta_id)).await?;
+    let arquivada: bool =
+        sqlx::query_scalar("SELECT arquivada FROM fin_contas WHERE id = $1 FOR UPDATE")
+            .bind(conta_id)
+            .fetch_optional(&mut *transacao)
+            .await?
+            .ok_or_else(|| ErroApi::nao_encontrado(NAO_EXISTE_CONTA))?;
     let conta = sqlx::query_as::<_, Conta>(
         "UPDATE fin_contas SET nome = $1, tipo = $2, cor = $3, saldo_inicial = $4, arquivada = $5 \
          WHERE id = $6 RETURNING id, nome, tipo, cor, saldo_inicial, arquivada",
@@ -622,9 +663,12 @@ async fn atualizar_conta(
     .bind(c.saldo_inicial)
     .bind(c.arquivada)
     .bind(conta_id)
-    .fetch_optional(&pool)
-    .await?
-    .ok_or_else(|| ErroApi::nao_encontrado(NAO_EXISTE_CONTA))?;
+    .fetch_one(&mut *transacao)
+    .await?;
+    if conta.arquivada != arquivada {
+        recorrentes::mudou_arquivo(&mut transacao, Lugar::Conta(conta_id), conta.arquivada).await?;
+    }
+    transacao.commit().await?;
     Ok(Json(conta))
 }
 
@@ -632,7 +676,7 @@ async fn deletar_conta(
     State(pool): State<PgPool>,
     Path(conta_id): Path<i32>,
 ) -> Result<Json<Value>, ErroApi> {
-    let mut transacao = pool.begin().await?;
+    let mut transacao = escrever(&pool).await?;
     let usada = sqlx::query(
         "SELECT 1 FROM fin_lancamentos WHERE conta_id = $1 OR conta_destino_id = $1 LIMIT 1",
     )
@@ -642,6 +686,11 @@ async fn deletar_conta(
     if usada.is_some() {
         return Err(ErroApi::ruim(
             "Essa conta tem lançamentos. Arquive a conta para escondê-la sem perder o histórico.",
+        ));
+    }
+    if recorrentes::usa_lugar(&mut transacao, Lugar::Conta(conta_id)).await? {
+        return Err(ErroApi::ruim(
+            "Essa conta é usada em um recorrente. Troque a conta dele antes de apagar.",
         ));
     }
     let apagou = sqlx::query("DELETE FROM fin_contas WHERE id = $1")
@@ -659,7 +708,7 @@ async fn deletar_conta(
 async fn listar_categorias(State(pool): State<PgPool>) -> Result<Json<Vec<Categoria>>, ErroApi> {
     let categorias = sqlx::query_as::<_, Categoria>(
         "SELECT id, nome, tipo, cor, icone, arquivada FROM fin_categorias \
-         ORDER BY tipo DESC, nome ASC, id ASC",
+         ORDER BY tipo DESC, nome COLLATE \"pt-BR-x-icu\" ASC, id ASC",
     )
     .fetch_all(&pool)
     .await?;
@@ -668,9 +717,14 @@ async fn listar_categorias(State(pool): State<PgPool>) -> Result<Json<Vec<Catego
 
 async fn criar_categoria(
     State(pool): State<PgPool>,
+    envio: Envio,
     Corpo(dados): Corpo<CategoriaDados>,
-) -> Result<Json<Categoria>, ErroApi> {
+) -> Result<Json<Value>, ErroApi> {
     let nome = validar_categoria(&dados)?;
+    let mut transacao = escrever(&pool).await?;
+    if let Some(resposta) = envio.repetido(&mut transacao).await? {
+        return Ok(resposta);
+    }
     let categoria = sqlx::query_as::<_, Categoria>(
         "INSERT INTO fin_categorias (nome, tipo, cor, icone, arquivada) \
          VALUES ($1, $2, $3, $4, $5) RETURNING id, nome, tipo, cor, icone, arquivada",
@@ -680,9 +734,9 @@ async fn criar_categoria(
     .bind(dados.cor)
     .bind(dados.icone)
     .bind(dados.arquivada)
-    .fetch_one(&pool)
+    .fetch_one(&mut *transacao)
     .await?;
-    Ok(Json(categoria))
+    envio.concluir(transacao, categoria).await
 }
 
 async fn atualizar_categoria(
@@ -691,14 +745,17 @@ async fn atualizar_categoria(
     Corpo(dados): Corpo<CategoriaDados>,
 ) -> Result<Json<Categoria>, ErroApi> {
     let nome = validar_categoria(&dados)?;
-    let mut transacao = pool.begin().await?;
+    let mut transacao = escrever(&pool).await?;
     let tipo_atual: String = sqlx::query_scalar("SELECT tipo FROM fin_categorias WHERE id = $1")
         .bind(categoria_id)
         .fetch_optional(&mut *transacao)
         .await?
         .ok_or_else(|| ErroApi::nao_encontrado(NAO_EXISTE_CATEGORIA))?;
     if tipo_atual != dados.tipo {
-        let usada = sqlx::query("SELECT 1 FROM fin_lancamentos WHERE categoria_id = $1 LIMIT 1")
+        let usada = sqlx::query(
+            "SELECT 1 FROM fin_lancamentos WHERE categoria_id = $1 \
+             UNION ALL SELECT 1 FROM fin_recorrentes WHERE categoria_id = $1 LIMIT 1",
+        )
             .bind(categoria_id)
             .fetch_optional(&mut *transacao)
             .await?;
@@ -744,6 +801,8 @@ async fn listar_lancamentos(
     Consulta(filtro): Consulta<FiltroMes>,
 ) -> Result<Json<Vec<Lancamento>>, ErroApi> {
     let (_, inicio, fim) = intervalo_do_mes(filtro.mes.as_deref())?;
+    let mut conexao = pool.acquire().await?;
+    gerar_previstos(&mut conexao, fim).await?;
     let sql = format!(
         "SELECT {COLUNAS_LANCAMENTO} FROM fin_lancamentos \
          WHERE data BETWEEN $1 AND $2 ORDER BY data DESC, id DESC"
@@ -751,7 +810,7 @@ async fn listar_lancamentos(
     let lancamentos = sqlx::query_as::<_, Lancamento>(&sql)
         .bind(inicio)
         .bind(fim)
-        .fetch_all(&pool)
+        .fetch_all(&mut *conexao)
         .await?;
     Ok(Json(lancamentos))
 }
@@ -767,13 +826,20 @@ async fn buscar_lancamento(conexao: &mut PgConnection, id: i32) -> Result<Lancam
 
 async fn criar_lancamento(
     State(pool): State<PgPool>,
+    envio: Envio,
     Corpo(dados): Corpo<LancamentoDados>,
-) -> Result<Json<Lancamento>, ErroApi> {
-    let mut transacao = pool.begin().await?;
+) -> Result<Json<Value>, ErroApi> {
+    let mut transacao = escrever(&pool).await?;
+    if let Some(resposta) = envio.repetido(&mut transacao).await? {
+        return Ok(resposta);
+    }
+    let repetir = dados.repetir;
     let l = validar_lancamento(&mut transacao, dados).await?;
-    let novo = inserir_lancamento(&mut transacao, l).await?;
-    transacao.commit().await?;
-    Ok(Json(novo))
+    let mut novo = inserir_lancamento(&mut transacao, l, &[]).await?;
+    if repetir {
+        recorrentes::repetir_lancamento(&mut transacao, &mut novo).await?;
+    }
+    envio.concluir(transacao, novo).await
 }
 
 async fn atualizar_lancamento(
@@ -781,7 +847,7 @@ async fn atualizar_lancamento(
     Path(lancamento_id): Path<i32>,
     Corpo(dados): Corpo<LancamentoDados>,
 ) -> Result<Json<Lancamento>, ErroApi> {
-    let mut transacao = pool.begin().await?;
+    let mut transacao = escrever(&pool).await?;
     let atual = buscar_lancamento(&mut transacao, lancamento_id).await?;
     if atual.meta_id.is_some() {
         return Err(ErroApi::ruim(
@@ -793,10 +859,22 @@ async fn atualizar_lancamento(
             "Pagamento de fatura não se edita. Apague e pague de novo pela fatura.",
         ));
     }
+    let repetir = dados.repetir && atual.recorrente_id.is_none();
     let l = validar_lancamento(&mut transacao, dados).await?;
+    if atual.recorrente_id.is_some() && l.parcelas > 1 {
+        return Err(ErroApi::ruim(
+            "Esse gasto se repete todo mês, então não dá para parcelar.",
+        ));
+    }
     if atual.cartao_id.is_some() || l.cartao.is_some() {
-        apagar_compra(&mut transacao, &atual).await?;
-        let novo = inserir_lancamento(&mut transacao, l).await?;
+        let vinculo = recorrentes::mes_do_lancamento(&mut transacao, atual.id).await?;
+        let ids = apagar_compra(&mut transacao, &atual).await?;
+        let mut novo = inserir_lancamento(&mut transacao, l, &ids).await?;
+        if let Some(vinculo) = vinculo {
+            recorrentes::religar(&mut transacao, vinculo, &mut novo).await?;
+        } else if repetir {
+            recorrentes::repetir_lancamento(&mut transacao, &mut novo).await?;
+        }
         transacao.commit().await?;
         return Ok(Json(novo));
     }
@@ -805,7 +883,7 @@ async fn atualizar_lancamento(
          categoria_id = $5, conta_id = $6, conta_destino_id = $7, pago = $8, observacao = $9 \
          WHERE id = $10 RETURNING {COLUNAS_LANCAMENTO}"
     );
-    let editado = sqlx::query_as::<_, Lancamento>(&sql)
+    let mut editado = sqlx::query_as::<_, Lancamento>(&sql)
         .bind(l.tipo)
         .bind(l.descricao)
         .bind(l.valor)
@@ -818,6 +896,9 @@ async fn atualizar_lancamento(
         .bind(lancamento_id)
         .fetch_one(&mut *transacao)
         .await?;
+    if repetir {
+        recorrentes::repetir_lancamento(&mut transacao, &mut editado).await?;
+    }
     transacao.commit().await?;
     Ok(Json(editado))
 }
@@ -828,11 +909,11 @@ async fn pagar_lancamento(
     Corpo(dados): Corpo<PagarDados>,
 ) -> Result<Json<Lancamento>, ErroApi> {
     let valor = dados.valor.map(valor_positivo).transpose()?;
-    let mut transacao = pool.begin().await?;
+    let mut transacao = escrever(&pool).await?;
     let atual = buscar_lancamento(&mut transacao, lancamento_id).await?;
     if atual.cartao_id.is_some() {
         return Err(ErroApi::ruim(
-            "Compras no cartão e pagamentos de fatura não ficam previstos. Pague pela fatura.",
+            "Compras no cartão se confirmam sozinhas na data. Pague pela fatura.",
         ));
     }
     let sql = format!(
@@ -854,7 +935,7 @@ async fn deletar_lancamento(
     State(pool): State<PgPool>,
     Path(lancamento_id): Path<i32>,
 ) -> Result<Json<Value>, ErroApi> {
-    let mut transacao = pool.begin().await?;
+    let mut transacao = escrever(&pool).await?;
     let metas: Vec<Option<i32>> = sqlx::query_scalar(
         "DELETE FROM fin_lancamentos WHERE id = $1 OR (grupo_parcela IS NOT NULL AND \
          grupo_parcela = (SELECT grupo_parcela FROM fin_lancamentos WHERE id = $1)) \
@@ -891,6 +972,7 @@ struct SaldoConta {
     cor: String,
     saldo: f64,
     saldo_previsto: f64,
+    dia_a_dia: bool,
 }
 
 #[derive(FromRow, Default)]
@@ -899,6 +981,7 @@ struct Totais {
     saiu: i64,
     a_receber: i64,
     a_pagar: i64,
+    a_pagar_no_cartao: i64,
 }
 
 #[derive(Serialize, FromRow)]
@@ -914,6 +997,49 @@ struct GastoCategoria {
 }
 
 #[derive(Serialize)]
+struct FaturaDoLivre {
+    cartao_id: i32,
+    nome: String,
+    #[serde(serialize_with = "ser_reais")]
+    valor: i64,
+}
+
+#[derive(Serialize)]
+struct Livre {
+    #[serde(serialize_with = "ser_reais")]
+    disponivel: i64,
+    #[serde(serialize_with = "ser_reais")]
+    por_dia: i64,
+    dias: i64,
+    ate: NaiveDate,
+    #[serde(serialize_with = "ser_reais")]
+    em_contas: i64,
+    #[serde(serialize_with = "ser_reais")]
+    previstos: i64,
+    faturas: Vec<FaturaDoLivre>,
+    #[serde(serialize_with = "ser_reais")]
+    metas: i64,
+    #[serde(serialize_with = "ser_reais")]
+    a_receber: i64,
+}
+
+#[derive(Serialize)]
+struct Ritmo {
+    atual: Vec<f64>,
+    anterior: Vec<f64>,
+}
+
+#[derive(Serialize)]
+struct Comparacao {
+    ate: NaiveDate,
+    parcial: bool,
+    entrou: f64,
+    saiu: f64,
+    entrou_antes: f64,
+    saiu_antes: f64,
+}
+
+#[derive(Serialize)]
 struct Resumo {
     mes: String,
     contas: Vec<SaldoConta>,
@@ -924,26 +1050,173 @@ struct Resumo {
     resultado: f64,
     a_receber: f64,
     a_pagar: f64,
-    anterior: Value,
+    comparacao: Option<Comparacao>,
+    livre: Option<Livre>,
+    ritmo: Ritmo,
     por_categoria: Vec<GastoCategoria>,
     pendentes: Vec<Lancamento>,
     cartoes: Vec<ResumoCartao>,
 }
 
-async fn totais(pool: &PgPool, inicio: NaiveDate, fim: NaiveDate) -> Result<Totais, ErroApi> {
+/// Totais de cada período, na mesma ordem, com uma consulta só.
+async fn totais_dos_periodos(
+    conexao: &mut PgConnection,
+    periodos: &[(NaiveDate, NaiveDate)],
+) -> Result<Vec<Totais>, ErroApi> {
+    let (inicios, fins): (Vec<NaiveDate>, Vec<NaiveDate>) = periodos.iter().copied().unzip();
     let totais = sqlx::query_as::<_, Totais>(
         "SELECT \
-         COALESCE(SUM(valor) FILTER (WHERE tipo = 'entrada' AND pago), 0)::BIGINT AS entrou, \
-         COALESCE(SUM(valor) FILTER (WHERE tipo = 'saida' AND pago), 0)::BIGINT AS saiu, \
-         COALESCE(SUM(valor) FILTER (WHERE tipo = 'entrada' AND NOT pago), 0)::BIGINT AS a_receber, \
-         COALESCE(SUM(valor) FILTER (WHERE tipo = 'saida' AND NOT pago), 0)::BIGINT AS a_pagar \
-         FROM fin_lancamentos WHERE data BETWEEN $1 AND $2",
+         COALESCE(SUM(l.valor) FILTER (WHERE l.tipo = 'entrada' AND l.pago), 0)::BIGINT AS entrou, \
+         COALESCE(SUM(l.valor) FILTER (WHERE l.tipo = 'saida' AND l.pago), 0)::BIGINT AS saiu, \
+         COALESCE(SUM(l.valor) FILTER (WHERE l.tipo = 'entrada' AND NOT l.pago), 0)::BIGINT AS a_receber, \
+         COALESCE(SUM(l.valor) FILTER (WHERE l.tipo = 'saida' AND NOT l.pago), 0)::BIGINT AS a_pagar, \
+         COALESCE(SUM(l.valor) FILTER (WHERE l.tipo = 'saida' AND NOT l.pago AND l.cartao_id IS NOT NULL), 0)::BIGINT \
+             AS a_pagar_no_cartao \
+         FROM UNNEST($1::DATE[], $2::DATE[]) WITH ORDINALITY AS p(inicio, fim, posicao) \
+         LEFT JOIN fin_lancamentos l ON l.data BETWEEN p.inicio AND p.fim \
+         GROUP BY p.posicao ORDER BY p.posicao",
+    )
+    .bind(inicios)
+    .bind(fins)
+    .fetch_all(conexao)
+    .await?;
+    Ok(totais)
+}
+
+fn e_dia_a_dia(tipo: &str) -> bool {
+    TIPOS_DIA_A_DIA.contains(&tipo)
+}
+
+async fn gastos_por_dia(
+    conexao: &mut PgConnection,
+    inicio: NaiveDate,
+    fim: NaiveDate,
+) -> Result<Vec<(NaiveDate, i64)>, ErroApi> {
+    let gastos = sqlx::query_as(
+        "SELECT data, SUM(valor)::BIGINT FROM fin_lancamentos \
+         WHERE tipo = 'saida' AND pago AND data BETWEEN $1 AND $2 GROUP BY data ORDER BY data",
     )
     .bind(inicio)
     .bind(fim)
-    .fetch_one(pool)
+    .fetch_all(conexao)
     .await?;
-    Ok(totais)
+    Ok(gastos)
+}
+
+fn acumular(gastos: &[(NaiveDate, i64)], inicio: NaiveDate, fim: NaiveDate) -> Vec<f64> {
+    let mut gastos = gastos.iter().skip_while(|(data, _)| *data < inicio).peekable();
+    let mut soma = 0;
+    inicio
+        .iter_days()
+        .take_while(|dia| *dia <= fim)
+        .map(|dia| {
+            while let Some((_, valor)) = gastos.next_if(|(data, _)| *data == dia) {
+                soma += valor;
+            }
+            reais(soma)
+        })
+        .collect()
+}
+
+async fn calcular_livre(
+    conexao: &mut PgConnection,
+    linhas: &[SaldoLinha],
+    cartoes: &[ResumoCartao],
+    hoje: NaiveDate,
+    fim: NaiveDate,
+) -> Result<Option<Livre>, ErroApi> {
+    let ids: Vec<i32> = linhas
+        .iter()
+        .filter(|l| e_dia_a_dia(&l.tipo))
+        .map(|l| l.id)
+        .collect();
+    if ids.is_empty() {
+        return Ok(None);
+    }
+    let em_contas: i64 = linhas
+        .iter()
+        .filter(|l| e_dia_a_dia(&l.tipo))
+        .map(|l| l.saldo)
+        .sum();
+    let guardado: i64 = linhas
+        .iter()
+        .filter(|l| !e_dia_a_dia(&l.tipo))
+        .map(|l| l.saldo.max(0))
+        .sum();
+
+    let ids_cartoes: Vec<i32> = cartoes.iter().map(|c| c.id).collect();
+    let ultimas_faturas: Vec<&str> = cartoes.iter().map(|c| c.ultima_fatura.as_str()).collect();
+    let (previstos, a_receber): (i64, i64) = sqlx::query_as(
+        "SELECT \
+         COALESCE(SUM(valor) FILTER (WHERE tipo <> 'entrada' AND conta_id = ANY($1) \
+             AND (conta_destino_id IS NULL OR conta_destino_id <> ALL($1))), 0)::BIGINT, \
+         COALESCE(SUM(valor) FILTER (WHERE tipo = 'entrada' AND conta_id = ANY($1)), 0)::BIGINT \
+         FROM fin_lancamentos WHERE NOT (pago AND data <= $2) \
+         AND (data <= $3 OR (tipo = 'pagamento_fatura' AND EXISTS ( \
+             SELECT 1 FROM UNNEST($4::INT[], $5::TEXT[]) AS u(cartao, ultima) \
+             WHERE u.cartao = cartao_id AND fatura_mes <= u.ultima)))",
+    )
+    .bind(&ids)
+    .bind(hoje)
+    .bind(fim)
+    .bind(&ids_cartoes)
+    .bind(&ultimas_faturas)
+    .fetch_one(&mut *conexao)
+    .await?;
+
+    let faturas: Vec<FaturaDoLivre> = cartoes
+        .iter()
+        .filter(|c| {
+            c.conta_pagamento_id
+                .is_none_or(|id| ids.contains(&id) || !linhas.iter().any(|l| l.id == id))
+        })
+        .map(|c| FaturaDoLivre {
+            cartao_id: c.id,
+            nome: c.nome.clone(),
+            valor: c.em_aberto.iter().map(|f| f.restante.max(0) + f.previsto).sum(),
+        })
+        .filter(|f| f.valor > 0)
+        .collect();
+
+    let reservas: Vec<(Option<i32>, i64)> = sqlx::query_as(
+        "SELECT m.conta_id, SUM(mv.valor)::BIGINT FROM fin_metas m \
+         JOIN fin_metas_movimentos mv ON mv.meta_id = m.id AND mv.data <= $1 \
+         WHERE m.concluida_em IS NULL GROUP BY m.id, m.conta_id HAVING SUM(mv.valor) > 0",
+    )
+    .bind(hoje)
+    .fetch_all(conexao)
+    .await?;
+    let no_dia_a_dia: i64 = reservas
+        .iter()
+        .filter(|(conta, _)| conta.is_some_and(|id| ids.contains(&id)))
+        .map(|(_, valor)| valor)
+        .sum();
+    let nas_guardadas: i64 = reservas
+        .iter()
+        .filter(|(conta, _)| conta.is_some_and(|id| !ids.contains(&id)))
+        .map(|(_, valor)| valor)
+        .sum();
+    let sem_conta: i64 = reservas
+        .iter()
+        .filter(|(conta, _)| conta.is_none())
+        .map(|(_, valor)| valor)
+        .sum();
+    let folga = (guardado - nas_guardadas).max(0);
+    let metas = no_dia_a_dia + (sem_conta - folga).max(0);
+
+    let disponivel = em_contas - previstos - faturas.iter().map(|f| f.valor).sum::<i64>();
+    let dias = (fim - hoje).num_days() + 1;
+    Ok(Some(Livre {
+        disponivel,
+        por_dia: disponivel.max(0) / dias.max(1),
+        dias,
+        ate: fim,
+        em_contas,
+        previstos,
+        faturas,
+        metas,
+        a_receber,
+    }))
 }
 
 async fn resumo(
@@ -953,9 +1226,10 @@ async fn resumo(
     let (mes, inicio, fim) = intervalo_do_mes(filtro.mes.as_deref())?;
     let hoje = Local::now().date_naive();
     let corte = fim.min(hoje);
+    let mut conexao = pool.acquire().await?;
+    gerar_previstos(&mut conexao, fim).await?;
 
-    // Saldo realizado até hoje (ou até o fim de um mês passado) e previsto até o fim do mês.
-    let linhas = sqlx::query_as::<_, SaldoLinha>(
+    let mut linhas = sqlx::query_as::<_, SaldoLinha>(
         "SELECT c.id, c.nome, c.tipo, c.cor, \
          (c.saldo_inicial + COALESCE(SUM(m.efeito) FILTER (WHERE m.pago AND m.data <= $1), 0))::BIGINT AS saldo, \
          (c.saldo_inicial + COALESCE(SUM(m.efeito) FILTER (WHERE m.data <= $2), 0))::BIGINT AS saldo_previsto \
@@ -972,12 +1246,10 @@ async fn resumo(
     )
     .bind(corte)
     .bind(fim)
-    .fetch_all(&pool)
+    .fetch_all(&mut *conexao)
     .await?;
 
-    let mut linhas = linhas;
-    let mut conexao = pool.acquire().await?;
-    let cartoes = resumo_cartoes(&mut conexao, inicio, hoje).await?;
+    let cartoes = resumo_cartoes(&mut conexao, inicio, fim, hoje).await?;
     let mut faturas_sem_conta = 0;
     for cartao in &cartoes {
         match cartao
@@ -993,9 +1265,16 @@ async fn resumo(
     let saldo_total: i64 = linhas.iter().map(|l| l.saldo).sum();
     let saldo_previsto: i64 =
         linhas.iter().map(|l| l.saldo_previsto).sum::<i64>() - faturas_sem_conta;
+    let mes_corrente = inicio <= hoje && hoje <= fim;
+    let livre = if mes_corrente {
+        calcular_livre(&mut conexao, &linhas, &cartoes, hoje, fim).await?
+    } else {
+        None
+    };
     let contas = linhas
         .into_iter()
         .map(|l| SaldoConta {
+            dia_a_dia: e_dia_a_dia(&l.tipo),
             id: l.id,
             nome: l.nome,
             tipo: l.tipo,
@@ -1005,10 +1284,35 @@ async fn resumo(
         })
         .collect();
 
-    let do_mes = totais(&pool, inicio, fim).await?;
     let fim_anterior = inicio.pred_opt().unwrap_or(inicio);
     let inicio_anterior = fim_anterior.with_day(1).unwrap_or(fim_anterior);
-    let anterior = totais(&pool, inicio_anterior, fim_anterior).await?;
+    let parcial = hoje <= fim;
+    let ate = if parcial {
+        no_dia(inicio_anterior, corte.day())
+    } else {
+        fim_anterior
+    };
+    let mut periodos = totais_dos_periodos(
+        &mut conexao,
+        &[(inicio, fim), (inicio, corte), (inicio_anterior, ate)],
+    )
+    .await?
+    .into_iter();
+    let mut proximo = || periodos.next().unwrap_or_default();
+    let (do_mes, agora, antes) = (proximo(), proximo(), proximo());
+    let comparacao = (inicio <= hoje).then(|| Comparacao {
+        ate,
+        parcial,
+        entrou: reais(agora.entrou),
+        saiu: reais(agora.saiu),
+        entrou_antes: reais(antes.entrou),
+        saiu_antes: reais(antes.saiu),
+    });
+    let gastos = gastos_por_dia(&mut conexao, inicio_anterior, corte.max(fim_anterior)).await?;
+    let ritmo = Ritmo {
+        atual: acumular(&gastos, inicio, corte),
+        anterior: acumular(&gastos, inicio_anterior, fim_anterior),
+    };
 
     let por_categoria = sqlx::query_as::<_, GastoCategoria>(
         "SELECT l.categoria_id, c.nome, c.cor, c.icone, SUM(l.valor)::BIGINT AS total, \
@@ -1023,16 +1327,16 @@ async fn resumo(
     .bind(inicio)
     .bind(fim)
     .bind(&mes)
-    .fetch_all(&pool)
+    .fetch_all(&mut *conexao)
     .await?;
 
     let sql = format!(
         "SELECT {COLUNAS_LANCAMENTO} FROM fin_lancamentos \
-         WHERE NOT pago AND data <= $1 ORDER BY data ASC, id ASC LIMIT 30"
+         WHERE NOT pago AND cartao_id IS NULL AND data <= $1 ORDER BY data ASC, id ASC LIMIT 200"
     );
     let pendentes = sqlx::query_as::<_, Lancamento>(&sql)
         .bind(fim)
-        .fetch_all(&pool)
+        .fetch_all(&mut *conexao)
         .await?;
 
     Ok(Json(Resumo {
@@ -1044,11 +1348,10 @@ async fn resumo(
         saiu: reais(do_mes.saiu),
         resultado: reais(do_mes.entrou - do_mes.saiu),
         a_receber: reais(do_mes.a_receber),
-        a_pagar: reais(do_mes.a_pagar + faturas_a_pagar),
-        anterior: json!({
-            "entrou": reais(anterior.entrou),
-            "saiu": reais(anterior.saiu),
-        }),
+        a_pagar: reais(do_mes.a_pagar - do_mes.a_pagar_no_cartao + faturas_a_pagar),
+        comparacao,
+        livre,
+        ritmo,
         por_categoria,
         pendentes,
         cartoes,
@@ -1199,9 +1502,13 @@ async fn listar_metas(State(pool): State<PgPool>) -> Result<Json<Vec<Meta>>, Err
 
 async fn criar_meta(
     State(pool): State<PgPool>,
+    envio: Envio,
     Corpo(dados): Corpo<MetaDados>,
-) -> Result<Json<Meta>, ErroApi> {
-    let mut transacao = pool.begin().await?;
+) -> Result<Json<Value>, ErroApi> {
+    let mut transacao = escrever(&pool).await?;
+    if let Some(resposta) = envio.repetido(&mut transacao).await? {
+        return Ok(resposta);
+    }
     let m = validar_meta(&mut transacao, dados).await?;
     let id: i32 = sqlx::query_scalar(
         "INSERT INTO fin_metas (titulo, valor_alvo, prazo, conta_id, cor, icone) \
@@ -1226,8 +1533,7 @@ async fn criar_meta(
     }
     atualizar_conclusao(&mut transacao, id).await?;
     let meta = buscar_meta(&mut transacao, id).await?;
-    transacao.commit().await?;
-    Ok(Json(meta))
+    envio.concluir(transacao, meta).await
 }
 
 async fn atualizar_meta(
@@ -1235,7 +1541,7 @@ async fn atualizar_meta(
     Path(meta_id): Path<i32>,
     Corpo(dados): Corpo<MetaDados>,
 ) -> Result<Json<Meta>, ErroApi> {
-    let mut transacao = pool.begin().await?;
+    let mut transacao = escrever(&pool).await?;
     let m = validar_meta(&mut transacao, dados).await?;
     let mudou = sqlx::query(
         "UPDATE fin_metas SET titulo = $1, valor_alvo = $2, prazo = $3, conta_id = $4, \
@@ -1315,8 +1621,9 @@ async fn listar_movimentos(
 async fn criar_movimento(
     State(pool): State<PgPool>,
     Path(meta_id): Path<i32>,
+    envio: Envio,
     Corpo(dados): Corpo<MovimentoDados>,
-) -> Result<Json<Meta>, ErroApi> {
+) -> Result<Json<Value>, ErroApi> {
     let guardar = match dados.tipo.as_str() {
         "guardar" => true,
         "retirar" => false,
@@ -1325,7 +1632,10 @@ async fn criar_movimento(
     let valor = valor_positivo(dados.valor)?;
     let data = dados.data.unwrap_or_else(|| Local::now().date_naive());
 
-    let mut transacao = pool.begin().await?;
+    let mut transacao = escrever(&pool).await?;
+    if let Some(resposta) = envio.repetido(&mut transacao).await? {
+        return Ok(resposta);
+    }
     sqlx::query("SELECT 1 FROM fin_metas WHERE id = $1 FOR UPDATE")
         .bind(meta_id)
         .execute(&mut *transacao)
@@ -1384,8 +1694,7 @@ async fn criar_movimento(
     .await?;
     atualizar_conclusao(&mut transacao, meta_id).await?;
     let meta = buscar_meta(&mut transacao, meta_id).await?;
-    transacao.commit().await?;
-    Ok(Json(meta))
+    envio.concluir(transacao, meta).await
 }
 
 #[derive(FromRow)]
@@ -1399,7 +1708,7 @@ async fn deletar_movimento(
     State(pool): State<PgPool>,
     Path(movimento_id): Path<i32>,
 ) -> Result<Json<Meta>, ErroApi> {
-    let mut transacao = pool.begin().await?;
+    let mut transacao = escrever(&pool).await?;
     let mov = sqlx::query_as::<_, MovimentoAtual>(
         "SELECT meta_id, valor, lancamento_id FROM fin_metas_movimentos WHERE id = $1",
     )
@@ -1560,10 +1869,14 @@ async fn listar_cartoes(State(pool): State<PgPool>) -> Result<Json<Vec<Cartao>>,
 
 async fn criar_cartao(
     State(pool): State<PgPool>,
+    envio: Envio,
     Corpo(dados): Corpo<CartaoDados>,
-) -> Result<Json<Cartao>, ErroApi> {
-    let mut conexao = pool.acquire().await?;
-    let c = validar_cartao(&mut conexao, dados).await?;
+) -> Result<Json<Value>, ErroApi> {
+    let mut transacao = escrever(&pool).await?;
+    if let Some(resposta) = envio.repetido(&mut transacao).await? {
+        return Ok(resposta);
+    }
+    let c = validar_cartao(&mut transacao, dados).await?;
     let sql = format!(
         "INSERT INTO fin_cartoes \
          (nome, cor, limite, dia_fechamento, dia_vencimento, conta_pagamento_id, arquivado) \
@@ -1577,9 +1890,9 @@ async fn criar_cartao(
         .bind(c.dia_vencimento)
         .bind(c.conta_pagamento_id)
         .bind(c.arquivado)
-        .fetch_one(&mut *conexao)
+        .fetch_one(&mut *transacao)
         .await?;
-    Ok(Json(cartao))
+    envio.concluir(transacao, cartao).await
 }
 
 async fn atualizar_cartao(
@@ -1587,7 +1900,8 @@ async fn atualizar_cartao(
     Path(cartao_id): Path<i32>,
     Corpo(dados): Corpo<CartaoDados>,
 ) -> Result<Json<Cartao>, ErroApi> {
-    let mut transacao = pool.begin().await?;
+    let mut transacao = escrever(&pool).await?;
+    recorrentes::travar_do_lugar(&mut transacao, Lugar::Cartao(cartao_id)).await?;
     let atual = buscar_cartao(&mut transacao, cartao_id).await?;
     let c = validar_cartao(&mut transacao, dados).await?;
     let sql = format!(
@@ -1610,6 +1924,10 @@ async fn atualizar_cartao(
     if atual.dia_fechamento != cartao.dia_fechamento || atual.dia_vencimento != cartao.dia_vencimento {
         recalcular_faturas(&mut transacao, &cartao).await?;
     }
+    if atual.arquivado != cartao.arquivado {
+        recorrentes::mudou_arquivo(&mut transacao, Lugar::Cartao(cartao_id), cartao.arquivado)
+            .await?;
+    }
     transacao.commit().await?;
     Ok(Json(cartao))
 }
@@ -1631,7 +1949,7 @@ async fn recalcular_faturas(conexao: &mut PgConnection, cartao: &Cartao) -> Resu
         .to_string();
     let compras = sqlx::query_as::<_, ParcelaAberta>(
         "SELECT id, data, parcela_num, grupo_parcela FROM fin_lancamentos \
-         WHERE cartao_id = $1 AND tipo = 'saida' AND fatura_mes >= $2",
+         WHERE cartao_id = $1 AND tipo = 'saida' AND (fatura_mes >= $2 OR NOT pago)",
     )
     .bind(cartao.id)
     .bind(&aberta)
@@ -1664,7 +1982,7 @@ async fn deletar_cartao(
     State(pool): State<PgPool>,
     Path(cartao_id): Path<i32>,
 ) -> Result<Json<Value>, ErroApi> {
-    let mut transacao = pool.begin().await?;
+    let mut transacao = escrever(&pool).await?;
     let usado = sqlx::query("SELECT 1 FROM fin_lancamentos WHERE cartao_id = $1 LIMIT 1")
         .bind(cartao_id)
         .fetch_optional(&mut *transacao)
@@ -1672,6 +1990,11 @@ async fn deletar_cartao(
     if usado.is_some() {
         return Err(ErroApi::ruim(
             "Esse cartão tem compras. Arquive o cartão para escondê-lo sem perder o histórico.",
+        ));
+    }
+    if recorrentes::usa_lugar(&mut transacao, Lugar::Cartao(cartao_id)).await? {
+        return Err(ErroApi::ruim(
+            "Esse cartão é usado em um recorrente. Troque o cartão dele antes de apagar.",
         ));
     }
     let apagou = sqlx::query("DELETE FROM fin_cartoes WHERE id = $1")
@@ -1688,23 +2011,35 @@ async fn deletar_cartao(
 
 #[derive(FromRow)]
 struct TotalFatura {
+    cartao_id: i32,
     fatura_mes: String,
     total: i64,
     pago: i64,
+    previsto: i64,
+}
+
+impl TotalFatura {
+    fn falta(&self) -> i64 {
+        (self.total - self.pago).max(0) + self.previsto
+    }
 }
 
 async fn totais_das_faturas(
     conexao: &mut PgConnection,
-    cartao_id: i32,
+    cartoes: &[i32],
+    previstos_ate: Option<NaiveDate>,
 ) -> Result<Vec<TotalFatura>, ErroApi> {
     let totais = sqlx::query_as::<_, TotalFatura>(
-        "SELECT fatura_mes, \
-         COALESCE(SUM(valor) FILTER (WHERE tipo = 'saida'), 0)::BIGINT AS total, \
-         COALESCE(SUM(valor) FILTER (WHERE tipo = 'pagamento_fatura'), 0)::BIGINT AS pago \
-         FROM fin_lancamentos WHERE cartao_id = $1 AND fatura_mes IS NOT NULL \
-         GROUP BY fatura_mes ORDER BY fatura_mes",
+        "SELECT cartao_id, fatura_mes, \
+         COALESCE(SUM(valor) FILTER (WHERE tipo = 'saida' AND pago), 0)::BIGINT AS total, \
+         COALESCE(SUM(valor) FILTER (WHERE tipo = 'pagamento_fatura'), 0)::BIGINT AS pago, \
+         COALESCE(SUM(valor) FILTER (WHERE tipo = 'saida' AND NOT pago \
+             AND ($2::DATE IS NULL OR data <= $2)), 0)::BIGINT AS previsto \
+         FROM fin_lancamentos WHERE cartao_id = ANY($1) AND fatura_mes IS NOT NULL \
+         GROUP BY cartao_id, fatura_mes ORDER BY cartao_id, fatura_mes",
     )
-    .bind(cartao_id)
+    .bind(cartoes)
+    .bind(previstos_ate)
     .fetch_all(conexao)
     .await?;
     Ok(totais)
@@ -1721,19 +2056,27 @@ struct Fatura {
     pago: i64,
     #[serde(serialize_with = "ser_reais")]
     restante: i64,
+    #[serde(serialize_with = "ser_reais")]
+    previsto: i64,
     status: &'static str,
 }
 
-fn montar_fatura(cartao: &Cartao, mes: NaiveDate, total: i64, pago: i64, hoje: NaiveDate) -> Fatura {
+fn montar_fatura(
+    cartao: &Cartao,
+    mes: NaiveDate,
+    valores: Option<&TotalFatura>,
+    hoje: NaiveDate,
+) -> Fatura {
+    let (total, pago, previsto) = valores.map_or((0, 0, 0), |v| (v.total, v.pago, v.previsto));
     let (fechamento, vencimento) = datas_da_fatura(
         mes,
         cartao.dia_fechamento as u32,
         cartao.dia_vencimento as u32,
     );
     let restante = total - pago;
-    let status = if total <= 0 && pago <= 0 {
+    let status = if total <= 0 && pago <= 0 && previsto <= 0 {
         "vazia"
-    } else if restante <= 0 {
+    } else if restante <= 0 && previsto <= 0 {
         "paga"
     } else if hoje < fechamento {
         "aberta"
@@ -1749,6 +2092,7 @@ fn montar_fatura(cartao: &Cartao, mes: NaiveDate, total: i64, pago: i64, hoje: N
         total,
         pago,
         restante,
+        previsto,
         status,
     }
 }
@@ -1757,9 +2101,9 @@ fn inicio_do_mes(chave: &str) -> Option<NaiveDate> {
     NaiveDate::parse_from_str(&format!("{chave}-01"), "%Y-%m-%d").ok()
 }
 
-fn usado_no_limite(totais: &[TotalFatura]) -> i64 {
+fn usado_no_limite<'a>(totais: impl IntoIterator<Item = &'a TotalFatura>) -> i64 {
     totais
-        .iter()
+        .into_iter()
         .map(|t| t.total - t.pago)
         .sum::<i64>()
         .max(0)
@@ -1780,6 +2124,9 @@ struct ResumoCartao {
     fatura: Fatura,
     #[serde(serialize_with = "ser_reais")]
     atrasado: i64,
+    em_aberto: Vec<Fatura>,
+    #[serde(skip)]
+    ultima_fatura: String,
     #[serde(skip)]
     a_pagar: i64,
 }
@@ -1787,28 +2134,66 @@ struct ResumoCartao {
 async fn resumo_cartoes(
     conexao: &mut PgConnection,
     mes: NaiveDate,
+    fim: NaiveDate,
     hoje: NaiveDate,
 ) -> Result<Vec<ResumoCartao>, ErroApi> {
-    let sql = format!("SELECT {COLUNAS_CARTAO} FROM fin_cartoes WHERE NOT arquivado ORDER BY id");
+    let sql = format!("SELECT {COLUNAS_CARTAO} FROM fin_cartoes ORDER BY id");
     let cartoes = sqlx::query_as::<_, Cartao>(&sql)
         .fetch_all(&mut *conexao)
         .await?;
     let chave = mes.format("%Y-%m").to_string();
+    let ids: Vec<i32> = cartoes.iter().map(|c| c.id).collect();
+    let de_todos = totais_das_faturas(conexao, &ids, Some(fim)).await?;
     let mut resumo = Vec::with_capacity(cartoes.len());
     for cartao in cartoes {
-        let totais = totais_das_faturas(conexao, cartao.id).await?;
-        let usado = usado_no_limite(&totais);
+        let totais: Vec<&TotalFatura> =
+            de_todos.iter().filter(|t| t.cartao_id == cartao.id).collect();
+        let usado = usado_no_limite(totais.iter().copied());
         let atrasado: i64 = totais
             .iter()
             .filter(|t| t.fatura_mes < chave)
             .map(|t| (t.total - t.pago).max(0))
             .sum();
-        let (total, pago) = totais
+        let previsto_antes: i64 = totais
             .iter()
-            .find(|t| t.fatura_mes == chave)
-            .map(|t| (t.total, t.pago))
-            .unwrap_or((0, 0));
-        let fatura = montar_fatura(&cartao, mes, total, pago, hoje);
+            .filter(|t| t.fatura_mes < chave)
+            .map(|t| t.previsto)
+            .sum();
+        let do_mes = totais.iter().copied().find(|t| t.fatura_mes == chave);
+        let fatura = montar_fatura(&cartao, mes, do_mes, hoje);
+        let mes_atual = hoje.format("%Y-%m").to_string() == chave;
+        let ultima = if mes_atual {
+            mes_da_fatura(
+                hoje,
+                cartao.dia_fechamento as u32,
+                cartao.dia_vencimento as u32,
+            )
+            .format("%Y-%m")
+            .to_string()
+        } else {
+            chave.clone()
+        };
+        let em_aberto: Vec<Fatura> = totais
+            .iter()
+            .filter_map(|t| {
+                let m = inicio_do_mes(&t.fatura_mes)?;
+                if t.fatura_mes <= ultima {
+                    return (t.falta() > 0).then(|| montar_fatura(&cartao, m, Some(t), hoje));
+                }
+                let so_previsto = TotalFatura {
+                    cartao_id: cartao.id,
+                    fatura_mes: t.fatura_mes.clone(),
+                    total: 0,
+                    pago: 0,
+                    previsto: t.previsto,
+                };
+                (mes_atual && t.previsto > 0)
+                    .then(|| montar_fatura(&cartao, m, Some(&so_previsto), hoje))
+            })
+            .collect();
+        if cartao.arquivado && em_aberto.is_empty() {
+            continue;
+        }
         resumo.push(ResumoCartao {
             id: cartao.id,
             nome: cartao.nome,
@@ -1817,9 +2202,11 @@ async fn resumo_cartoes(
             usado,
             disponivel: cartao.limite - usado,
             conta_pagamento_id: cartao.conta_pagamento_id,
-            a_pagar: fatura.restante.max(0) + atrasado,
+            a_pagar: do_mes.map_or(0, TotalFatura::falta) + atrasado + previsto_antes,
             fatura,
             atrasado,
+            em_aberto,
+            ultima_fatura: ultima,
         });
     }
     Ok(resumo)
@@ -1858,8 +2245,9 @@ async fn ver_fatura(
     };
     let chave = mes.format("%Y-%m").to_string();
     let chave_aberta = aberta.format("%Y-%m").to_string();
+    gerar_previstos(&mut conexao, mes.max(aberta)).await?;
 
-    let totais = totais_das_faturas(&mut conexao, cartao_id).await?;
+    let totais = totais_das_faturas(&mut conexao, &[cartao_id], None).await?;
     let mut chaves: Vec<String> = totais.iter().map(|t| t.fatura_mes.clone()).collect();
     chaves.push(chave.clone());
     chaves.push(chave_aberta.clone());
@@ -1869,19 +2257,15 @@ async fn ver_fatura(
         .iter()
         .filter_map(|k| {
             let inicio = inicio_do_mes(k)?;
-            let (total, pago) = totais
-                .iter()
-                .find(|t| &t.fatura_mes == k)
-                .map(|t| (t.total, t.pago))
-                .unwrap_or((0, 0));
-            Some(montar_fatura(&cartao, inicio, total, pago, hoje))
+            let valores = totais.iter().find(|t| &t.fatura_mes == k);
+            Some(montar_fatura(&cartao, inicio, valores, hoje))
         })
         .collect();
     let fatura = faturas
         .iter()
         .find(|f| f.mes == chave)
         .cloned()
-        .unwrap_or_else(|| montar_fatura(&cartao, mes, 0, 0, hoje));
+        .unwrap_or_else(|| montar_fatura(&cartao, mes, None, hoje));
 
     let sql = format!(
         "SELECT {COLUNAS_LANCAMENTO} FROM fin_lancamentos \
@@ -1924,13 +2308,17 @@ struct PagarFaturaDados {
 async fn pagar_fatura(
     State(pool): State<PgPool>,
     Path(cartao_id): Path<i32>,
+    envio: Envio,
     Corpo(dados): Corpo<PagarFaturaDados>,
-) -> Result<Json<Lancamento>, ErroApi> {
+) -> Result<Json<Value>, ErroApi> {
     let (chave, inicio, _) = intervalo_do_mes(Some(&dados.mes))?;
     let valor = valor_positivo(dados.valor)?;
     let data = dados.data.unwrap_or_else(|| Local::now().date_naive());
 
-    let mut transacao = pool.begin().await?;
+    let mut transacao = escrever(&pool).await?;
+    if let Some(resposta) = envio.repetido(&mut transacao).await? {
+        return Ok(resposta);
+    }
     sqlx::query("SELECT 1 FROM fin_cartoes WHERE id = $1 FOR UPDATE")
         .bind(cartao_id)
         .execute(&mut *transacao)
@@ -1944,7 +2332,7 @@ async fn pagar_fatura(
 
     let (total, pago): (i64, i64) = sqlx::query_as(
         "SELECT \
-         COALESCE(SUM(valor) FILTER (WHERE tipo = 'saida'), 0)::BIGINT, \
+         COALESCE(SUM(valor) FILTER (WHERE tipo = 'saida' AND pago), 0)::BIGINT, \
          COALESCE(SUM(valor) FILTER (WHERE tipo = 'pagamento_fatura'), 0)::BIGINT \
          FROM fin_lancamentos WHERE cartao_id = $1 AND fatura_mes = $2",
     )
@@ -1977,8 +2365,7 @@ async fn pagar_fatura(
         .bind(&chave)
         .fetch_one(&mut *transacao)
         .await?;
-    transacao.commit().await?;
-    Ok(Json(pagamento))
+    envio.concluir(transacao, pagamento).await
 }
 
 #[derive(Serialize, FromRow)]
@@ -2037,6 +2424,8 @@ async fn listar_orcamentos(
     Consulta(filtro): Consulta<FiltroMes>,
 ) -> Result<Json<Orcamentos>, ErroApi> {
     let (mes, inicio, fim) = intervalo_do_mes(filtro.mes.as_deref())?;
+    let mut conexao = pool.acquire().await?;
+    gerar_previstos(&mut conexao, fim).await?;
     let categorias = sqlx::query_as::<_, LinhaOrcamento>(
         "SELECT c.id AS categoria_id, c.nome, c.cor, c.icone, \
          (SELECT o.limite FROM fin_orcamentos o WHERE o.categoria_id = c.id AND o.mes IS NULL) AS limite_padrao, \
@@ -2045,12 +2434,12 @@ async fn listar_orcamentos(
              AND l.tipo = 'saida' AND l.pago AND l.data BETWEEN $2 AND $3), 0)::BIGINT AS gasto, \
          COALESCE((SELECT SUM(l.valor) FROM fin_lancamentos l WHERE l.categoria_id = c.id \
              AND l.tipo = 'saida' AND NOT l.pago AND l.data BETWEEN $2 AND $3), 0)::BIGINT AS previsto \
-         FROM fin_categorias c WHERE c.tipo = 'saida' AND NOT c.arquivada ORDER BY c.nome, c.id",
+         FROM fin_categorias c WHERE c.tipo = 'saida' AND NOT c.arquivada ORDER BY c.nome COLLATE \"pt-BR-x-icu\", c.id",
     )
     .bind(&mes)
     .bind(inicio)
     .bind(fim)
-    .fetch_all(&pool)
+    .fetch_all(&mut *conexao)
     .await?;
     let sem_categoria: i64 = sqlx::query_scalar(
         "SELECT COALESCE(SUM(valor), 0)::BIGINT FROM fin_lancamentos \
@@ -2058,7 +2447,7 @@ async fn listar_orcamentos(
     )
     .bind(inicio)
     .bind(fim)
-    .fetch_one(&pool)
+    .fetch_one(&mut *conexao)
     .await?;
     Ok(Json(Orcamentos {
         mes,
@@ -2165,7 +2554,6 @@ struct MesRelatorio {
 
 #[derive(Serialize, FromRow)]
 struct CategoriaNoMes {
-    #[sqlx(default)]
     mes: String,
     categoria_id: Option<i32>,
     #[serde(serialize_with = "ser_reais")]
@@ -2185,75 +2573,81 @@ async fn relatorio(
     let quantos = filtro.meses.unwrap_or(12).clamp(2, 36);
     let (_, inicio_ate, _) = intervalo_do_mes(filtro.ate.as_deref())?;
     let hoje = Local::now().date_naive();
-    let primeiro = inicio_ate
-        .checked_sub_months(Months::new(quantos - 1))
-        .unwrap_or(inicio_ate);
-
     let mut conexao = pool.acquire().await?;
+    gerar_previstos(&mut conexao, inicio_ate).await?;
     let ids_cartoes: Vec<i32> = sqlx::query_scalar("SELECT id FROM fin_cartoes")
         .fetch_all(&mut *conexao)
         .await?;
-    let mut faturas: Vec<TotalFatura> = Vec::new();
-    for id in ids_cartoes {
-        faturas.extend(totais_das_faturas(&mut conexao, id).await?);
-    }
+    let faturas = totais_das_faturas(&mut conexao, &ids_cartoes, None).await?;
 
-    let mut meses = Vec::with_capacity(quantos as usize);
-    let mut categorias = Vec::new();
-    for i in 0..quantos {
-        let (chave, inicio, fim) = intervalo_do_mes(Some(
-            &primeiro
-                .checked_add_months(Months::new(i))
-                .unwrap_or(primeiro)
-                .format("%Y-%m")
-                .to_string(),
-        ))?;
-        let previsto = fim >= hoje;
-        let t = totais(&pool, inicio, fim).await?;
-        let mut saldo: i64 = sqlx::query_scalar(
-            "SELECT (COALESCE((SELECT SUM(saldo_inicial) FROM fin_contas WHERE NOT arquivada), 0) \
-             + COALESCE(SUM(m.efeito), 0))::BIGINT \
-             FROM ( \
+    let periodos: Vec<(NaiveDate, NaiveDate)> = (0..quantos)
+        .rev()
+        .filter_map(|atras| inicio_ate.checked_sub_months(Months::new(atras)))
+        .map(|inicio| (inicio, no_dia(inicio, 31)))
+        .collect();
+    let (primeiro, ultimo) = match (periodos.first(), periodos.last()) {
+        (Some((inicio, _)), Some((_, fim))) => (*inicio, *fim),
+        _ => return Err(ErroApi::ruim("Mês inválido.")),
+    };
+    let fins: Vec<NaiveDate> = periodos.iter().map(|(_, fim)| *fim).collect();
+
+    let totais = totais_dos_periodos(&mut conexao, &periodos).await?;
+    // Do mês atual em diante, o saldo conta também o que está previsto.
+    let saldos: Vec<i64> = sqlx::query_scalar(
+        "SELECT (COALESCE((SELECT SUM(saldo_inicial) FROM fin_contas WHERE NOT arquivada), 0) \
+         + COALESCE(SUM(m.efeito), 0))::BIGINT \
+         FROM UNNEST($1::DATE[]) WITH ORDINALITY AS p(fim, posicao) \
+         LEFT JOIN ( \
+             SELECT l.efeito, l.pago, l.data FROM ( \
                  SELECT conta_id AS conta, CASE WHEN tipo = 'entrada' THEN valor ELSE -valor END AS efeito, pago, data \
                  FROM fin_lancamentos WHERE conta_id IS NOT NULL \
                  UNION ALL \
                  SELECT conta_destino_id, valor, pago, data FROM fin_lancamentos WHERE conta_destino_id IS NOT NULL \
-             ) m JOIN fin_contas c ON c.id = m.conta AND NOT c.arquivada \
-             WHERE m.data <= $1 AND (m.pago OR $2)",
-        )
-        .bind(fim)
-        .bind(previsto)
-        .fetch_one(&mut *conexao)
-        .await?;
-        if previsto {
-            saldo -= faturas
-                .iter()
-                .filter(|f| f.fatura_mes <= chave)
-                .map(|f| (f.total - f.pago).max(0))
-                .sum::<i64>();
-        }
-        let mut do_mes = sqlx::query_as::<_, CategoriaNoMes>(
-            "SELECT categoria_id, SUM(valor)::BIGINT AS total FROM fin_lancamentos \
-             WHERE tipo = 'saida' AND pago AND data BETWEEN $1 AND $2 GROUP BY categoria_id",
-        )
-        .bind(inicio)
-        .bind(fim)
-        .fetch_all(&mut *conexao)
-        .await?;
-        for linha in &mut do_mes {
-            linha.mes = chave.clone();
-        }
-        categorias.extend(do_mes);
-        meses.push(MesRelatorio {
-            mes: chave,
-            entrou: t.entrou,
-            saiu: t.saiu,
-            a_receber: t.a_receber,
-            a_pagar: t.a_pagar,
-            saldo,
-            previsto,
-        });
-    }
+             ) l JOIN fin_contas c ON c.id = l.conta AND NOT c.arquivada \
+         ) m ON m.data <= p.fim AND (m.pago OR p.fim >= $2) \
+         GROUP BY p.posicao ORDER BY p.posicao",
+    )
+    .bind(&fins)
+    .bind(hoje)
+    .fetch_all(&mut *conexao)
+    .await?;
+    let categorias = sqlx::query_as::<_, CategoriaNoMes>(
+        "SELECT TO_CHAR(data, 'YYYY-MM') AS mes, categoria_id, SUM(valor)::BIGINT AS total \
+         FROM fin_lancamentos WHERE tipo = 'saida' AND pago AND data BETWEEN $1 AND $2 \
+         GROUP BY 1, 2 ORDER BY 1, 2",
+    )
+    .bind(primeiro)
+    .bind(ultimo)
+    .fetch_all(&mut *conexao)
+    .await?;
+
+    let meses = periodos
+        .iter()
+        .zip(totais)
+        .zip(saldos)
+        .map(|(((inicio, fim), t), saldo)| {
+            let mes = inicio.format("%Y-%m").to_string();
+            let previsto = *fim >= hoje;
+            let a_descontar: i64 = if previsto {
+                faturas
+                    .iter()
+                    .filter(|f| f.fatura_mes <= mes)
+                    .map(TotalFatura::falta)
+                    .sum()
+            } else {
+                0
+            };
+            MesRelatorio {
+                mes,
+                entrou: t.entrou,
+                saiu: t.saiu,
+                a_receber: t.a_receber,
+                a_pagar: t.a_pagar,
+                saldo: saldo - a_descontar,
+                previsto,
+            }
+        })
+        .collect();
     Ok(Json(Relatorio { meses, categorias }))
 }
 
@@ -2277,7 +2671,7 @@ async fn lancamentos_em_lote(
     if dados.ids.len() > 1000 {
         return Err(ErroApi::ruim("Selecione no máximo 1000 lançamentos de uma vez."));
     }
-    let mut transacao = pool.begin().await?;
+    let mut transacao = escrever(&pool).await?;
     let alterados = match dados.acao.as_str() {
         "apagar" => {
             let metas: Vec<Option<i32>> = sqlx::query_scalar(&format!(

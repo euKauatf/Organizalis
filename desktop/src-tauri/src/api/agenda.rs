@@ -8,7 +8,10 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::{Value, json};
 use sqlx::{FromRow, PgConnection, PgPool};
 
-use super::comum::{Consulta, Corpo, ErroApi};
+use super::{
+    comum::{Consulta, Corpo, ErroApi, duplo},
+    envio::Envio,
+};
 
 const NAO_EXISTE_TAREFA: &str = "Esse compromisso não existe mais.";
 const NAO_EXISTE_CATEGORIA: &str = "Essa categoria não existe mais.";
@@ -91,15 +94,6 @@ impl<'de> Deserialize<'de> for Hora {
             .map(Hora)
             .ok_or_else(|| serde::de::Error::custom("horário inválido"))
     }
-}
-
-// Distingue "campo não enviado" (None) de "enviado como null" (Some(None)).
-fn duplo<'de, T, D>(entrada: D) -> Result<Option<Option<T>>, D::Error>
-where
-    T: Deserialize<'de>,
-    D: Deserializer<'de>,
-{
-    Option::<T>::deserialize(entrada).map(Some)
 }
 
 fn escolher_opcional<T>(enviado: Option<Option<T>>, atual: Option<T>) -> Option<T> {
@@ -303,6 +297,7 @@ async fn listar_tarefas(
 
 async fn criar_tarefa(
     State(pool): State<PgPool>,
+    envio: Envio,
     Corpo(tarefa): Corpo<TarefaCriar>,
 ) -> Result<Json<Value>, ErroApi> {
     let titulo = tarefa.titulo.trim().to_string();
@@ -314,6 +309,9 @@ async fn criar_tarefa(
     validar_horario(inicio, fim)?;
 
     let mut transacao = pool.begin().await?;
+    if let Some(resposta) = envio.repetido(&mut transacao).await? {
+        return Ok(resposta);
+    }
     if let Some(id_categoria) = tarefa.categoria_id {
         validar_categoria(&mut transacao, id_categoria).await?;
     }
@@ -331,10 +329,8 @@ async fn criar_tarefa(
     .bind(tarefa.categoria_id)
     .fetch_one(&mut *transacao)
     .await?;
-    transacao.commit().await?;
-    Ok(Json(
-        json!({"mensagem": "Tarefa adicionada à agenda!", "id": id}),
-    ))
+    let resposta = json!({"mensagem": "Tarefa adicionada à agenda!", "id": id});
+    envio.concluir(transacao, resposta).await
 }
 
 async fn atualizar_tarefa(
@@ -361,11 +357,13 @@ async fn atualizar_tarefa(
     };
 
     let mut transacao = pool.begin().await?;
-    let atual = sqlx::query_as::<_, Tarefa>("SELECT * FROM agenda_tarefas WHERE id = $1")
-        .bind(tarefa_id)
-        .fetch_optional(&mut *transacao)
-        .await?
-        .ok_or_else(|| ErroApi::nao_encontrado(NAO_EXISTE_TAREFA))?;
+    // A trava faz outro PC esperar: sem ela, concluir nos dois criaria duas repetições.
+    let atual =
+        sqlx::query_as::<_, Tarefa>("SELECT * FROM agenda_tarefas WHERE id = $1 FOR UPDATE")
+            .bind(tarefa_id)
+            .fetch_optional(&mut *transacao)
+            .await?
+            .ok_or_else(|| ErroApi::nao_encontrado(NAO_EXISTE_TAREFA))?;
 
     let titulo = match &dados.titulo {
         Some(Some(texto)) => texto.clone(),
@@ -464,7 +462,7 @@ async fn deletar_tarefa(
 
 async fn listar_categorias(State(pool): State<PgPool>) -> Result<Json<Vec<Categoria>>, ErroApi> {
     let categorias = sqlx::query_as::<_, Categoria>(
-        "SELECT id, nome, cor FROM agenda_categorias ORDER BY nome ASC, id ASC",
+        "SELECT id, nome, cor FROM agenda_categorias ORDER BY nome COLLATE \"pt-BR-x-icu\" ASC, id ASC",
     )
     .fetch_all(&pool)
     .await?;
@@ -473,17 +471,22 @@ async fn listar_categorias(State(pool): State<PgPool>) -> Result<Json<Vec<Catego
 
 async fn criar_categoria(
     State(pool): State<PgPool>,
+    envio: Envio,
     Corpo(categoria): Corpo<CategoriaCriar>,
-) -> Result<Json<Categoria>, ErroApi> {
+) -> Result<Json<Value>, ErroApi> {
     let nome = nome_categoria(&categoria.nome)?;
+    let mut transacao = pool.begin().await?;
+    if let Some(resposta) = envio.repetido(&mut transacao).await? {
+        return Ok(resposta);
+    }
     let nova = sqlx::query_as::<_, Categoria>(
         "INSERT INTO agenda_categorias (nome, cor) VALUES ($1, $2) RETURNING id, nome, cor",
     )
     .bind(nome.as_str())
     .bind(categoria.cor.como_texto())
-    .fetch_one(&pool)
+    .fetch_one(&mut *transacao)
     .await?;
-    Ok(Json(nova))
+    envio.concluir(transacao, nova).await
 }
 
 async fn atualizar_categoria(

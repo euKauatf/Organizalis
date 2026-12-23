@@ -1,0 +1,54 @@
+COMO RESTAURAR ESTE BACKUP DO ORGANIZALIS
+
+O que tem nesta pasta
+- brain_db.dump: o banco inteiro (compromissos, anotações com as imagens, finanças
+  e estudos).
+
+Os ajustes do app (tema, blocos da tela inicial, verso e rascunhos das notas
+rápidas) ficam no navegador e não fazem parte deste backup. As fotos dos blocos e
+do verso vão dentro do banco, mas quem diz onde elas aparecem são os ajustes.
+Para guardar os dois juntos, use Exportar, em Configurações > Dados.
+
+Passo a passo
+O backup entra num banco novo, e o atual só é trocado no fim. Assim nada se perde
+se algo der errado. Troque o 18 pela versão do seu PostgreSQL.
+
+1. Feche o Organizalis e abra o PowerShell nesta pasta.
+
+2. Crie um banco vazio e restaure nele (cada comando pede a senha do PostgreSQL).
+   O primeiro só apaga o resto de uma tentativa anterior, nunca o brain_db. Se
+   algo der errado, repita este passo inteiro:
+
+   & "C:\Program Files\PostgreSQL\18\bin\dropdb.exe" -h localhost -U postgres --if-exists brain_db_restaurado
+   & "C:\Program Files\PostgreSQL\18\bin\createdb.exe" -h localhost -U postgres brain_db_restaurado
+   & "C:\Program Files\PostgreSQL\18\bin\pg_restore.exe" -h localhost -U postgres --no-owner --no-privileges --exit-on-error -d brain_db_restaurado brain_db.dump
+
+3. Se não apareceu nenhum erro, troque os bancos. O antigo fica guardado como
+   brain_db_antigo. Só rode o segundo comando se o primeiro der certo:
+
+   & "C:\Program Files\PostgreSQL\18\bin\psql.exe" -h localhost -U postgres -d postgres -c "ALTER DATABASE brain_db RENAME TO brain_db_antigo"
+   & "C:\Program Files\PostgreSQL\18\bin\psql.exe" -h localhost -U postgres -d postgres -c "ALTER DATABASE brain_db_restaurado RENAME TO brain_db"
+
+   Se o primeiro comando disser que o banco está em uso, a API ainda está ligada.
+   Reinicie o computador e repita só este passo.
+
+   Se disser que brain_db_antigo já existe, ele sobrou de outra restauração. Não
+   apague nada: use outro nome no primeiro comando, como brain_db_antigo_2.
+
+   Num PostgreSQL novo, o brain_db ainda não existe: pule o primeiro comando. A
+   senha dele precisa estar no arquivo "api\.env" do projeto, na linha
+   password=SUA_SENHA. Esse arquivo não vai no backup, por segurança.
+
+4. Abra o Organizalis e confira seus dados. Se o backup for de uma versão antiga,
+   o app atualiza a estrutura do banco sozinho ao abrir.
+
+Se o seu Organizalis usa a nuvem
+Os passos acima põem o backup neste computador, sem mexer na nuvem. Para ver os
+dados dele no app, vá em Configurações > Dados > Trocar conexão e escolha "Neste
+computador". Para voltar a usar a nuvem com esses dados, crie um banco vazio no
+painel do serviço e use Levar para a nuvem, na mesma tela. Os outros computadores
+precisam receber a conexão nova.
+
+Se você perdeu o computador que tinha a conexão da nuvem, os dados continuam lá.
+No painel do serviço, redefina a senha do usuário que começa com organizalis e use
+o endereço dele no Organizalis.
