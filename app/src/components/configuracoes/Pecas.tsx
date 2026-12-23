@@ -43,42 +43,10 @@ export function Linha({
       }`}
     >
       <div className="min-w-0">
-        <p className="text-[15px] font-semibold text-ink">{rotulo}</p>
+        <p className="text-corpo font-semibold text-ink">{rotulo}</p>
         {dica && <p className="mt-0.5 text-sm text-ink-3">{dica}</p>}
       </div>
       {children && <div className="min-w-0">{children}</div>}
-    </div>
-  );
-}
-
-export function Escolha<T extends string>({
-  rotulo,
-  opcoes,
-  atual,
-  aoMudar,
-}: {
-  rotulo: string;
-  opcoes: { id: T; rotulo: string; icone?: React.ReactNode }[];
-  atual: T;
-  aoMudar: (id: T) => void;
-}) {
-  return (
-    <div role="radiogroup" aria-label={rotulo} className="inline-flex w-full gap-1 rounded-xl bg-surface-2 p-1 @sm:w-auto">
-      {opcoes.map((o) => (
-        <button
-          key={o.id}
-          type="button"
-          role="radio"
-          aria-checked={atual === o.id}
-          onClick={() => aoMudar(o.id)}
-          className={`flex min-h-10 flex-1 items-center justify-center gap-2 rounded-lg px-3.5 text-sm font-semibold whitespace-nowrap transition-colors @sm:flex-none ${
-            atual === o.id ? "bg-surface text-ink shadow-[0_1px_2px_rgb(0_0_0/0.08)]" : "text-ink-2 hover:text-ink"
-          }`}
-        >
-          {o.icone}
-          {o.rotulo}
-        </button>
-      ))}
     </div>
   );
 }

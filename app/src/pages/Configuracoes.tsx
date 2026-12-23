@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
+  CalendarDays,
   Check,
   Database,
   House,
   Keyboard,
+  Laptop,
   Monitor,
   Moon,
   Palette,
@@ -17,11 +19,15 @@ import {
   SwatchBook,
   Wallet,
 } from "lucide-react";
-import { Botao, CabecalhoPagina, Confirmar } from "../components/ui";
+import { Botao, CabecalhoPagina, Confirmar, Seletor } from "../components/ui";
 import { useToast } from "../components/ui/Toast";
 import { EditorVerso } from "../components/configuracoes/EditorVerso";
-import { Escolha, Interruptor, Linha, Secao, Tecla } from "../components/configuracoes/Pecas";
+import { LinhaAjustes } from "../components/configuracoes/LinhaAjustes";
+import { LinhaBackup } from "../components/configuracoes/LinhaBackup";
+import { LinhaConexao } from "../components/configuracoes/LinhaConexao";
+import { Interruptor, Linha, Secao, Tecla } from "../components/configuracoes/Pecas";
 import { GravarAtalho } from "../components/configuracoes/GravarAtalho";
+import { SecaoApp } from "../components/configuracoes/SecaoApp";
 import { SecaoTemas } from "../components/configuracoes/SecaoTemas";
 import { definirAtalhoGlobal, estaNoDesktop } from "../components/notas-rapidas/desktop";
 import { useSalvo } from "../lib/armazenamento";
@@ -42,14 +48,17 @@ import { paletaDoModo, TEMAS_CHAVE, TEMAS_PADRAO, type TemaPersonalizado } from 
 import { CAIXAS_PADRAO, LAYOUT_CHAVE, type CaixaLayout } from "../lib/layout";
 import { ORIENTACAO_VERSO_CHAVE, type OrientacaoVerso } from "../lib/verso";
 import { MODO_FINANCAS_CHAVE, type ModoFinancas } from "../lib/financas";
-import { mensagemDeErro } from "../lib/api";
+import { COMECOS_SEMANA, usePrefsAgenda, VISOES_AGENDA } from "../lib/prefsAgenda";
+import { INSTALADO, mensagemDeErro } from "../lib/api";
 
 const SECOES = [
   { id: "aparencia", rotulo: "Aparência", icone: Palette },
   { id: "temas", rotulo: "Temas", icone: SwatchBook },
   { id: "tela-inicial", rotulo: "Tela inicial", icone: House },
+  { id: "agenda", rotulo: "Agenda", icone: CalendarDays },
   { id: "financas", rotulo: "Finanças", icone: Wallet },
   { id: "atalhos", rotulo: "Atalhos", icone: Keyboard },
+  ...(estaNoDesktop() ? [{ id: "aplicativo", rotulo: "Aplicativo", icone: Laptop }] : []),
   { id: "dados", rotulo: "Dados", icone: Database },
 ];
 
@@ -58,7 +67,8 @@ const ATALHOS: { grupo: string; itens: { teclas: string[]; acao: string }[] }[] 
     grupo: "Anotações e notas rápidas",
     itens: [
       { teclas: ["Ctrl", "S"], acao: "Salvar" },
-      { teclas: ["Ctrl", "K"], acao: "Inserir link" },
+      { teclas: ["Ctrl", "K"], acao: "Buscar nas anotações" },
+      { teclas: ["Ctrl", "K"], acao: "Inserir link, ao escrever" },
       { teclas: ["/"], acao: "Abrir o menu de blocos" },
       { teclas: ["Esc"], acao: "Sair do modo foco" },
     ],
@@ -83,6 +93,7 @@ export function Configuracoes() {
   const [, setLayout] = useSalvo<CaixaLayout[]>(LAYOUT_CHAVE, CAIXAS_PADRAO);
   const [orientacao, setOrientacao] = useSalvo<OrientacaoVerso>(ORIENTACAO_VERSO_CHAVE, "vertical");
   const [modoFinancas, setModoFinancas] = useSalvo<ModoFinancas>(MODO_FINANCAS_CHAVE, "basico");
+  const [prefsAgenda, setPrefsAgenda] = usePrefsAgenda();
   const [confirmarRestaurar, setConfirmarRestaurar] = useState(false);
   const [ativa, setAtiva] = useState(SECOES[0].id);
   const [temas] = useSalvo<TemaPersonalizado[]>(TEMAS_CHAVE, TEMAS_PADRAO);
@@ -153,7 +164,7 @@ export function Configuracoes() {
       <div className="lg:grid lg:grid-cols-[176px_minmax(0,1fr)] lg:items-start lg:gap-12">
         <nav
           aria-label="Seções das configurações"
-          className="-mx-5 mb-8 flex gap-1.5 overflow-x-auto px-5 pb-1 sm:-mx-8 sm:px-8 lg:sticky lg:top-[calc(var(--folga-topo,0px)+3rem)] lg:mx-0 lg:mb-0 lg:flex-col lg:overflow-visible lg:px-0"
+          className="-mx-5 mb-8 flex gap-1.5 sem-barra overflow-x-auto px-5 pb-1 sm:-mx-8 sm:px-8 lg:sticky lg:top-[calc(var(--folga-topo,0px)+3rem)] lg:mx-0 lg:mb-0 lg:flex-col lg:overflow-visible lg:px-0"
         >
           {SECOES.map(({ id, rotulo, icone: Icone }) => {
             const atual = ativa === id;
@@ -182,7 +193,7 @@ export function Configuracoes() {
         <div className="min-w-0 max-w-3xl space-y-12">
           <Secao id="aparencia" titulo="Aparência">
             <Linha rotulo="Tema">
-              <Escolha
+              <Seletor
                 rotulo="Tema"
                 atual={prefs.tema}
                 aoMudar={(tema) => mudar({ tema })}
@@ -270,7 +281,7 @@ export function Configuracoes() {
 
             <div className="divide-y divide-line max-md:hidden">
               <Linha rotulo="Posição do menu" dica="No celular, o menu fica sempre embaixo." largo>
-                <Escolha
+                <Seletor
                   rotulo="Posição do menu"
                   atual={posicao}
                   aoMudar={(menu) => mudar({ menu })}
@@ -317,7 +328,7 @@ export function Configuracoes() {
             </Linha>
 
             <Linha rotulo="Disposição do verso" dica="Foto em cima do texto ou ao lado dele.">
-              <Escolha
+              <Seletor
                 rotulo="Disposição do verso"
                 atual={orientacao}
                 aoMudar={(o) => salvar(() => setOrientacao(o))}
@@ -333,12 +344,32 @@ export function Configuracoes() {
             </Linha>
           </Secao>
 
+          <Secao id="agenda" titulo="Agenda">
+            <Linha rotulo="Abrir em" dica="O que aparece quando você entra na Agenda. Lá, dá para trocar a qualquer momento.">
+              <Seletor
+                rotulo="Abrir a Agenda em"
+                atual={prefsAgenda.visao}
+                aoMudar={(visao) => salvar(() => setPrefsAgenda({ visao }))}
+                opcoes={VISOES_AGENDA}
+              />
+            </Linha>
+
+            <Linha rotulo="A semana começa" dica="Muda a ordem dos dias no mês e na semana.">
+              <Seletor
+                rotulo="Dia em que a semana começa"
+                atual={prefsAgenda.comecoSemana}
+                aoMudar={(comecoSemana) => salvar(() => setPrefsAgenda({ comecoSemana }))}
+                opcoes={COMECOS_SEMANA}
+              />
+            </Linha>
+          </Secao>
+
           <Secao id="financas" titulo="Finanças">
             <Linha
               rotulo="Modo da página"
               dica="O Avançado acrescenta a tabela de lançamentos e as abas Orçamento e Relatórios."
             >
-              <Escolha
+              <Seletor
                 rotulo="Modo da página de Finanças"
                 atual={modoFinancas}
                 aoMudar={(m) => salvar(() => setModoFinancas(m))}
@@ -381,13 +412,34 @@ export function Configuracoes() {
             ))}
           </Secao>
 
+          {estaNoDesktop() && (
+            <Secao id="aplicativo" titulo="Aplicativo" descricao="Valem só neste computador.">
+              <SecaoApp />
+            </Secao>
+          )}
+
           <Secao id="dados" titulo="Dados">
+            <LinhaConexao />
+            <LinhaBackup />
+            <LinhaAjustes />
+            {INSTALADO ? (
+              <Linha
+                rotulo="Neste computador"
+                dica="Tema, cores, blocos e verso da tela inicial, opções da Agenda, modo das Finanças e rascunhos das notas rápidas. Somem se você desinstalar o app e marcar a opção de apagar os dados dele."
+              />
+            ) : (
+              <>
+                <Linha
+                  rotulo="Neste navegador"
+                  dica="Tema, cores, blocos e verso da tela inicial, opções da Agenda, modo das Finanças e rascunhos das notas rápidas. Limpar os dados do navegador apaga tudo isso."
+                />
+                <Linha rotulo="No app desktop" dica="O app guarda os próprios ajustes, separados dos do navegador." />
+              </>
+            )}
             <Linha
-              rotulo="Neste navegador"
-              dica="Tema, cores, blocos e verso da tela inicial, modo das Finanças e rascunhos das notas rápidas. Limpar os dados do navegador apaga tudo isso."
+              rotulo="No banco de dados"
+              dica={`Compromissos, anotações, finanças e fotos da tela inicial. ${INSTALADO ? "Desinstalar o app não os apaga." : "Não dependem do navegador."}`}
             />
-            <Linha rotulo="No app desktop" dica="O app guarda os próprios ajustes, separados dos do navegador." />
-            <Linha rotulo="No banco de dados" dica="Compromissos, anotações e finanças. Não dependem do navegador." />
           </Secao>
         </div>
       </div>

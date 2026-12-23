@@ -6,22 +6,41 @@ import { useSalvo } from "../../lib/armazenamento";
 import { VERSO_CHAVE, VERSO_PADRAO, type Verso } from "../../lib/verso";
 import { comprimirImagem } from "../../lib/imagem";
 import { mensagemDeErro } from "../../lib/api";
-import cantigasImg from "../../assets/cantigas_de_peregrino.jpg";
+import { guardarFoto } from "../../lib/fotos";
+import { enviarFotosDaHome } from "../../lib/fotosDaHome";
+import { FotoVerso } from "../home/FotoVerso";
 
 export function EditorVerso() {
   const toast = useToast();
   const [versoSalvo, setVerso] = useSalvo<Verso>(VERSO_CHAVE, VERSO_PADRAO);
   const [rascunho, setRascunho] = useState<Verso>(versoSalvo);
+  const [base, setBase] = useState<Verso>(versoSalvo);
+  if (base !== versoSalvo) {
+    setBase(versoSalvo);
+    setRascunho({
+      texto: rascunho.texto === base.texto ? versoSalvo.texto : rascunho.texto,
+      referencia: rascunho.referencia === base.referencia ? versoSalvo.referencia : rascunho.referencia,
+      imagem: rascunho.imagem === base.imagem ? versoSalvo.imagem : rascunho.imagem,
+    });
+  }
   const [urlImg, setUrlImg] = useState("");
   const [carregandoImg, setCarregandoImg] = useState(false);
+  const [salvando, setSalvando] = useState(false);
   const inputArquivo = useRef<HTMLInputElement>(null);
 
-  const salvar = () => {
+  const salvar = async () => {
+    setSalvando(true);
     try {
-      setVerso(rascunho);
+      const trocou = rascunho.imagem !== versoSalvo.imagem;
+      const imagem = rascunho.imagem && trocou ? await guardarFoto(rascunho.imagem) : rascunho.imagem;
+      setRascunho((r) => (r.imagem === rascunho.imagem ? { ...r, imagem } : r));
+      setVerso({ ...rascunho, imagem });
       toast("Verso atualizado.");
+      enviarFotosDaHome();
     } catch (e) {
       toast(mensagemDeErro(e), "erro");
+    } finally {
+      setSalvando(false);
     }
   };
 
@@ -33,7 +52,7 @@ export function EditorVerso() {
     }
     setCarregandoImg(true);
     try {
-      const dados = await comprimirImagem(arquivo);
+      const dados = await comprimirImagem(arquivo, 1600);
       setRascunho((r) => ({ ...r, imagem: dados }));
       toast("Foto carregada. Clique em Salvar verso para aplicar.");
     } catch (e) {
@@ -62,8 +81,9 @@ export function EditorVerso() {
   return (
     <div className="space-y-4">
       <div className="flex flex-col gap-4 @lg:flex-row @lg:items-start">
-        <img
-          src={rascunho.imagem || cantigasImg}
+        <FotoVerso
+          key={rascunho.imagem}
+          src={rascunho.imagem}
           alt="Prévia da imagem do verso"
           className="aspect-[16/9] w-full max-w-sm shrink-0 rounded-xl border border-line object-cover @lg:w-44"
         />
@@ -126,10 +146,10 @@ export function EditorVerso() {
       </Campo>
 
       <div className="flex justify-end gap-2">
-        <Botao variante="secundario" disabled={!mudou} onClick={() => setRascunho(versoSalvo)}>
+        <Botao variante="secundario" disabled={!mudou || salvando} onClick={() => setRascunho(versoSalvo)}>
           Desfazer
         </Botao>
-        <Botao disabled={!mudou || !rascunho.texto.trim()} onClick={salvar}>
+        <Botao disabled={!mudou || !rascunho.texto.trim()} carregando={salvando} onClick={salvar}>
           Salvar verso
         </Botao>
       </div>

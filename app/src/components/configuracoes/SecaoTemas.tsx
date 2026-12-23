@@ -80,7 +80,7 @@ function Cartao({
           {escuro && <Amostra paleta={escuro} modo="dark" />}
         </span>
         <span className="min-w-0">
-          <span className="flex items-center gap-1.5 text-[15px] font-semibold text-ink">
+          <span className="flex items-center gap-1.5 text-corpo font-semibold text-ink">
             <span className="truncate">{nome}</span>
             {ativo && <Check size={15} className="shrink-0 text-accent-text" strokeWidth={2.6} />}
           </span>
