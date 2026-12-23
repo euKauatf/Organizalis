@@ -1,5 +1,7 @@
 import { FileText, Folder, Image as IconeImagem, StickyNote } from "lucide-react";
-import { contarPalavras, resumoDoHtml, textoPuro, type BlocoResumo } from "./resumo";
+import { textoPuro } from "../../lib/format";
+import { descreverConteudo, resumoDoHtml, type BlocoResumo } from "./resumo";
+import { posicaoDaImagem } from "./enquadre";
 import { enderecoImagem } from "./extensoes";
 import { api } from "../../lib/api";
 import { useCarregar } from "../../lib/hooks";
@@ -13,13 +15,13 @@ export function Bloco({ bloco }: { bloco: BlocoResumo }) {
     return <img src={bloco.src} alt="" className="max-h-28 w-full rounded-lg border border-line object-cover" />;
   if (bloco.tipo === "codigo")
     return (
-      <pre className="overflow-hidden rounded-lg bg-surface-2 px-2.5 py-1.5 font-mono text-[11px] leading-snug text-ink-2">
+      <pre className="overflow-hidden rounded-lg bg-surface-2 px-2.5 py-1.5 font-mono text-micro leading-snug text-ink-2">
         {bloco.texto}
       </pre>
     );
   if (bloco.tipo === "formula")
     return (
-      <p className="truncate rounded-lg bg-surface-2 px-2.5 py-1 font-mono text-[11px] text-ink-2">{bloco.texto}</p>
+      <p className="truncate rounded-lg bg-surface-2 px-2.5 py-1 font-mono text-micro text-ink-2">{bloco.texto}</p>
     );
   return <p className="text-ink-2">{bloco.texto}</p>;
 }
@@ -28,12 +30,12 @@ function Topo({ item, detalhe }: { item: ItemAnotacao; detalhe: string }) {
   const capa = enderecoImagem(item.capa ?? null);
   return (
     <>
-      {capa && <img src={capa} alt="" className="h-24 w-full object-cover" />}
+      {capa && <img src={capa} alt="" style={posicaoDaImagem(item)} className="h-24 w-full object-cover" />}
       <div className="flex items-center gap-2.5 border-b border-line px-4 py-3" style={{ backgroundColor: item.cor }}>
         <span className="text-xl leading-none">{item.emoji}</span>
         <div className="min-w-0">
           <p className="truncate text-sm font-semibold text-[#1d1b19]">{item.titulo}</p>
-          <p className="text-[11px] text-[#1d1b19]/65">{detalhe}</p>
+          <p className="text-micro text-[#1d1b19]/65">{detalhe}</p>
         </div>
       </div>
     </>
@@ -42,11 +44,10 @@ function Topo({ item, detalhe }: { item: ItemAnotacao; detalhe: string }) {
 
 export function PreviaArquivo({ item }: { item: ItemAnotacao }) {
   const blocos = resumoDoHtml(item.conteudo);
-  const palavras = contarPalavras(item.conteudo);
   return (
     <>
-      <Topo item={item} detalhe={palavras === 1 ? "1 palavra" : `${palavras} palavras`} />
-      <div className="space-y-2 px-4 py-3 text-[13px] leading-relaxed">
+      <Topo item={item} detalhe={descreverConteudo(item.conteudo)} />
+      <div className="space-y-2 px-4 py-3 text-sm leading-relaxed">
         {blocos.length > 0 ? (
           blocos.map((bloco, i) => <Bloco key={i} bloco={bloco} />)
         ) : (
@@ -61,7 +62,7 @@ function IconeFilho({ filho }: { filho: ItemAnotacao }) {
   if (filho.tipo === "imagem") {
     const src = enderecoImagem(filho.conteudo);
     return src ? (
-      <img src={src} alt="" className="h-6 w-6 shrink-0 rounded-md object-cover" />
+      <img src={src} alt="" style={posicaoDaImagem(filho)} className="h-6 w-6 shrink-0 rounded-md object-cover" />
     ) : (
       <IconeImagem size={15} className="shrink-0 text-ink-3" />
     );
@@ -81,20 +82,26 @@ export function PreviaPasta({ item }: { item: ItemAnotacao }) {
   const total = item.total_itens ?? filhos.dados.length;
   const pastas = filhos.dados.filter((f) => f.tipo === "pasta").length;
   const arquivos = filhos.dados.filter((f) => f.tipo === "arquivo").length;
-  const mural = filhos.dados.length - pastas - arquivos;
+  const textos = filhos.dados.filter((f) => f.tipo === "texto").length;
+  const imagens = filhos.dados.filter((f) => f.tipo === "imagem").length;
   const partes = [
     pastas && `${pastas} ${pastas === 1 ? "pasta" : "pastas"}`,
     arquivos && `${arquivos} ${arquivos === 1 ? "arquivo" : "arquivos"}`,
-    mural && `${mural} no mural`,
+    textos && `${textos} ${textos === 1 ? "texto" : "textos"}`,
+    imagens && `${imagens} ${imagens === 1 ? "imagem" : "imagens"}`,
   ].filter(Boolean);
 
   return (
     <>
       <Topo
         item={item}
-        detalhe={filhos.carregando ? `${total} ${total === 1 ? "item" : "itens"}` : partes.join(" · ") || "Pasta vazia"}
+        detalhe={
+          filhos.carregando || filhos.erro
+            ? `${total} ${total === 1 ? "item" : "itens"}`
+            : partes.join(" · ") || "Pasta vazia"
+        }
       />
-      <div className="space-y-2 px-4 py-3 text-[13px] leading-relaxed">
+      <div className="space-y-2 px-4 py-3 text-sm leading-relaxed">
         {descricao.map((bloco, i) => (
           <Bloco key={i} bloco={bloco} />
         ))}
@@ -103,6 +110,8 @@ export function PreviaPasta({ item }: { item: ItemAnotacao }) {
             <div className="h-4 w-3/4 animate-pulse rounded bg-surface-2" />
             <div className="h-4 w-1/2 animate-pulse rounded bg-surface-2" />
           </div>
+        ) : filhos.erro ? (
+          <p className="text-ink-3">Não consegui carregar o que tem aqui dentro.</p>
         ) : filhos.dados.length === 0 ? (
           descricao.length === 0 && <p className="text-ink-3">Nada aqui dentro ainda.</p>
         ) : (

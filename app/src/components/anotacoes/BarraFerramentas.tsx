@@ -108,8 +108,8 @@ export function BarraFerramentas({
       blocoCodigo: e.isActive("codeBlock"),
       linguagem: String(e.getAttributes("codeBlock").language ?? ""),
       tabela: e.isActive("table"),
-      podeDesfazer: e.can().undo(),
-      podeRefazer: e.can().redo(),
+      podeDesfazer: !e.isDestroyed && e.can().undo(),
+      podeRefazer: !e.isDestroyed && e.can().redo(),
     }),
   });
 

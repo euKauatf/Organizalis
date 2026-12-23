@@ -128,7 +128,7 @@ export function PainelNotas({
                   title="Fechar nota"
                   onClick={() => pedirFechar(nota)}
                   className={`mr-1 grid h-5 w-5 shrink-0 place-items-center rounded text-ink-3 hover:bg-surface-2 hover:text-ink ${
-                    selecionada ? "" : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+                    selecionada ? "" : "pointer-fine:opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
                   }`}
                 >
                   <X size={12} />

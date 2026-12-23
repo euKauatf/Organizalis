@@ -1,35 +1,30 @@
-import type { ReactNode } from "react";
+import { MoreHorizontal } from "lucide-react";
+import type { AcoesItem } from "./acoesItem";
+import type { ItemAnotacao } from "../../lib/types";
 
-export interface Acao {
-  rotulo: string;
-  icone: ReactNode;
-  aoClicar: () => void;
-  perigo?: boolean;
-}
-
-export function AcoesCartao({ acoes, rodape = false }: { acoes: Acao[]; rodape?: boolean }) {
+export function AcoesCartao({
+  item,
+  acoes,
+  className = "acoes-cartao absolute right-2 top-2 z-10 border border-line bg-surface/90 shadow-soft backdrop-blur",
+}: {
+  item: ItemAnotacao;
+  acoes: AcoesItem;
+  className?: string;
+}) {
   return (
-    <div
-      className={`acoes-cartao z-10 flex gap-0.5 ${
-        rodape
-          ? "shrink-0 justify-start px-2 pb-2"
-          : "absolute right-2 top-2 rounded-xl border border-line bg-surface/90 p-0.5 shadow-soft backdrop-blur"
-      }`}
+    <button
+      type="button"
+      aria-label={`Ações de ${item.titulo}`}
+      title="Mais ações"
+      aria-haspopup="menu"
+      aria-expanded={acoes.menuAberto === item.id}
+      onClick={(e) => {
+        const r = e.currentTarget.getBoundingClientRect();
+        acoes.alternarMenu(item, { x: r.right, y: r.bottom + 6, alinharFim: true }, e.currentTarget);
+      }}
+      className={`grid h-10 w-10 place-items-center rounded-xl text-ink-2 transition-colors hover:bg-surface-2 hover:text-ink md:h-8 md:w-8 md:rounded-lg ${className}`}
     >
-      {acoes.map((acao) => (
-        <button
-          key={acao.rotulo}
-          type="button"
-          aria-label={acao.rotulo}
-          title={acao.rotulo}
-          onClick={acao.aoClicar}
-          className={`grid h-8 w-8 place-items-center rounded-lg text-ink-2 transition-colors ${
-            acao.perigo ? "hover:bg-bad-soft hover:text-bad" : "hover:bg-surface-2 hover:text-ink"
-          }`}
-        >
-          {acao.icone}
-        </button>
-      ))}
-    </div>
+      <MoreHorizontal size={17} />
+    </button>
   );
 }

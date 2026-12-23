@@ -7,6 +7,8 @@ export const CORES_ANOTACAO = [
   { nome: "Cinza", hex: "#F0F0F0" },
 ];
 
+export const EMOJI_PASTA = "📁";
+
 export const EMOJIS_SUGERIDOS = [
   "📝",
   "📒",

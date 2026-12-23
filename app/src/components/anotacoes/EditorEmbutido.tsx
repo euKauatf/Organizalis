@@ -5,24 +5,34 @@ import { useEditorRico } from "./useEditorRico";
 
 export function EditorEmbutido({
   conteudo,
+  versao,
+  acompanhar,
   rotulo,
   className = "",
   comBarra = false,
   focar = false,
   textoVazio,
   aoMudar,
+  aoEntrarNoTexto,
+  aoSairDoTexto,
 }: {
   textoVazio?: string;
   conteudo: string;
+  versao?: number;
+  acompanhar?: (versao: number | undefined) => boolean;
   rotulo: string;
   className?: string;
   comBarra?: boolean;
   focar?: boolean;
   aoMudar: (html: string) => void;
+  aoEntrarNoTexto?: () => void;
+  aoSairDoTexto?: () => void;
 }) {
   const [ativo, setAtivo] = useState(false);
   const rico = useEditorRico({
     conteudo,
+    versao,
+    acompanhar,
     rotulo,
     textoVazio,
     aoAtualizar: (e) => aoMudar(e.isEmpty ? "" : e.getHTML()),
@@ -45,9 +55,14 @@ export function EditorEmbutido({
   return (
     <div
       onKeyDown={rico.aoTeclar}
-      onFocus={() => setAtivo(true)}
+      onFocus={() => {
+        setAtivo(true);
+        aoEntrarNoTexto?.();
+      }}
       onBlur={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget)) setAtivo(false);
+        if (e.currentTarget.contains(e.relatedTarget)) return;
+        setAtivo(false);
+        aoSairDoTexto?.();
       }}
     >
       {comBarra && editor && ativo && (
@@ -63,7 +78,7 @@ export function EditorEmbutido({
       )}
       <EditorContent editor={editor} className={`editor-anotacao ${className}`} />
       {rico.enviandoImagens > 0 && <p className="mt-1 text-xs text-ink-3">Enviando imagem…</p>}
-      {rico.elementos}
+      <div onPointerDown={(e) => e.stopPropagation()}>{rico.elementos}</div>
     </div>
   );
 }

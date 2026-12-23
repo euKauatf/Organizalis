@@ -1,33 +1,49 @@
 import { useEffect, useRef, useState } from "react";
 import { EditorContent } from "@tiptap/react";
-import { ArrowLeft, Maximize2, Minimize2 } from "lucide-react";
+import { ArrowLeft, Maximize2, Minimize2, Search } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import { BotaoIcone } from "../ui";
+import { Botao, BotaoIcone } from "../ui";
 import { useToast } from "../ui/Toast";
 import { Caminho } from "./Caminho";
 import { BarraFerramentas } from "./BarraFerramentas";
 import { SeletorAparencia } from "./SeletorAparencia";
+import { criarCaneta, type Gravacao } from "./caneta";
+import { quandoEditou } from "./datas";
+import { useAvisosDaNota } from "./useAvisosDaNota";
 import { useEditorRico } from "./useEditorRico";
-import { api, mensagemDeErro } from "../../lib/api";
+import { mensagemDeErro } from "../../lib/api";
 import { definirModoFoco, useModoFoco } from "../../lib/foco";
 import type { CaminhoAnotacao, ItemAnotacao } from "../../lib/types";
 
 const TITULO_NOVO = "Sem título";
 
-type Estado = "salvo" | "pendente" | "salvando" | "erro";
+type Estado = "aberto" | "salvo" | "pendente" | "salvando" | "erro";
 
 const TEXTO_ESTADO: Record<Estado, string> = {
+  aberto: "",
   salvo: "Salvo",
   pendente: "Editando…",
   salvando: "Salvando…",
   erro: "Não consegui salvar. Tentar de novo",
 };
 
-export function EditorArquivo({ item, caminho }: { item: ItemAnotacao; caminho: CaminhoAnotacao[] }) {
+export function EditorArquivo({
+  item,
+  caminho,
+  agora,
+  aoBuscar,
+  aoAbrirOutra,
+}: {
+  item: ItemAnotacao;
+  caminho: CaminhoAnotacao[];
+  agora: Date;
+  aoBuscar: () => void;
+  aoAbrirOutra: () => void;
+}) {
   const navigate = useNavigate();
   const toast = useToast();
   const foco = useModoFoco();
-  const [estado, setEstado] = useState<Estado>("salvo");
+  const [estado, setEstado] = useState<Estado>("aberto");
   const novo = item.titulo === TITULO_NOVO && !item.conteudo;
   const [titulo, setTitulo] = useState(novo ? "" : item.titulo);
   const [aparencia, setAparencia] = useState({ emoji: item.emoji, cor: item.cor });
@@ -35,25 +51,62 @@ export function EditorArquivo({ item, caminho }: { item: ItemAnotacao; caminho: 
   const alterado = useRef(false);
   const temporizador = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const tituloSalvo = useRef(item.titulo);
+  const naTela = useRef(true);
+  const [caneta] = useState(() => criarCaneta(item));
+  const [copia, setCopia] = useState<string | null>(null);
 
-  const gravar = async (html: string) => {
+  const avisarCopia = (gravacao: Gravacao) =>
+    toast("Essa nota mudou em outro lugar. O que você escreveu ficou numa cópia ao lado dela.", "erro", {
+      rotulo: "Abrir a cópia",
+      aoClicar: () => navigate(`/anotacao/${gravacao.id}`),
+    });
+
+  const { avisarLixeira, avisarPerda } = useAvisosDaNota(caneta, avisarCopia);
+
+  const gravar = async (html: string, aoSair = false): Promise<Gravacao | null | false> => {
     clearTimeout(temporizador.current);
     alterado.current = false;
     setEstado("salvando");
+    const pedido = caneta.gravar({ conteudo: html }, aoSair);
+    const vez = caneta.vez();
     try {
-      await api(`/api/anotacoes/${item.id}`, { method: "PUT", body: { conteudo: html } });
+      const gravacao = await pedido;
+      if (!gravacao) return null;
+      if (gravacao.na_lixeira) avisarLixeira(gravacao.id);
+      if (gravacao.separou && naTela.current) {
+        const nome = gravacao.titulo ?? item.titulo;
+        setCopia(nome);
+        if (titulo.trim() === tituloSalvo.current) setTitulo(nome);
+        tituloSalvo.current = nome;
+      } else if (gravacao.separou) avisarCopia(gravacao);
       setEstado(alterado.current ? "pendente" : "salvo");
-      return true;
+      return gravacao;
     } catch (erro) {
+      if (caneta.vez() !== vez) return null;
+      if (!naTela.current) {
+        avisarPerda({ conteudo: html });
+        return false;
+      }
       alterado.current = true;
       setEstado("erro");
       toast(mensagemDeErro(erro), "erro");
       return false;
     }
   };
+  const gravarRef = useRef(gravar);
+  useEffect(() => {
+    gravarRef.current = gravar;
+  });
 
   const rico = useEditorRico({
     conteudo: item.conteudo ?? "",
+    versao: item.versao,
+    acompanhar: (versao) => {
+      if (alterado.current || !caneta.acompanhar(versao)) return false;
+      if (titulo.trim() === tituloSalvo.current) setTitulo(item.titulo);
+      tituloSalvo.current = item.titulo;
+      return true;
+    },
     rotulo: "Conteúdo da anotação",
     aoAtualizar: (atualizado) => {
       alterado.current = true;
@@ -70,7 +123,7 @@ export function EditorArquivo({ item, caminho }: { item: ItemAnotacao; caminho: 
 
   const salvarCampos = async (campos: { titulo?: string; emoji?: string; cor?: string }) => {
     try {
-      await api(`/api/anotacoes/${item.id}`, { method: "PUT", body: campos });
+      await caneta.gravar(campos);
       return true;
     } catch (erro) {
       toast(mensagemDeErro(erro), "erro");
@@ -82,27 +135,32 @@ export function EditorArquivo({ item, caminho }: { item: ItemAnotacao; caminho: 
     const aoSair = (evento: BeforeUnloadEvent) => {
       if (!alterado.current) return;
       evento.preventDefault();
-      if (editor) gravar(editor.getHTML());
+      if (editor) gravar(editor.getHTML(), true);
+    };
+    const aoFechar = () => {
+      if (alterado.current && editor) gravar(editor.getHTML(), true);
     };
     const aoEsconder = () => {
-      if (document.visibilityState === "hidden" && alterado.current && editor) gravar(editor.getHTML());
+      if (document.visibilityState === "hidden") aoFechar();
     };
     window.addEventListener("beforeunload", aoSair);
+    window.addEventListener("pagehide", aoFechar);
     document.addEventListener("visibilitychange", aoEsconder);
     return () => {
       window.removeEventListener("beforeunload", aoSair);
+      window.removeEventListener("pagehide", aoFechar);
       document.removeEventListener("visibilitychange", aoEsconder);
     };
   });
 
   useEffect(() => {
+    naTela.current = true;
     return () => {
+      naTela.current = false;
       clearTimeout(temporizador.current);
-      if (alterado.current && editor) {
-        api(`/api/anotacoes/${item.id}`, { method: "PUT", body: { conteudo: editor.getHTML() } }).catch(() => {});
-      }
+      if (alterado.current && editor) gravarRef.current(editor.getHTML());
     };
-  }, [item.id, editor]);
+  }, [editor]);
 
   useEffect(() => {
     if (!foco) return;
@@ -119,10 +177,21 @@ export function EditorArquivo({ item, caminho }: { item: ItemAnotacao; caminho: 
 
   const voltar = async () => {
     if (alterado.current && editor) {
-      const salvou = await gravar(editor.getHTML());
-      if (!salvou) return;
+      const gravacao = await gravar(editor.getHTML());
+      if (gravacao === false) return;
+      if (gravacao?.separou) avisarCopia(gravacao);
     }
     navigate(item.parent_id ? `/anotacao/${item.parent_id}` : "/anotacao");
+  };
+
+  const buscar = async () => {
+    if (alterado.current && editor && (await gravar(editor.getHTML())) === false) return;
+    aoBuscar();
+  };
+
+  const abrirOutra = async () => {
+    if (alterado.current && editor && (await gravar(editor.getHTML())) === false) return;
+    aoAbrirOutra();
   };
 
   const confirmarTitulo = async () => {
@@ -149,27 +218,35 @@ export function EditorArquivo({ item, caminho }: { item: ItemAnotacao; caminho: 
           e.preventDefault();
           salvarAgora();
         }
-        rico.aoTeclar(e);
+        if ((e.target as HTMLElement).closest(".ProseMirror")) rico.aoTeclar(e);
       }}
     >
       <div className="mb-2 flex items-center gap-2">
         <BotaoIcone rotulo="Voltar" onClick={voltar} className="-ml-2 shrink-0">
           <ArrowLeft size={20} />
         </BotaoIcone>
-        <div className="min-w-0 flex-1 [&>nav]:mb-0">
+        <div className={`min-w-0 flex-1 [&>nav]:mb-0 ${estado === "erro" ? "max-sm:hidden" : ""}`}>
           <Caminho passos={caminho} />
         </div>
-        <span aria-live="polite" className="shrink-0 text-sm">
+        <span aria-live="polite" className={`text-sm ${estado === "erro" ? "min-w-0 text-right max-sm:flex-1" : "shrink-0"}`}>
           {rico.enviandoImagens > 0 ? (
             <span className="text-ink-3">Enviando imagem…</span>
           ) : estado === "erro" ? (
-            <button type="button" onClick={salvarAgora} className="font-medium text-bad underline underline-offset-2">
+            <button type="button" onClick={salvarAgora} className="text-right font-medium text-bad underline underline-offset-2">
               {TEXTO_ESTADO.erro}
             </button>
+          ) : estado === "aberto" ? (
+            !novo &&
+            item.editado_em && (
+              <span className="text-ink-3 max-sm:hidden">Editado {quandoEditou(item.editado_em, agora)}</span>
+            )
           ) : (
             <span className="text-ink-3">{TEXTO_ESTADO[estado]}</span>
           )}
         </span>
+        <BotaoIcone rotulo="Buscar nas anotações" onClick={buscar} className="shrink-0">
+          <Search size={18} />
+        </BotaoIcone>
         <BotaoIcone
           rotulo={foco ? "Sair do modo foco (Esc)" : "Maximizar"}
           aria-pressed={foco}
@@ -179,6 +256,21 @@ export function EditorArquivo({ item, caminho }: { item: ItemAnotacao; caminho: 
           {foco ? <Minimize2 size={18} /> : <Maximize2 size={18} />}
         </BotaoIcone>
       </div>
+
+      {copia && (
+        <div
+          role="alert"
+          className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-line bg-surface-2 px-4 py-3 text-sm text-ink-2"
+        >
+          <p className="min-w-0 flex-1 basis-72">
+            Esta nota mudou em outro lugar enquanto você escrevia. O seu texto está na cópia “{copia}”, na mesma pasta, e
+            continua sendo salvo nela.
+          </p>
+          <Botao variante="secundario" tamanho="sm" onClick={abrirOutra}>
+            Abrir a outra versão
+          </Botao>
+        </div>
+      )}
 
       {editor && (
         <BarraFerramentas

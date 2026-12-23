@@ -7,7 +7,7 @@ import Image from "@tiptap/extension-image";
 import CodeBlockLowlight from "@tiptap/extension-code-block-lowlight";
 import Mathematics from "@tiptap/extension-mathematics";
 import { common, createLowlight } from "lowlight";
-import { API_URL } from "../../lib/api";
+import { API_AGENDA_URL } from "../../lib/api";
 import { MenuBarra, type OpcoesMenu, type TipoFormula } from "./menuBarra";
 
 const lowlight = createLowlight(common);
@@ -36,7 +36,7 @@ export const LINGUAGENS: [string, string][] = [
 export function enderecoImagem(src: string | null): string | null {
   if (!src) return src;
   const achado = src.match(/\/arquivos\/[^?#]+$/);
-  return achado ? API_URL + achado[0] : src;
+  return achado ? API_AGENDA_URL + achado[0] : src;
 }
 
 const Imagem = Image.extend({

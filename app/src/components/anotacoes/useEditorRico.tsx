@@ -6,17 +6,22 @@ import { MenuComandos } from "./MenuComandos";
 import { ModalFormula, type PedidoFormula } from "./ModalFormula";
 import { ModalLink } from "./ModalLink";
 import { criarExtensoes } from "./extensoes";
+import { trocarConteudo } from "./trocarConteudo";
 import type { EstadoMenu } from "./menuBarra";
-import { API_URL, mensagemDeErro } from "../../lib/api";
+import { API_AGENDA_URL, mensagemDeErro } from "../../lib/api";
 import { enviarImagem, imagensDe, nomeSemExtensao } from "./imagens";
 
 export function useEditorRico({
   conteudo,
+  versao,
+  acompanhar,
   rotulo,
   textoVazio,
   aoAtualizar,
 }: {
   conteudo: string;
+  versao?: number;
+  acompanhar?: (versao: number | undefined) => boolean;
   rotulo: string;
   textoVazio?: string;
   aoAtualizar: (editor: Editor) => void;
@@ -29,6 +34,7 @@ export function useEditorRico({
   const idArquivo = useId();
   const enviarRef = useRef<(arquivos: File[], pos?: number) => void>(() => {});
   const atualizarRef = useRef(aoAtualizar);
+  const acompanharRef = useRef(acompanhar);
 
   const pedirImagem = () => document.getElementById(idArquivo)?.click();
   const pedirFormula = () => setFormula({ tipo: "bloco", latex: "" });
@@ -74,7 +80,7 @@ export function useEditorRico({
     for (const arquivo of arquivos) {
       try {
         const url = await enviarImagem(arquivo);
-        const imagem = { type: "image", attrs: { src: API_URL + url, alt: nomeSemExtensao(arquivo.name) } };
+        const imagem = { type: "image", attrs: { src: API_AGENDA_URL + url, alt: nomeSemExtensao(arquivo.name) } };
         if (pos !== undefined) editor.chain().focus().insertContentAt(pos, imagem).run();
         else editor.chain().focus().insertContent(imagem).run();
       } catch (erro) {
@@ -88,7 +94,13 @@ export function useEditorRico({
   useEffect(() => {
     enviarRef.current = enviarImagens;
     atualizarRef.current = aoAtualizar;
+    acompanharRef.current = acompanhar;
   });
+
+  useEffect(() => {
+    if (!editor || editor.isDestroyed || !acompanharRef.current?.(versao)) return;
+    trocarConteudo(editor, conteudo);
+  }, [editor, conteudo, versao]);
 
   const abrirLink = () => {
     if (editor) setLink(String(editor.getAttributes("link").href ?? ""));

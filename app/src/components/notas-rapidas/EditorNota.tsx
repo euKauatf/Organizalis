@@ -92,7 +92,7 @@ export function EditorNota({
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3" onClick={() => editor?.commands.focus()}>
         <EditorContent editor={editor} className="editor-anotacao editor-nota" />
       </div>
-      <p className="shrink-0 border-t border-line/60 px-3 py-1.5 text-[11px] text-ink-2">
+      <p className="shrink-0 border-t border-line/60 px-3 py-1.5 text-micro text-ink-2">
         {rico.enviandoImagens > 0
           ? "Enviando imagem…"
           : "Fica guardada aqui até você salvar. Ctrl+S salva, / insere blocos."}

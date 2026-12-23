@@ -6,6 +6,7 @@ import { api, mensagemDeErro } from "../../lib/api";
 import { useCarregar } from "../../lib/hooks";
 import type { ArquivoResumo, ItemAnotacao } from "../../lib/types";
 import { CORES_ANOTACAO } from "../anotacoes/aparencia";
+import { juntarAoFim } from "../anotacoes/caneta";
 import { tituloDaNota } from "./notas";
 
 type Modo = "novo" | "juntar";
@@ -55,18 +56,13 @@ export function PainelSalvar({ html, aoFechar, aoSalvo }: { html: string; aoFech
     try {
       if (modo === "novo") {
         const titulo = nome.trim();
-        const { id } = await api<{ id: number }>("/api/anotacoes", {
+        await api("/api/anotacoes", {
           method: "POST",
-          body: { titulo, emoji: "📝", cor: CORES_ANOTACAO[0].hex, tipo: "arquivo", parent_id: pastaAtual },
+          body: { titulo, emoji: "📝", cor: CORES_ANOTACAO[0].hex, tipo: "arquivo", parent_id: pastaAtual, conteudo: html },
         });
-        await api(`/api/anotacoes/${id}`, { method: "PUT", body: { conteudo: html } });
         toast(`Nota salva como "${titulo}".`);
       } else if (destino) {
-        const atual = await api<ItemAnotacao>(`/api/anotacoes/${destino.id}`);
-        await api(`/api/anotacoes/${destino.id}`, {
-          method: "PUT",
-          body: { conteudo: `${atual.conteudo ?? ""}${html}` },
-        });
+        await juntarAoFim(destino.id, html);
         toast(`Nota adicionada ao fim de "${destino.titulo}".`);
       }
       aoSalvo();

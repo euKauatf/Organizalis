@@ -1,3 +1,4 @@
+import { textoPuro } from "../../lib/format";
 import { enderecoImagem } from "./extensoes";
 
 export type BlocoResumo =
@@ -17,6 +18,9 @@ function cortar(texto: string, limite = LIMITE_TEXTO): string {
 export function resumoDoHtml(html: string | null, maximo = 6): BlocoResumo[] {
   if (!html) return [];
   const doc = new DOMParser().parseFromString(html, "text/html");
+  doc.querySelectorAll('[data-type="inline-math"]').forEach((el) => {
+    el.textContent = el.getAttribute("data-latex");
+  });
   const blocos: BlocoResumo[] = [];
   const visitar = (el: Element) => {
     if (blocos.length >= maximo) return;
@@ -42,12 +46,23 @@ export function resumoDoHtml(html: string | null, maximo = 6): BlocoResumo[] {
   return blocos;
 }
 
-export function textoPuro(html: string | null): string {
-  if (!html) return "";
-  return (new DOMParser().parseFromString(html, "text/html").body.textContent ?? "").replace(/\s+/g, " ").trim();
-}
-
-export function contarPalavras(html: string | null): number {
+function contarPalavras(html: string | null): number {
   const texto = textoPuro(html);
   return texto ? texto.split(" ").length : 0;
+}
+
+function contar(total: number, um: string, varios: string): string {
+  return `${total} ${total === 1 ? um : varios}`;
+}
+
+export function descreverConteudo(html: string | null): string {
+  const palavras = contarPalavras(html);
+  if (palavras > 0) return contar(palavras, "palavra", "palavras");
+  if (!html) return "Em branco";
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  const imagens = doc.querySelectorAll("img").length;
+  if (imagens > 0) return contar(imagens, "imagem", "imagens");
+  const formulas = doc.querySelectorAll("[data-latex]").length;
+  if (formulas > 0) return contar(formulas, "fórmula", "fórmulas");
+  return "Em branco";
 }

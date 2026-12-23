@@ -64,10 +64,10 @@ export function ComPrevia({
     <div
       ref={ancora}
       className={className}
-      onPointerEnter={(e) => e.pointerType === "mouse" && agendar()}
+      onPointerEnter={(e) => e.pointerType === "mouse" && e.buttons === 0 && agendar()}
       onPointerLeave={fechar}
       onPointerDown={fechar}
-      onFocus={(e) => e.target.matches(":focus-visible") && agendar()}
+      onFocus={(e) => e.target.matches("a:focus-visible") && agendar()}
       onBlur={fechar}
     >
       {children}

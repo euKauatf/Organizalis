@@ -1,14 +1,15 @@
 import { useState } from "react";
 import { ChevronRight, FileText, Folder, Home } from "lucide-react";
-import { Botao, Esqueleto, Modal } from "../ui";
+import { Botao, Esqueleto, Modal, RodapeModal } from "../ui";
 import { useToast } from "../ui/Toast";
-import { API_URL, api, mensagemDeErro } from "../../lib/api";
+import { API_AGENDA_URL, api, mensagemDeErro } from "../../lib/api";
 import { useCarregar } from "../../lib/hooks";
+import { juntarAoFim } from "./caneta";
 import type { CaminhoAnotacao, ItemAnotacao } from "../../lib/types";
 
 function htmlDaImagem(item: ItemAnotacao): string {
   const img = document.createElement("img");
-  img.src = API_URL + (item.conteudo ?? "");
+  img.src = API_AGENDA_URL + (item.conteudo ?? "");
   img.alt = item.titulo;
   return img.outerHTML;
 }
@@ -20,7 +21,7 @@ export function LevarItem({
 }: {
   item: ItemAnotacao;
   aoFechar: () => void;
-  aoLevar: (destino: string) => void;
+  aoLevar: (destino: string, pastaDestino?: number | null) => void;
 }) {
   const toast = useToast();
   const ehImagem = item.tipo === "imagem";
@@ -41,11 +42,11 @@ export function LevarItem({
   const arquivos = ehImagem ? itens.dados.filter((i) => i.tipo === "arquivo") : [];
   const nomePasta = caminho.dados.at(-1)?.titulo ?? "Anotações";
 
-  const executar = async (acao: () => Promise<void>, destino: string) => {
+  const executar = async (acao: () => Promise<void>, destino: string, pastaDestino?: number | null) => {
     setOcupado(true);
     try {
       await acao();
-      aoLevar(destino);
+      aoLevar(destino, pastaDestino);
     } catch (erro) {
       toast(mensagemDeErro(erro), "erro");
       setOcupado(false);
@@ -53,15 +54,15 @@ export function LevarItem({
   };
 
   const moverParaCa = () =>
-    executar(() => api(`/api/anotacoes/${item.id}`, { method: "PUT", body: { parent_id: pasta } }), nomePasta);
+    executar(
+      () => api(`/api/anotacoes/${item.id}`, { method: "PUT", body: { parent_id: pasta } }),
+      nomePasta,
+      pasta,
+    );
 
   const colocarNoArquivo = (arquivo: ItemAnotacao) =>
     executar(async () => {
-      const atual = await api<ItemAnotacao>(`/api/anotacoes/${arquivo.id}`);
-      await api(`/api/anotacoes/${arquivo.id}`, {
-        method: "PUT",
-        body: { conteudo: (atual.conteudo ?? "") + htmlDaImagem(item) },
-      });
+      await juntarAoFim(arquivo.id, htmlDaImagem(item));
       await api(`/api/anotacoes/${item.id}`, { method: "DELETE" });
     }, arquivo.titulo);
 
@@ -130,14 +131,14 @@ export function LevarItem({
         )}
       </div>
 
-      <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
+      <RodapeModal>
         <Botao variante="fantasma" onClick={aoFechar}>
           Cancelar
         </Botao>
         <Botao carregando={ocupado} disabled={pasta === item.parent_id} onClick={moverParaCa}>
           {pasta === item.parent_id ? "Já está aqui" : `Mover para ${nomePasta}`}
         </Botao>
-      </div>
+      </RodapeModal>
     </Modal>
   );
 }

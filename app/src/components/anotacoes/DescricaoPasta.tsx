@@ -1,18 +1,9 @@
-import { useToast } from "../ui/Toast";
 import { EditorEmbutido } from "./EditorEmbutido";
-import { useGravacaoAdiada } from "./useGravacaoAdiada";
-import { api, mensagemDeErro } from "../../lib/api";
+import { useTextoDaNota } from "./useTextoDaNota";
 import type { ItemAnotacao } from "../../lib/types";
 
-export function DescricaoPasta({ pasta }: { pasta: ItemAnotacao }) {
-  const toast = useToast();
-  const agendar = useGravacaoAdiada(async (conteudo: string) => {
-    try {
-      await api(`/api/anotacoes/${pasta.id}`, { method: "PUT", body: { conteudo } });
-    } catch (erro) {
-      toast(mensagemDeErro(erro), "erro");
-    }
-  });
+export function DescricaoPasta({ pasta, aoSeparar }: { pasta: ItemAnotacao; aoSeparar: (verCopia?: number) => void }) {
+  const { agendar, acompanhar, aoEntrarNoTexto, aoSairDoTexto } = useTextoDaNota({ item: pasta, aoSeparar });
 
   return (
     <section
@@ -21,11 +12,15 @@ export function DescricaoPasta({ pasta }: { pasta: ItemAnotacao }) {
     >
       <EditorEmbutido
         conteudo={pasta.conteudo ?? ""}
+        versao={pasta.versao}
+        acompanhar={acompanhar}
         rotulo={`Texto da pasta ${pasta.titulo}`}
         className="editor-pasta"
         comBarra
         textoVazio="Escreva sobre esta pasta, ou digite / para inserir um bloco"
         aoMudar={agendar}
+        aoEntrarNoTexto={aoEntrarNoTexto}
+        aoSairDoTexto={aoSairDoTexto}
       />
     </section>
   );
