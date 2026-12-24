@@ -1,0 +1,12 @@
+# Nada entra na imagem do servidor, a não ser o que está nesta lista.
+*
+!nucleo
+!servidor
+!api/migracoes
+!api/esquema
+!app
+**/target
+**/node_modules
+**/.env
+app/dist
+app/dist-site

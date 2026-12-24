@@ -27,7 +27,10 @@ impl Config {
     pub fn do_ambiente() -> Result<Self, String> {
         let ler = |nome: &str| std::env::var(nome).ok().filter(|valor| !valor.is_empty());
         let banco = ler("ORGANIZALIS_CONTAS").ok_or("Falta ORGANIZALIS_CONTAS.")?;
-        let site = ler("ORGANIZALIS_SITE").ok_or("Falta ORGANIZALIS_SITE.")?;
+        // O Render informa o endereço que deu ao servidor.
+        let site = ler("ORGANIZALIS_SITE")
+            .or_else(|| ler("RENDER_EXTERNAL_URL"))
+            .ok_or("Falta ORGANIZALIS_SITE.")?;
         Ok(Self {
             banco: Conexao::do_endereco(&banco)?,
             site: origem(&site)

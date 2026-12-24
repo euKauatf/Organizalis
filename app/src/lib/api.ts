@@ -144,6 +144,9 @@ async function pedir<T>(caminho: string, opcoes: Opcoes, chave?: string): Promis
     throw new ApiError(SEM_CONEXAO);
   }
 
+  // A API sempre responde em JSON. Outra coisa é a página de espera da hospedagem, enquanto o
+  // servidor acorda: o pedido não chegou nele.
+  if (res.ok && !res.headers.get("content-type")?.includes("json")) throw new ApiError(SEM_CONEXAO);
   const dados: unknown = await res.json().catch(() => null);
 
   // O servidor confere a conta em todo pedido: se respondeu, a sessão voltou, talvez por outra aba.

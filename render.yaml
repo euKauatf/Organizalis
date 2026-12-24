@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: organizalis
+    runtime: docker
+    plan: free
+    region: virginia
+    dockerfilePath: ./servidor/Dockerfile
+    dockerContext: .
+    # Não consulta o banco, então não o acorda.
+    healthCheckPath: /saude
+    autoDeployTrigger: "off"
+    envVars:
+      # Digitado por você no painel do Render, nunca aqui.
+      - key: ORGANIZALIS_CONTAS
+        sync: false
+      - key: ORGANIZALIS_CABECALHO_IP
+        value: CF-Connecting-IP
