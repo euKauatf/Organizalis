@@ -4,6 +4,7 @@ import { TarefaItem } from "../TarefaItem";
 import { porHorario, type useAgenda } from "../../lib/agenda";
 import { capitalizar, isoDia, lerData, MESES, relativo, somarDias } from "../../lib/format";
 import type { Categoria, Tarefa } from "../../lib/types";
+import { FalhaAoCarregar } from "./FalhaAoCarregar";
 
 const MAX_ITENS = 8;
 
@@ -11,6 +12,8 @@ export function BlocoSemana({
   hoje,
   agenda,
   categoriaDe,
+  feitasAgora,
+  aoAlternar,
   aoEditar,
   aoApagar,
   aoVerDetalhes,
@@ -18,6 +21,8 @@ export function BlocoSemana({
   hoje: Date;
   agenda: ReturnType<typeof useAgenda>;
   categoriaDe: (t: Tarefa) => Categoria | null;
+  feitasAgora: ReadonlySet<number>;
+  aoAlternar: (t: Tarefa) => void;
   aoEditar: (t: Tarefa) => void;
   aoApagar: (t: Tarefa) => void;
   aoVerDetalhes: (t: Tarefa) => void;
@@ -28,7 +33,7 @@ export function BlocoSemana({
   const proximas = agenda.tarefas
     .filter((t) => {
       const dia = t.data_tarefa.slice(0, 10);
-      return !t.concluida && dia > inicio && dia <= fim;
+      return (!t.concluida || feitasAgora.has(t.id)) && dia > inicio && dia <= fim;
     })
     .sort((a, b) => a.data_tarefa.localeCompare(b.data_tarefa) || porHorario(a, b));
   const sobra = proximas.length - MAX_ITENS;
@@ -42,12 +47,14 @@ export function BlocoSemana({
   return (
     <div className="@container flex min-h-0 flex-1 flex-col">
       <h2 className="section-title mb-2">Próximos 7 dias</h2>
-      {!agenda.pronto ? (
-        <MoldeLinhas quantas={3} parado={!!agenda.erro} />
+      {!agenda.pronto && agenda.erro ? (
+        <FalhaAoCarregar texto="Não consegui carregar os próximos dias agora." aoTentar={agenda.recarregar} />
+      ) : !agenda.pronto ? (
+        <MoldeLinhas quantas={3} />
       ) : proximas.length === 0 ? (
         <p className="py-2 text-sm text-ink-3">Nada marcado para os próximos 7 dias.</p>
       ) : (
-        <div className="space-y-4">
+        <div className="anim-fade space-y-4">
           {[...grupos.entries()].map(([dia, lista]) => (
             <div key={dia} className="grid gap-x-4 @md:grid-cols-[110px_minmax(0,1fr)]">
               <p className="pt-2.5 text-sm font-semibold text-ink-2">
@@ -62,7 +69,7 @@ export function BlocoSemana({
                     key={`${inicio}-${t.id}`}
                     tarefa={t}
                     categoria={categoriaDe(t)}
-                    aoAlternar={agenda.alternar}
+                    aoAlternar={aoAlternar}
                     aoEditar={aoEditar}
                     aoApagar={aoApagar}
                     aoVerDetalhes={aoVerDetalhes}

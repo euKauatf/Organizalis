@@ -40,7 +40,7 @@ export function Splash({ onFim }: { onFim: () => void }) {
   return (
     <div className={`splash${saindo ? " splash-saindo" : ""}`} onClick={pular} role="presentation">
       <div className="splash-marca">
-        <Simbolo className="splash-simbolo" altura="clamp(120px, 22vh, 220px)" />
+        <Simbolo className="splash-simbolo" altura="clamp(110px, min(22vh, 34vw), 220px)" />
         <div className="splash-texto">
           <span className="splash-nome" aria-label={NOME}>
             {letras(NOME, 0.15, 0.03)}

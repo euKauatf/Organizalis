@@ -15,6 +15,8 @@ const BANCO = noAparelho("organizalis-fotos");
 const LOJA = "fotos";
 const INTERVALO_MS = 10_000;
 const POR_ENVIAR = "organizalis-fotos-por-enviar";
+const SOLTAS = "organizalis-fotos-soltas";
+const PRAZO_SOLTA_MS = 30 * 86_400_000;
 
 type Falha = "sumiu" | "indisponivel";
 
@@ -88,6 +90,28 @@ export async function guardarCopia(caminho: string, foto: Blob): Promise<boolean
   }
 }
 
+/** Apaga as cópias que nenhum ajuste usa há 30 dias, o mesmo prazo do banco. */
+export async function limparCopias(emUso: string[]): Promise<void> {
+  if (contaTrocou()) return;
+  try {
+    const agora = Date.now();
+    const antes = ler<Record<string, number>>(SOLTAS, {});
+    const soltas: Record<string, number> = {};
+    const vencidas: string[] = [];
+    for (const chave of await usarLoja("readonly", (loja) => loja.getAllKeys())) {
+      if (typeof chave !== "string" || emUso.includes(chave)) continue;
+      const desde = antes[chave] ?? agora;
+      if (agora - desde > PRAZO_SOLTA_MS) vencidas.push(chave);
+      else soltas[chave] = desde;
+    }
+    for (const chave of vencidas) await usarLoja("readwrite", (loja) => loja.delete(chave));
+    confirmarFotos(vencidas);
+    if (JSON.stringify(soltas) !== JSON.stringify(antes)) guardarNoAparelho(SOLTAS, JSON.stringify(soltas));
+  } catch {
+    return;
+  }
+}
+
 function comoTexto(foto: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const leitor = new FileReader();
@@ -149,6 +173,8 @@ async function buscarFoto(caminho: string): Promise<Blob | Falha> {
     const res = await fetch(urlDaRota(caminho));
     if (res.ok) {
       const foto = await res.blob();
+      // Enquanto o servidor acorda, a hospedagem pode responder com uma página dela.
+      if (!foto.type.startsWith("image/")) return "indisponivel";
       await guardarCopia(caminho, foto);
       return foto;
     }

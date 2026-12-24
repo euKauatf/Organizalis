@@ -11,6 +11,7 @@ import {
   ArrowUp,
   ArrowUpToLine,
   Minus,
+  Pencil,
   Plus,
   Trash2,
   X,
@@ -97,6 +98,7 @@ export function AjustarBloco({
   altura,
   minLinhas,
   emFila,
+  editar,
   aoMover,
   aoLargura,
   aoAltura,
@@ -114,6 +116,7 @@ export function AjustarBloco({
   altura: Altura;
   minLinhas: number;
   emFila: boolean;
+  editar?: { rotulo: string; aoClicar: () => void };
   aoMover: (posicao: number) => void;
   aoLargura: (cs: number) => void;
   aoAltura: (rs: number) => void;
@@ -345,6 +348,11 @@ export function AjustarBloco({
       </div>
 
       <div className="mt-1 border-t border-line pt-1">
+        {editar && (
+          <Opcao icone={<Pencil size={16} />} aoClicar={() => { terminar(); editar.aoClicar(); }}>
+            {editar.rotulo}
+          </Opcao>
+        )}
         <Opcao icone={<ArrowLeftRight size={16} />} aoClicar={() => { terminar(); aoTrocar(); }}>
           Trocar conteúdo
         </Opcao>

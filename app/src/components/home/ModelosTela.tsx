@@ -11,7 +11,7 @@ export function ModelosTela({
   return (
     <Modal aberto titulo="Modelos de tela" aoFechar={aoFechar} largura="max-w-2xl">
       <p className="mb-4 text-sm text-ink-3">
-        Escolha a moldura e depois preencha cada espaço. Trocar de modelo não apaga suas notas, tarefas nem finanças.
+        O modelo substitui os blocos da tela. Suas notas, compromissos e finanças continuam salvos, e dá para desfazer logo depois.
       </p>
       <div className="grid gap-3 sm:grid-cols-2">
         {MODELOS.map((m) => (

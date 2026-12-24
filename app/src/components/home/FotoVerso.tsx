@@ -7,6 +7,9 @@ export function FotoVerso({ src, alt, className }: { src: string | null; alt: st
   const [falhou, setFalhou] = useState(false);
 
   if (src && !url && !falha) return <div className={className} />;
+  if (falha === "indisponivel") {
+    return <div className={`${className} grid place-items-center p-4 text-center text-sm opacity-75`}>Foto indisponível agora.</div>;
+  }
   return (
     <img
       src={falhou || !url ? cantigasImg : url}

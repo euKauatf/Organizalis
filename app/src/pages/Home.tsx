@@ -1,21 +1,25 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Plus, LayoutGrid, LayoutTemplate, RotateCcw, Check } from "lucide-react";
-import { CabecalhoPagina, Botao, Confirmar } from "../components/ui";
+import { CabecalhoPagina, Botao } from "../components/ui";
 import { useToast } from "../components/ui/Toast";
 import { TarefaForm } from "../components/TarefaForm";
 import { TarefaDetalhes } from "../components/TarefaDetalhes";
+import { ApagarCompromisso } from "../components/agenda/ApagarCompromisso";
+import { proporcaoNaTela } from "../components/anotacoes/enquadre";
 import { AjustarBloco } from "../components/home/AjustarBloco";
 import { Grade } from "../components/home/Grade";
 import { Verso } from "../components/home/Verso";
 import { BlocoAtalho, BlocoImagem, BlocoNota, BlocoTexto, BlocoVazio } from "../components/home/Blocos";
 import { BlocoAlemao } from "../components/home/BlocoAlemao";
+import { BlocoAnotacoes } from "../components/home/BlocoAnotacoes";
 import { BlocoFinancas } from "../components/home/BlocoFinancas";
 import { BlocoHoje } from "../components/home/BlocoHoje";
 import { BlocoSemana } from "../components/home/BlocoSemana";
+import { EditarBloco } from "../components/home/EditarBloco";
 import { EscolherConteudo } from "../components/home/EscolherConteudo";
 import { ModelosTela } from "../components/home/ModelosTela";
-import { useAgenda, useCategorias } from "../lib/agenda";
+import { alteradosDepois, useAgenda, useCategorias } from "../lib/agenda";
 import { useSalvo } from "../lib/armazenamento";
 import { useEnviarFotos } from "../lib/fotosDaHome";
 import { useAgora } from "../lib/hooks";
@@ -55,8 +59,8 @@ export function Home() {
   const [escolhendoId, setEscolhendoId] = useState<string | null>(null);
   const [depoisDe, setDepoisDe] = useState<string | null>(null);
   const [ajustando, setAjustando] = useState<string | null>(null);
+  const [editandoBloco, setEditandoBloco] = useState<{ id: string; proporcao: number | null } | null>(null);
   const [modelosAberto, setModelosAberto] = useState(false);
-  const [modeloPendente, setModeloPendente] = useState<string | null>(null);
   const [layoutSalvo, setLayoutSalvo] = useSalvo<CaixaLayout[]>(LAYOUT_CHAVE, CAIXAS_PADRAO);
   const layout = normalizarLayout(layoutSalvo).filter(caixaDisponivel);
 
@@ -82,7 +86,7 @@ export function Home() {
       {partes.join(". ")}
       {atrasadas.length > 0 && (
         <>
-          . <Link to="/agenda#atrasadas" className="font-semibold text-accent-text underline-offset-2 hover:underline">{atrasadas.length} {atrasadas.length === 1 ? "atrasada" : "atrasadas"}</Link>
+          . <Link to="/agenda#atrasadas" className="font-semibold text-accent-text underline-offset-2 hover:underline">{atrasadas.length} {atrasadas.length === 1 ? "atrasado" : "atrasados"}</Link>
         </>
       )}
       .
@@ -171,16 +175,14 @@ export function Home() {
 
   const posicaoAjustando = layout.findIndex((c) => c.id === ajustando);
   const emAjuste = layout[posicaoAjustando];
-
-  const aplicarModelo = (id: string) => {
-    setModeloPendente(null);
-    trocarLayout(caixasDoModelo(id), "Modelo aplicado.");
-  };
+  const emEdicao = layout.find((c) => c.id === editandoBloco?.id);
 
   const blocoAgenda = {
     hoje,
     agenda,
     categoriaDe,
+    feitasAgora,
+    aoAlternar: alternar,
     aoEditar: setEditTarefa,
     aoApagar: setParaApagar,
     aoVerDetalhes: setDetalhe,
@@ -189,13 +191,16 @@ export function Home() {
   const painel = (c: CaixaLayout) => {
     switch (c.tipo) {
       case "hoje":
-        return <BlocoHoje {...blocoAgenda} feitasAgora={feitasAgora} aoAlternar={alternar} />;
+        return <BlocoHoje {...blocoAgenda} />;
 
       case "semana":
         return <BlocoSemana {...blocoAgenda} />;
 
       case "financas":
         return <BlocoFinancas key={dia} />;
+
+      case "anotacoes":
+        return <BlocoAnotacoes agora={agora} />;
 
       case "alemao":
         return <BlocoAlemao />;
@@ -220,7 +225,7 @@ export function Home() {
       case "texto":
         return (
           <BlocoTexto
-            key={`${c.id}-${c.texto?.estilo}-${c.texto?.conteudo}`}
+            key={`${c.id}-${c.texto?.estilo}`}
             texto={c.texto ?? { conteudo: "", estilo: "paragrafo" }}
             aoSalvar={(texto) => atualizarCaixa(c.id, { texto })}
           />
@@ -279,7 +284,7 @@ export function Home() {
             <Botao tamanho="sm" variante="fantasma" onClick={() => setModelosAberto(true)}>
               <LayoutTemplate size={14} /> Modelos
             </Botao>
-            <Botao tamanho="sm" variante="fantasma" onClick={() => trocarLayout(CAIXAS_PADRAO, "Painel voltou ao padrão.")}>
+            <Botao tamanho="sm" variante="fantasma" onClick={() => trocarLayout(CAIXAS_PADRAO, "A tela voltou ao padrão.")}>
               <RotateCcw size={14} /> Restaurar
             </Botao>
           </div>
@@ -333,6 +338,14 @@ export function Home() {
           }
           minLinhas={minLinhas(emAjuste)}
           emFila={emAjuste.tipo === "atalho"}
+          editar={
+            emAjuste.imagem || emAjuste.atalho
+              ? {
+                  rotulo: emAjuste.imagem ? "Editar foto" : "Editar botão",
+                  aoClicar: () => setEditandoBloco({ id: emAjuste.id, proporcao: proporcaoNaTela(emAjuste.id) }),
+                }
+              : undefined
+          }
           aoMover={(posicao) => {
             const ids = layout.map((c) => c.id).filter((id) => id !== emAjuste.id);
             ids.splice(posicao, 0, emAjuste.id);
@@ -348,6 +361,17 @@ export function Home() {
         />
       )}
 
+      {editandoBloco && emEdicao && (
+        <EditarBloco
+          bloco={emEdicao}
+          proporcao={editandoBloco.proporcao}
+          aoFechar={() => setEditandoBloco(null)}
+          aoSalvar={(mudanca) => {
+            if (atualizarCaixa(emEdicao.id, mudanca)) setEditandoBloco(null);
+          }}
+        />
+      )}
+
       {escolhendoId && (
         <EscolherConteudo aoFechar={() => setEscolhendoId(null)} aoEscolher={escolher} />
       )}
@@ -357,19 +381,10 @@ export function Home() {
           aoFechar={() => setModelosAberto(false)}
           aoEscolher={(id) => {
             setModelosAberto(false);
-            setModeloPendente(id);
+            trocarLayout(caixasDoModelo(id), "Modelo aplicado.");
           }}
         />
       )}
-
-      <Confirmar
-        aberto={!!modeloPendente}
-        titulo="Trocar de modelo?"
-        texto="As molduras atuais saem da tela. Suas notas, tarefas e finanças continuam salvas."
-        acao="Trocar"
-        aoConfirmar={() => modeloPendente && aplicarModelo(modeloPendente)}
-        aoCancelar={() => setModeloPendente(null)}
-      />
 
       <TarefaForm
         aberto={!!editTarefa}
@@ -378,8 +393,9 @@ export function Home() {
         categorias={categorias.lista}
         aoCriarCategoria={categorias.criar}
         aoFechar={() => setEditTarefa(null)}
-        aoSalvar={async (d) => {
-          if (await agenda.salvar(d, editTarefa)) setEditTarefa(null);
+        alterados={alteradosDepois(agenda.tarefas, editTarefa)}
+        aoSalvar={async (d, alcance) => {
+          if (await agenda.salvar(d, editTarefa, alcance)) setEditTarefa(null);
         }}
       />
       <TarefaDetalhes
@@ -401,13 +417,12 @@ export function Home() {
           setParaApagar(t);
         }}
       />
-      <Confirmar
-        aberto={!!paraApagar}
-        titulo="Apagar compromisso?"
-        texto={paraApagar ? `"${paraApagar.titulo}" vai sair da agenda.` : undefined}
+      <ApagarCompromisso
+        tarefa={paraApagar}
+        alterados={alteradosDepois(agenda.tarefas, paraApagar)}
         aoCancelar={() => setParaApagar(null)}
-        aoConfirmar={() => {
-          if (paraApagar) agenda.apagar(paraApagar);
+        aoApagar={(t, alcance) => {
+          agenda.apagar(t, alcance);
           setParaApagar(null);
         }}
       />

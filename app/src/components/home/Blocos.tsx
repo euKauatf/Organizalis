@@ -1,14 +1,17 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Plus } from "lucide-react";
+import { posicaoDaImagem } from "../anotacoes/enquadre";
+import { useGravacaoAdiada } from "../anotacoes/useGravacaoAdiada";
 import { Botao, Esqueleto } from "../ui";
-import { api } from "../../lib/api";
+import { api, ApiError } from "../../lib/api";
 import { NO_SITE } from "../../lib/conta";
 import { textoPuro } from "../../lib/format";
 import { useFoto } from "../../lib/fotos";
 import { useCarregar } from "../../lib/hooks";
 import type { Atalho, EstiloTexto, ImagemBloco, TextoBloco } from "../../lib/layout";
 import type { ItemAnotacao } from "../../lib/types";
+import { FalhaAoCarregar } from "./FalhaAoCarregar";
 import { ICONES, TONS } from "./iconesAtalho";
 
 export function BlocoVazio({ aoEscolher, compacto = false }: { aoEscolher: () => void; compacto?: boolean }) {
@@ -33,7 +36,7 @@ export function BlocoVazio({ aoEscolher, compacto = false }: { aoEscolher: () =>
         <Plus size={20} />
       </span>
       <span className="font-semibold text-ink">Escolher o que colocar aqui</span>
-      <span className="text-sm">Um painel, texto, imagem, nota ou botão</span>
+      <span className="text-sm">Um bloco do app, texto, imagem, nota ou botão</span>
     </button>
   );
 }
@@ -47,17 +50,28 @@ const ESTILO_TEXTO: Record<EstiloTexto, { classe: string; vazio: string }> = {
 export function BlocoTexto({ texto, aoSalvar }: { texto: TextoBloco; aoSalvar: (t: TextoBloco) => void }) {
   const linhaUnica = texto.estilo !== "paragrafo";
   const estilo = ESTILO_TEXTO[texto.estilo];
+  const [valor, setValor] = useState(texto.conteudo);
+  const [base, setBase] = useState(texto.conteudo);
+  if (base !== texto.conteudo) {
+    setBase(texto.conteudo);
+    if (valor === base) setValor(texto.conteudo);
+  }
+  const { agendar, gravarJa } = useGravacaoAdiada<string>(async (conteudo) => {
+    if (conteudo !== texto.conteudo) aoSalvar({ ...texto, conteudo });
+  });
+
   return (
     <textarea
-      defaultValue={texto.conteudo}
+      value={valor}
       placeholder={estilo.vazio}
       aria-label={estilo.vazio}
       rows={linhaUnica ? 1 : 3}
       maxLength={5000}
-      onBlur={(e) => {
-        const valor = e.target.value;
-        if (valor !== texto.conteudo) aoSalvar({ ...texto, conteudo: valor });
+      onChange={(e) => {
+        setValor(e.target.value);
+        agendar(e.target.value);
       }}
+      onBlur={() => gravarJa()}
       onKeyDown={(e) => {
         if (linhaUnica && e.key === "Enter") {
           e.preventDefault();
@@ -100,8 +114,10 @@ export function BlocoImagem({ imagem, aoTrocar }: { imagem: ImagemBloco; aoTroca
         <img
           src={url}
           alt=""
+          data-enquadre
+          style={imagem.ajuste === "cobrir" ? posicaoDaImagem(imagem) : undefined}
           onError={() => setFalhou(true)}
-          className={`aspect-video w-full md:aspect-auto md:h-full ${imagem.ajuste === "cobrir" ? "object-cover" : "object-contain"}`}
+          className={`anim-fade aspect-video w-full md:aspect-auto md:h-full ${imagem.ajuste === "cobrir" ? "object-cover" : "object-contain"}`}
         />
       ) : (
         <Esqueleto className="aspect-video w-full rounded-2xl md:aspect-auto md:h-full" />
@@ -124,15 +140,28 @@ export function BlocoAtalho({ atalho }: { atalho: Atalho }) {
   );
 }
 
-export function BlocoNota({ nota, aoTrocar }: { nota: number; aoTrocar: () => void }) {
-  const n = useCarregar<ItemAnotacao | null>(
-    () => api<ItemAnotacao>(`/api/anotacoes/${nota}`),
-    [nota],
-    null,
-    { aoVoltar: true },
-  );
+interface NotaDoBloco {
+  item: ItemAnotacao | null;
+  aviso: string;
+}
 
-  if (n.carregando) {
+async function abrirNota(id: number): Promise<NotaDoBloco> {
+  try {
+    return { item: await api<ItemAnotacao>(`/api/anotacoes/${id}`), aviso: "" };
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 404) return { item: null, aviso: e.message };
+    throw e;
+  }
+}
+
+export function BlocoNota({ nota, aoTrocar }: { nota: number; aoTrocar: () => void }) {
+  const n = useCarregar<NotaDoBloco>(() => abrirNota(nota), [nota], { item: null, aviso: "" }, { aoVoltar: true });
+
+  if (!n.pronto && n.erro) {
+    return <FalhaAoCarregar texto="Não consegui carregar a nota agora." aoTentar={n.recarregar} />;
+  }
+
+  if (!n.pronto) {
     return (
       <div className="space-y-2 pt-1">
         <Esqueleto className="h-5 w-2/3" />
@@ -142,10 +171,11 @@ export function BlocoNota({ nota, aoTrocar }: { nota: number; aoTrocar: () => vo
     );
   }
 
-  if (n.erro || !n.dados) {
+  const { item, aviso } = n.dados;
+  if (!item) {
     return (
       <div className="flex flex-1 flex-col items-start gap-3 text-sm text-ink-3">
-        <p>Essa nota não existe mais.</p>
+        <p>{aviso}</p>
         <Botao variante="secundario" tamanho="sm" onClick={aoTrocar}>
           Escolher outra
         </Botao>
@@ -153,7 +183,6 @@ export function BlocoNota({ nota, aoTrocar }: { nota: number; aoTrocar: () => vo
     );
   }
 
-  const item = n.dados;
   const abre = item.tipo === "arquivo" || item.tipo === "pasta" ? item.id : item.parent_id;
   const destino = abre ? `/anotacao/${abre}` : "/anotacao";
   return (

@@ -103,12 +103,12 @@ export function BlocoHoje({
       {!agenda.pronto ? (
         <MoldeLinhas quantas={3} parado={!!agenda.erro} />
       ) : (
-        <div className="-mx-2.5 mt-3 min-h-0 flex-1 px-2.5 lg:overflow-y-auto">
+        <div className="anim-fade -mx-2.5 mt-3 min-h-0 flex-1 px-2.5 lg:overflow-y-auto">
           {atrasadas.length > 0 && (
-            <section aria-label="Atrasadas" className="mb-4">
+            <section aria-label="Atrasados" className="mb-4">
               <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                 <h3 className="text-sm font-semibold text-ink-2">
-                  Atrasadas{" "}
+                  Atrasados{" "}
                   {paraTrazer.length > 0 && (
                     <span className="ml-2 rounded-full bg-bad-soft px-2 py-0.5 text-xs text-bad tabular">
                       {paraTrazer.length}
@@ -123,7 +123,7 @@ export function BlocoHoje({
                     className="-mr-2 min-h-11 !text-accent-text md:min-h-0"
                   >
                     <CalendarClock size={15} />
-                    {paraTrazer.length === 1 ? "Trazer para hoje" : "Trazer todas para hoje"}
+                    {paraTrazer.length === 1 ? "Trazer para hoje" : "Trazer todos para hoje"}
                   </Botao>
                 )}
               </div>
@@ -133,7 +133,7 @@ export function BlocoHoje({
                   to="/agenda#atrasadas"
                   className="inline-flex min-h-11 items-center text-sm font-semibold text-accent-text underline-offset-2 hover:underline md:min-h-9"
                 >
-                  Ver as {paraTrazer.length} na Agenda
+                  Ver os {paraTrazer.length} na Agenda
                 </Link>
               )}
             </section>
@@ -161,7 +161,7 @@ export function BlocoHoje({
                 <ChevronDown size={15} className={`transition-transform ${verFeitas ? "" : "-rotate-90"}`} />
                 {guardadas.length} {guardadas.length === 1 ? "concluído" : "concluídos"}
               </button>
-              {verFeitas && <ul className="divide-y divide-line">{guardadas.map((t) => item(t))}</ul>}
+              {verFeitas && <ul className="anim-fade divide-y divide-line">{guardadas.map((t) => item(t))}</ul>}
             </>
           )}
         </div>

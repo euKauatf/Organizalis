@@ -10,6 +10,7 @@ import {
   lembrarFoto,
   lerCopia,
   lerDados,
+  limparCopias,
   ROTA_FOTOS,
 } from "./fotos";
 import { LAYOUT_CHAVE, normalizarLayout, type CaixaLayout } from "./layout";
@@ -102,7 +103,11 @@ async function enviarPendentes(): Promise<boolean> {
 }
 
 export function enviarFotosDaHome(): Promise<boolean> {
-  fila = fila.then(enviarPendentes);
+  fila = fila.then(async () => {
+    const deuCerto = await enviarPendentes();
+    await limparCopias(fotosEmUso());
+    return deuCerto;
+  });
   return fila;
 }
 

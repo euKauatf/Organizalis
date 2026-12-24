@@ -5,6 +5,7 @@ export type TipoCaixa =
   | "hoje"
   | "semana"
   | "financas"
+  | "anotacoes"
   | "alemao"
   | "verso"
   | "nota"
@@ -27,6 +28,8 @@ export type AjusteImagem = (typeof AJUSTES_IMAGEM)[number];
 export interface ImagemBloco {
   src: string;
   ajuste: AjusteImagem;
+  enquadre_x?: number;
+  enquadre_y?: number;
 }
 
 export const ICONES_ATALHO = [
@@ -76,6 +79,7 @@ export const TIPOS: TipoCaixa[] = [
   "hoje",
   "semana",
   "financas",
+  "anotacoes",
   "alemao",
   "verso",
   "nota",
@@ -89,13 +93,14 @@ export const ROTULOS: Record<TipoCaixa, string> = {
   hoje: "Hoje",
   semana: "Próximos 7 dias",
   financas: "Finanças do mês",
+  anotacoes: "Anotações",
   alemao: "Alemão",
   verso: "Verso",
   nota: "Nota",
   atalho: "Botão",
   texto: "Texto",
   imagem: "Imagem",
-  vazia: "Moldura vazia",
+  vazia: "Bloco vazio",
 };
 
 export const DESTINOS: { para: string; nome: string; icone: IconeAtalho }[] = [
@@ -122,6 +127,8 @@ export function caixaDisponivel(c: CaixaLayout): boolean {
 
 const limitar = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
 
+const pontoValido = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? limitar(v, 0, 100) : undefined);
+
 export function novoId(): string {
   return Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 }
@@ -140,7 +147,7 @@ interface ModeloDef {
 const DIA_SEM_ESTUDOS: ModeloDef = {
   id: "dia",
   nome: "Dia a dia",
-  descricao: "Tarefas, finanças, próximos dias e o verso.",
+  descricao: "Compromissos, finanças, próximos dias e o verso.",
   caixas: [
     { tipo: "hoje", cs: 8, rs: 6 },
     { tipo: "financas", cs: 4, rs: 5 },
@@ -153,7 +160,7 @@ const TODOS_MODELOS: ModeloDef[] = [
   {
     id: "dia",
     nome: "Dia a dia",
-    descricao: "Tarefas, finanças, próximos dias, Alemão e o verso.",
+    descricao: "Compromissos, finanças, próximos dias, Alemão e o verso.",
     caixas: [
       { tipo: "hoje", cs: 8, rs: 6 },
       { tipo: "financas", cs: 4, rs: 5 },
@@ -200,7 +207,7 @@ const TODOS_MODELOS: ModeloDef[] = [
   {
     id: "branco",
     nome: "Em branco",
-    descricao: "Quatro molduras vazias. Você escolhe o que entra em cada uma.",
+    descricao: "Quatro blocos vazios. Você escolhe o que entra em cada um.",
     caixas: [
       { tipo: "vazia", cs: 6, rs: 5 },
       { tipo: "vazia", cs: 6, rs: 5 },
@@ -256,6 +263,9 @@ export function normalizarLayout(entrada: unknown): CaixaLayout[] {
     const img = c.imagem as Partial<Record<keyof ImagemBloco, unknown>> | undefined;
     if (tipo === "imagem" && ehFotoValida(img?.src)) {
       item.imagem = { src: img.src, ajuste: AJUSTES_IMAGEM.find((a) => a === img.ajuste) ?? "cobrir" };
+      const x = pontoValido(img.enquadre_x);
+      const y = pontoValido(img.enquadre_y);
+      if (x !== undefined && y !== undefined) Object.assign(item.imagem, { enquadre_x: x, enquadre_y: y });
     }
 
     const a = c.atalho as Partial<Record<keyof Atalho, unknown>> | undefined;

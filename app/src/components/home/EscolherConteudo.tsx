@@ -1,39 +1,26 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import type { LucideIcon } from "lucide-react";
 import {
   ArrowLeft,
   CalendarDays,
-  ChevronDown,
   Heading1,
   Heading2,
   Image as IconeImagem,
   Languages,
   ListChecks,
+  NotebookPen,
   Pilcrow,
   Quote,
   Receipt,
-  Upload,
 } from "lucide-react";
-import { Botao, Esqueleto, Modal, Abas, Seletor } from "../ui";
-import { api, mensagemDeErro } from "../../lib/api";
+import { Esqueleto, Modal, Abas } from "../ui";
+import { api } from "../../lib/api";
 import { ESTUDOS_ATIVO } from "../../lib/areas";
-import { guardarFoto } from "../../lib/fotos";
 import { useCarregar } from "../../lib/hooks";
-import { comprimirImagem } from "../../lib/imagem";
-import {
-  DESTINOS,
-  ICONES_ATALHO,
-  TONS_ATALHO,
-  type AjusteImagem,
-  type Conteudo,
-  type EstiloTexto,
-  type IconeAtalho,
-  type TipoCaixa,
-  type TomAtalho,
-} from "../../lib/layout";
+import type { Conteudo, EstiloTexto, TipoCaixa } from "../../lib/layout";
 import type { ArquivoResumo } from "../../lib/types";
-import { BlocoAtalho } from "./Blocos";
-import { ICONES, TONS } from "./iconesAtalho";
+import { FormBotao } from "./FormBotao";
+import { FormImagem } from "./FormImagem";
 
 const TEXTOS: { estilo: EstiloTexto; nome: string; descricao: string; icone: LucideIcon }[] = [
   { estilo: "titulo", nome: "Título", descricao: "Um título grande para separar partes da tela.", icone: Heading1 },
@@ -42,18 +29,14 @@ const TEXTOS: { estilo: EstiloTexto; nome: string; descricao: string; icone: Luc
 ];
 
 const PAINEIS: { tipo: TipoCaixa; nome: string; descricao: string; icone: LucideIcon }[] = [
-  { tipo: "hoje", nome: "Hoje", descricao: "Tarefas do dia e um campo rápido para anotar.", icone: ListChecks },
+  { tipo: "hoje", nome: "Hoje", descricao: "Compromissos do dia e um campo para adicionar outros.", icone: ListChecks },
   { tipo: "semana", nome: "Próximos 7 dias", descricao: "O que vem pela frente na semana.", icone: CalendarDays },
-  { tipo: "financas", nome: "Finanças do mês", descricao: "Saldo, gastos e contas em aberto.", icone: Receipt },
+  { tipo: "financas", nome: "Finanças do mês", descricao: "Quanto dá para gastar, o ritmo do mês e o que falta pagar.", icone: Receipt },
+  { tipo: "anotacoes", nome: "Anotações", descricao: "Os itens fixados e as últimas que você editou.", icone: NotebookPen },
   ...(ESTUDOS_ATIVO
     ? [{ tipo: "alemao" as const, nome: "Alemão", descricao: "Quantas palavras pedem revisão.", icone: Languages }]
     : []),
   { tipo: "verso", nome: "Verso", descricao: "Um versículo com imagem.", icone: Quote },
-];
-
-const AJUSTES: { id: AjusteImagem; rotulo: string }[] = [
-  { id: "cobrir", rotulo: "Preencher o bloco" },
-  { id: "conter", rotulo: "Mostrar inteira" },
 ];
 
 type Aba = "painel" | "nota" | "botao";
@@ -101,51 +84,7 @@ export function EscolherConteudo({
   const [aba, setAba] = useState<Aba>("painel");
   const arquivos = useCarregar(() => api<ArquivoResumo[]>("/api/arquivos"), [], [] as ArquivoResumo[]);
 
-  const [para, setPara] = useState(DESTINOS[0].para);
-  const [texto, setTexto] = useState("");
-  const [icone, setIcone] = useState<IconeAtalho>(DESTINOS[0].icone);
-  const [tom, setTom] = useState<TomAtalho>("accent");
-  const destino = DESTINOS.find((d) => d.para === para) ?? DESTINOS[0];
-  const rotulo = texto.trim() || destino.nome;
-
   const [pedindoImagem, setPedindoImagem] = useState(false);
-  const [foto, setFoto] = useState<string | null>(null);
-  const [link, setLink] = useState("");
-  const [ajuste, setAjuste] = useState<AjusteImagem>("cobrir");
-  const [lendo, setLendo] = useState(false);
-  const [guardando, setGuardando] = useState(false);
-  const [erroImagem, setErroImagem] = useState<string | null>(null);
-  const aberto = useRef(true);
-  const linkValido = link.trim().startsWith("https://");
-  const src = foto ?? (linkValido ? link.trim() : null);
-
-  const enviarFoto = async (arquivo: File | undefined) => {
-    if (!arquivo) return;
-    setErroImagem(null);
-    setLendo(true);
-    try {
-      setFoto(await comprimirImagem(arquivo, 1600));
-      setLink("");
-    } catch (e) {
-      setErroImagem(mensagemDeErro(e));
-    } finally {
-      setLendo(false);
-    }
-  };
-
-  useEffect(() => {
-    aberto.current = true;
-    return () => {
-      aberto.current = false;
-    };
-  }, []);
-
-  const usarImagem = async () => {
-    if (!src) return;
-    setGuardando(true);
-    const guardada = await guardarFoto(src);
-    if (aberto.current) aoEscolher({ tipo: "imagem", imagem: { src: guardada, ajuste } });
-  };
 
   return (
     <Modal aberto titulo="Escolher o que colocar aqui" aoFechar={aoFechar} largura="max-w-lg">
@@ -164,62 +103,7 @@ export function EscolherConteudo({
               <ArrowLeft size={15} /> Voltar
             </button>
 
-            <label className="flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-line p-5 text-center text-ink-3 transition-colors hover:border-accent hover:text-accent-text">
-              <Upload size={20} />
-              <span className="text-sm font-semibold text-ink">
-                {lendo ? "Preparando a foto…" : foto ? "Trocar a foto" : "Enviar uma foto"}
-              </span>
-              <span className="text-xs">A foto é reduzida e guardada junto com os seus dados.</span>
-              <input
-                type="file"
-                accept="image/*"
-                className="sr-only"
-                onChange={(e) => enviarFoto(e.target.files?.[0])}
-              />
-            </label>
-
-            <input
-              className="field !py-2 text-sm"
-              value={link}
-              onChange={(e) => {
-                setLink(e.target.value);
-                setFoto(null);
-              }}
-              placeholder="Ou cole o link de uma imagem (https://…)"
-              aria-label="Link da imagem"
-            />
-            {link.trim() && !linkValido && <p className="text-xs text-bad">O link precisa começar com https://</p>}
-            {erroImagem && <p className="text-xs text-bad">{erroImagem}</p>}
-
-            {src && (
-              <>
-                <Seletor
-                  rotulo="Como a imagem ocupa o bloco"
-                  cheia
-                  opcoes={AJUSTES}
-                  atual={ajuste}
-                  aoMudar={setAjuste}
-                />
-                <div className="h-36 overflow-hidden rounded-xl bg-surface-2">
-                  <img
-                    src={src}
-                    alt="Prévia da imagem"
-                    className={`h-full w-full ${ajuste === "cobrir" ? "object-cover" : "object-contain"}`}
-                  />
-                </div>
-              </>
-            )}
-
-            <div className="flex justify-end">
-              <Botao
-                tamanho="sm"
-                disabled={!src || lendo}
-                carregando={guardando}
-                onClick={usarImagem}
-              >
-                Adicionar
-              </Botao>
-            </div>
+            <FormImagem acao="Adicionar" aoConcluir={(imagem) => aoEscolher({ tipo: "imagem", imagem })} />
           </div>
         ) : (
           <div className="space-y-4">
@@ -289,103 +173,7 @@ export function EscolherConteudo({
           </>
         ))}
 
-      {aba === "botao" && (
-        <div className="space-y-3">
-          <div>
-            <p className="mb-2 text-xs font-semibold text-ink-3">Para onde o botão leva</p>
-            <div role="radiogroup" aria-label="Destino do botão" className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
-              {DESTINOS.map((d) => {
-                const I = ICONES[d.icone];
-                const marcado = para === d.para;
-                return (
-                  <button
-                    key={d.para}
-                    type="button"
-                    role="radio"
-                    aria-checked={marcado}
-                    onClick={() => {
-                      setPara(d.para);
-                      setIcone(d.icone);
-                    }}
-                    className={`flex items-center gap-2 rounded-lg border px-2.5 py-2 text-left text-sm font-medium transition-colors ${
-                      marcado ? "border-accent bg-accent-soft text-accent-text" : "border-line text-ink-2 hover:bg-surface-2"
-                    }`}
-                  >
-                    <I size={15} strokeWidth={1.75} className="shrink-0" />
-                    <span className="truncate">{d.nome}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <details className="group rounded-xl border border-line">
-            <summary className="flex cursor-pointer list-none items-center justify-between px-3 py-2 text-sm font-semibold text-ink-2 [&::-webkit-details-marker]:hidden">
-              Mudar nome, ícone ou cor
-              <ChevronDown size={15} className="transition-transform group-open:rotate-180" />
-            </summary>
-            <div className="space-y-3 border-t border-line p-3">
-              <input
-                className="field !py-2 text-sm"
-                value={texto}
-                onChange={(e) => setTexto(e.target.value)}
-                placeholder={`Nome (padrão: ${destino.nome})`}
-                aria-label="Nome do botão"
-              />
-              <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-                <div role="radiogroup" aria-label="Ícone do botão" className="grid grid-cols-7 gap-1">
-                  {ICONES_ATALHO.map((k) => {
-                    const I = ICONES[k];
-                    const ativo = icone === k;
-                    return (
-                      <button
-                        key={k}
-                        type="button"
-                        role="radio"
-                        aria-checked={ativo}
-                        aria-label={k}
-                        onClick={() => setIcone(k)}
-                        className={`grid h-7 w-7 place-items-center rounded-md border transition-colors ${
-                          ativo ? "border-accent bg-accent-soft text-accent-text" : "border-transparent text-ink-3 hover:bg-surface-2"
-                        }`}
-                      >
-                        <I size={15} strokeWidth={1.75} />
-                      </button>
-                    );
-                  })}
-                </div>
-                <div role="radiogroup" aria-label="Cor do ícone" className="flex gap-1.5">
-                  {TONS_ATALHO.map((t) => (
-                    <button
-                      key={t}
-                      type="button"
-                      role="radio"
-                      aria-checked={tom === t}
-                      aria-label={TONS[t].nome}
-                      title={TONS[t].nome}
-                      onClick={() => setTom(t)}
-                      className={`grid h-6 w-6 place-items-center rounded-full border-2 transition-colors ${
-                        tom === t ? "border-ink" : "border-transparent"
-                      }`}
-                    >
-                      <span className={`h-3 w-3 rounded-full bg-current ${TONS[t].texto}`} />
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </details>
-
-          <div className="flex items-center gap-3 rounded-xl bg-surface-2 p-3">
-            <div className="pointer-events-none flex h-12 min-w-0 flex-1" aria-hidden>
-              <BlocoAtalho atalho={{ rotulo, para, icone, tom }} />
-            </div>
-            <Botao tamanho="sm" onClick={() => aoEscolher({ tipo: "atalho", atalho: { rotulo, para, icone, tom } })}>
-              Adicionar
-            </Botao>
-          </div>
-        </div>
-      )}
+      {aba === "botao" && <FormBotao acao="Adicionar" aoConcluir={(atalho) => aoEscolher({ tipo: "atalho", atalho })} />}
     </Modal>
   );
 }
