@@ -44,6 +44,12 @@ impl Ferramentas {
         }
     }
 
+    pub fn instaladas() -> bool {
+        pasta_mais_nova().is_some()
+            || std::env::var_os("PATH")
+                .is_some_and(|pastas| std::env::split_paths(&pastas).any(|pasta| completa(&pasta)))
+    }
+
     pub fn comando(&self, nome: &str) -> Command {
         let programa = match &self.pasta {
             Some(pasta) => pasta.join(format!("{nome}{}", std::env::consts::EXE_SUFFIX)),

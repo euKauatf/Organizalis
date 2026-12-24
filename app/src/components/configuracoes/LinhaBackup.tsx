@@ -3,6 +3,7 @@ import { DatabaseBackup } from "lucide-react";
 import { Botao } from "../ui";
 import { useToast } from "../ui/Toast";
 import { api, mensagemDeErro } from "../../lib/api";
+import { useBackupMudou } from "../../lib/backup";
 import { relativo } from "../../lib/format";
 import { useCarregar } from "../../lib/hooks";
 import { Linha } from "./Pecas";
@@ -33,6 +34,7 @@ function descrever({ criado_em, tamanho }: Backup): string {
 export function LinhaBackup() {
   const toast = useToast();
   const lista = useCarregar(() => api<ListaBackups>("/api/backup"), [], SEM_BACKUPS);
+  useBackupMudou(lista.recarregar);
   const [fazendo, setFazendo] = useState(false);
   const { pasta, backups } = lista.dados;
 

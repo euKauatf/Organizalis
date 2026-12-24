@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import {
   CalendarDays,
@@ -26,6 +26,8 @@ import { useToast } from "../components/ui/Toast";
 import { EditorVerso } from "../components/configuracoes/EditorVerso";
 import { LinhaAjustes } from "../components/configuracoes/LinhaAjustes";
 import { LinhaBackup } from "../components/configuracoes/LinhaBackup";
+import { LinhaBackupAutomatico } from "../components/configuracoes/LinhaBackupAutomatico";
+import { useSecaoAtiva } from "../components/configuracoes/indice";
 import { LinhaInstalar } from "../components/configuracoes/LinhaInstalar";
 import { LinhaOndeFicam } from "../components/configuracoes/LinhaOndeFicam";
 import { LinhaConexao } from "../components/configuracoes/LinhaConexao";
@@ -75,6 +77,8 @@ const SECOES = [
   { id: "dados", rotulo: "Dados", icone: Database },
 ];
 
+const IDS = SECOES.map((s) => s.id);
+
 const ATALHOS: { grupo: string; itens: { teclas: string[]; acao: string }[] }[] = [
   {
     grupo: "Anotações e notas rápidas",
@@ -108,7 +112,7 @@ export function Configuracoes() {
   const [modoFinancas, setModoFinancas] = useSalvo<ModoFinancas>(MODO_FINANCAS_CHAVE, "basico");
   const [prefsAgenda, setPrefsAgenda] = usePrefsAgenda();
   const [confirmarRestaurar, setConfirmarRestaurar] = useState(false);
-  const [ativa, setAtiva] = useState(SECOES[0].id);
+  const { ativa, irPara } = useSecaoAtiva(IDS);
   const [temas] = useSalvo<TemaPersonalizado[]>(TEMAS_CHAVE, TEMAS_PADRAO);
   const { tema: modo } = useTema();
   const temaDoUsuario = temaAtivo(prefs, temas);
@@ -116,29 +120,6 @@ export function Configuracoes() {
   const fonteDoTema = !!temaDoUsuario?.fonte;
   const posicao = posicaoMenu(prefs);
   const lateral = posicao === "esquerda" || posicao === "direita";
-
-  useEffect(() => {
-    const observador = new IntersectionObserver(
-      (entradas) => {
-        const visivel = entradas.find((e) => e.isIntersecting);
-        if (visivel) setAtiva(visivel.target.id);
-      },
-      { rootMargin: "-20% 0px -70% 0px" },
-    );
-    SECOES.forEach((s) => {
-      const el = document.getElementById(s.id);
-      if (el) observador.observe(el);
-    });
-    const noFim = () => {
-      const raiz = document.documentElement;
-      if (window.innerHeight + window.scrollY >= raiz.scrollHeight - 4) setAtiva(SECOES[SECOES.length - 1].id);
-    };
-    window.addEventListener("scroll", noFim, { passive: true });
-    return () => {
-      observador.disconnect();
-      window.removeEventListener("scroll", noFim);
-    };
-  }, []);
 
   const salvar = (acao: () => void) => {
     try {
@@ -149,12 +130,6 @@ export function Configuracoes() {
   };
 
   const mudar = (parcial: Partial<Prefs>) => salvar(() => setPrefs((p) => ({ ...p, ...parcial })));
-
-  const irPara = (id: string) => {
-    const reduzir = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    document.getElementById(id)?.scrollIntoView({ behavior: reduzir ? "auto" : "smooth", block: "start" });
-    setAtiva(id);
-  };
 
   const gravarAtalho = async (atalho: Atalho) => {
     if (estaNoDesktop()) await definirAtalhoGlobal(paraAcelerador(atalho));
@@ -458,6 +433,7 @@ export function Configuracoes() {
           <Secao id="dados" titulo="Dados">
             <LinhaConexao />
             {!NO_SITE && <LinhaBackup />}
+            {!NO_SITE && <LinhaBackupAutomatico />}
             <LinhaAjustes />
             <LinhaOndeFicam />
           </Secao>

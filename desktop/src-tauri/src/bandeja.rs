@@ -1,4 +1,3 @@
-use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -8,7 +7,7 @@ use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager};
 
-use crate::{INSTALADO, mostrar_janela_principal};
+use crate::{INSTALADO, mostrar_janela_principal, opcoes};
 
 const ICONE: &str = "principal";
 const ARQUIVO: &str = "janela.json";
@@ -48,32 +47,6 @@ impl Bandeja {
             .take()
             .is_some_and(|dia| dia != Local::now().date_naive())
     }
-}
-
-fn caminho(app: &AppHandle) -> Result<PathBuf, String> {
-    app.path()
-        .app_config_dir()
-        .map(|pasta| pasta.join(ARQUIVO))
-        .map_err(|_| "Não achei a pasta de ajustes do app.".to_string())
-}
-
-fn ler_salvas(app: &AppHandle) -> Salvas {
-    caminho(app)
-        .ok()
-        .and_then(|arquivo| std::fs::read_to_string(arquivo).ok())
-        .and_then(|texto| serde_json::from_str(&texto).ok())
-        .unwrap_or_default()
-}
-
-fn salvar(app: &AppHandle, salvas: Salvas) -> Result<(), String> {
-    let falha = |_| "Não consegui salvar essa opção.".to_string();
-    let arquivo = caminho(app)?;
-    if let Some(pasta) = arquivo.parent() {
-        std::fs::create_dir_all(pasta).map_err(falha)?;
-    }
-    let texto = serde_json::to_string(&salvas)
-        .map_err(|_| "Não consegui salvar essa opção.".to_string())?;
-    std::fs::write(arquivo, texto).map_err(falha)
 }
 
 pub fn recarregar_se_virou_o_dia(app: &AppHandle, janela: &tauri::WebviewWindow) {
@@ -146,7 +119,7 @@ fn mostrar_icone(app: &AppHandle, visivel: bool) -> tauri::Result<()> {
 }
 
 pub fn iniciar(app: &AppHandle) {
-    if !ler_salvas(app).bandeja {
+    if !opcoes::ler::<Salvas>(app, ARQUIVO).bandeja {
         return;
     }
     match mostrar_icone(app, true) {
@@ -159,7 +132,7 @@ pub fn iniciar(app: &AppHandle) {
 pub fn definir_bandeja(app: AppHandle, ligada: bool) -> Result<(), String> {
     mostrar_icone(&app, ligada)
         .map_err(|_| "Não consegui mudar o ícone perto do relógio.".to_string())?;
-    if let Err(erro) = salvar(&app, Salvas { bandeja: ligada }) {
+    if let Err(erro) = opcoes::salvar(&app, ARQUIVO, &Salvas { bandeja: ligada }) {
         let _ = mostrar_icone(&app, !ligada);
         return Err(erro);
     }

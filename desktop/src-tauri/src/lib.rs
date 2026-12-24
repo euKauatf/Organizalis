@@ -1,9 +1,12 @@
 mod api;
+mod backup_automatico;
 mod bandeja;
 mod cofre;
+mod enderecos;
 mod ferramentas;
 mod inicio;
 mod nuvem;
+mod opcoes;
 
 use std::net::TcpListener;
 use std::str::FromStr;
@@ -16,6 +19,7 @@ use tauri::Manager;
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut};
 
 use api::Api;
+use backup_automatico::BackupAutomatico;
 use bandeja::Bandeja;
 
 const INSTALADO: bool = !cfg!(debug_assertions);
@@ -418,6 +422,7 @@ pub fn run() {
         .plugin(registro_de_erros())
         .manage(AtalhoNota(Mutex::new(atalho_padrao())))
         .manage(Bandeja::default())
+        .manage(BackupAutomatico::default())
         .on_window_event(|janela, evento| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = evento
                 && janela.label() == "main"
@@ -434,7 +439,10 @@ pub fn run() {
             levar_para_nuvem,
             copiar_conexao,
             opcoes_app,
+            backup_automatico::situacao_backup,
+            backup_automatico::definir_backup_automatico,
             bandeja::definir_bandeja,
+            enderecos::abrir_endereco,
             inicio::definir_inicio_com_windows
         ])
         .setup(|app| {
@@ -458,6 +466,7 @@ pub fn run() {
                 api,
                 ligacao: Mutex::new(ligacao),
             });
+            backup_automatico::iniciar(app.handle());
             Ok(())
         })
         .run(tauri::generate_context!())

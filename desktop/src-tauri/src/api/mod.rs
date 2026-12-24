@@ -51,6 +51,20 @@ impl Api {
             .map_err(|erro| erro.mensagem())
     }
 
+    /// Faz o backup automático se o último for antigo. Devolve se fez.
+    pub async fn backup_da_semana(&self, conexao: &Conexao, dias: i64) -> Result<bool, String> {
+        backup::fazer_se_passou(&self.documentos, conexao.clone(), dias)
+            .await
+            .map_err(|erro| erro.mensagem())
+    }
+
+    /// Dias desde o último backup, ou `None` se ainda não há nenhum.
+    pub async fn dias_sem_backup(&self) -> Result<Option<i64>, String> {
+        backup::dias_desde_o_ultimo(&self.documentos)
+            .await
+            .map_err(|erro| erro.mensagem())
+    }
+
     pub async fn servir(self, ouvinte: TcpListener) -> std::io::Result<()> {
         ouvinte.set_nonblocking(true)?;
         let ouvinte = tokio::net::TcpListener::from_std(ouvinte)?;

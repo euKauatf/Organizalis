@@ -21,6 +21,7 @@ import { ESTUDOS_ATIVO } from "../../lib/areas";
 import { MENU_RECOLHIDO_CHAVE, PREFS_CHAVE, PREFS_PADRAO, posicaoMenu, type Prefs } from "../../lib/prefs";
 import { Simbolo } from "../brand/Simbolo";
 import { AvisoAppAntigo } from "./AvisoAppAntigo";
+import { AvisoBackup } from "./AvisoBackup";
 import { AvisoVersaoNova } from "./AvisoVersaoNova";
 import { Sincronia } from "./Sincronia";
 import { Protecao } from "./Protecao";
@@ -245,6 +246,7 @@ export function AppShell() {
         <div className={`mx-auto ${foco ? "max-w-[1400px]" : "max-w-6xl"}`}>
           <AvisoAppAntigo />
           <AvisoVersaoNova />
+          <AvisoBackup />
           <Protecao local={pathname}>
             <div key={pathname.split("/")[1]} className="anim-pagina">
               <Outlet />
