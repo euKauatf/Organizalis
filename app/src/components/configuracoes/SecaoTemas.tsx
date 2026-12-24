@@ -23,16 +23,17 @@ import {
   type TemaPersonalizado,
 } from "../../lib/temas";
 import { Linha } from "./Pecas";
+import { escolherComSetas } from "./setas";
 
 function Amostra({ paleta, modo }: { paleta: Paleta; modo: Modo }) {
   const c = { ...BASE[modo], ...paleta };
   return (
     <span
       aria-hidden="true"
-      className="flex h-10 w-14 shrink-0 flex-col justify-between rounded-lg border p-1.5 ring-2 ring-surface"
+      className="flex h-10 w-10 shrink-0 flex-col justify-between rounded-lg border p-1.5 ring-2 ring-surface @lg:w-12"
       style={{ background: c.fundo, borderColor: c.linha }}
     >
-      <span className="h-1.5 w-8 rounded-full" style={{ background: c.texto }} />
+      <span className="h-1.5 w-3/5 rounded-full" style={{ background: c.texto }} />
       <span className="flex items-center gap-1">
         <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: c.destaque }} />
         <span className="h-3 flex-1 rounded" style={{ background: c.superficie }} />
@@ -58,20 +59,24 @@ function Cartao({
   claro,
   escuro,
   ativo,
+  deitado,
   aoAplicar,
   acoes,
 }: {
   nome: string;
-  detalhe: string;
+  detalhe?: string;
   claro?: Paleta;
   escuro?: Paleta;
   ativo: boolean;
+  deitado?: boolean;
   aoAplicar: () => void;
   acoes?: React.ReactNode;
 }) {
   return (
     <div
-      className={`flex items-center gap-2 rounded-xl border pr-1.5 transition-colors ${
+      className={`relative flex rounded-xl border transition-colors ${
+        deitado ? "col-span-full items-center gap-2 pr-1.5 @2xl:col-span-2" : ""
+      } ${
         ativo ? "border-accent bg-accent-soft" : "border-line hover:bg-surface-2"
       }`}
     >
@@ -79,22 +84,23 @@ function Cartao({
         type="button"
         role="radio"
         aria-checked={ativo}
+        tabIndex={ativo ? 0 : -1}
         onClick={aoAplicar}
-        className="flex min-w-0 flex-1 items-center gap-3 rounded-xl py-3 pl-3 text-left"
+        className={`flex min-w-0 flex-1 gap-3 rounded-xl text-left ${deitado ? "items-center py-3 pl-3" : "flex-col p-3"}`}
       >
-        <span className="flex shrink-0 -space-x-4">
+        <span className="flex shrink-0 -space-x-3 @lg:-space-x-4">
           {claro && <Amostra paleta={claro} modo="light" />}
           {escuro && <Amostra paleta={escuro} modo="dark" />}
         </span>
-        <span className="min-w-0">
+        <span className="w-full min-w-0">
           <span className="flex items-center gap-1.5 text-corpo font-semibold text-ink">
             <span className="truncate">{nome}</span>
             {ativo && <Check size={15} className="shrink-0 text-accent-text" strokeWidth={2.6} />}
           </span>
-          <span className="block truncate text-xs text-ink-3">{detalhe}</span>
+          {detalhe && <span className="block truncate text-xs text-ink-3">{detalhe}</span>}
         </span>
       </button>
-      {acoes}
+      {acoes && <span className={`flex shrink-0 ${deitado ? "" : "absolute top-1 right-1"}`}>{acoes}</span>}
     </div>
   );
 }
@@ -147,13 +153,16 @@ export function SecaoTemas({ prefs, mudar }: { prefs: Prefs; mudar: (parcial: Pa
     <>
       <Linha
         rotulo="Tema de cores"
-        dica="Um tema pode mudar as cores do modo claro, do escuro ou dos dois, e a fonte dos títulos."
+        dica="Troca as cores do app. Alguns temas mudam também a fonte dos títulos."
         largo
       >
-        <div className="grid grid-cols-1 gap-2 @2xl:grid-cols-2" role="radiogroup" aria-label="Tema de cores">
+        <div className="grid grid-cols-2 gap-2 @2xl:grid-cols-4"
+          role="radiogroup"
+          aria-label="Tema de cores"
+          onKeyDown={escolherComSetas}
+        >
           <Cartao
-            nome="Padrão do Organizalis"
-            detalhe="Claro e escuro"
+            nome="Padrão"
             claro={{ destaque: prefs.acento }}
             escuro={{ destaque: prefs.acento }}
             ativo={!ativo}
@@ -163,7 +172,6 @@ export function SecaoTemas({ prefs, mudar }: { prefs: Prefs; mudar: (parcial: Pa
             <Cartao
               key={t.id}
               nome={t.nome}
-              detalhe={modosDoTema(t)}
               claro={t.claro}
               escuro={t.escuro}
               ativo={ativo?.id === t.id}
@@ -186,16 +194,17 @@ export function SecaoTemas({ prefs, mudar }: { prefs: Prefs; mudar: (parcial: Pa
               claro={t.claro}
               escuro={t.escuro}
               ativo={ativo?.id === t.id}
+              deitado
               aoAplicar={() => mudar({ temaId: t.id })}
               acoes={
-                <span className="flex shrink-0">
+                <>
                   <BotaoIcone rotulo={`Baixar o tema ${t.nome}`} onClick={() => baixar(t)}>
                     <Download size={16} />
                   </BotaoIcone>
                   <BotaoIcone rotulo={`Apagar o tema ${t.nome}`} onClick={() => setParaApagar(t)}>
                     <Trash2 size={16} />
                   </BotaoIcone>
-                </span>
+                </>
               }
             />
           ))}
@@ -250,12 +259,9 @@ export function SecaoTemas({ prefs, mudar }: { prefs: Prefs; mudar: (parcial: Pa
             }}
           />
         </div>
-      </Linha>
-
-      <Linha rotulo="Como criar um tema" largo>
-        <details className="group text-sm text-ink-2">
-          <summary className="cursor-pointer font-medium text-accent-text select-none">Ver o formato do arquivo</summary>
-          <div className="mt-3 space-y-3">
+        <details className="mt-1 text-sm text-ink-2">
+          <summary className="cursor-pointer py-2.5 font-medium text-accent-text select-none">Como criar um tema</summary>
+          <div className="mt-1 space-y-3">
             <p>
               Baixe o modelo, troque as cores e importe de volta. O arquivo é um JSON com <code>nome</code>, e{" "}
               <code>claro</code> e/ou <code>escuro</code>. <code>autor</code> e <code>fonte</code> são opcionais. Cores

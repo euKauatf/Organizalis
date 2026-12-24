@@ -15,14 +15,14 @@ export function Secao({
 }) {
   const idTitulo = useId();
   return (
-    <section id={id} aria-labelledby={idTitulo} className={`scroll-mt-24 lg:scroll-mt-[calc(var(--folga-topo,0px)+2.5rem)] ${className}`}>
+    <section id={id} aria-labelledby={idTitulo} className={`scroll-mt-[calc(4.25rem+env(safe-area-inset-top))] md:scroll-mt-[calc(var(--folga-topo,0px)+5rem)] lg:scroll-mt-[calc(var(--folga-topo,0px)+2.5rem)] ${className}`}>
       <div className="mb-3 px-1">
         <h2 id={idTitulo} className="section-title">
           {titulo}
         </h2>
         {descricao && <p className="mt-1 text-sm text-ink-3">{descricao}</p>}
       </div>
-      <div className="@container divide-y divide-line rounded-2xl border border-line bg-surface">{children}</div>
+      <div className="@container rounded-2xl border border-line bg-surface *:border-line *:not-first:border-t">{children}</div>
     </section>
   );
 }
