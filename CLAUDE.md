@@ -41,7 +41,7 @@ Cada área costuma ser uma sessão separada. Quando uma mudança atravessar áre
 |---|---|---|
 | Home | `app/src/pages/Home.tsx`, `app/src/components/home/` | — |
 | Agenda | `app/src/pages/Agenda.tsx`, `app/src/components/agenda/`, `app/src/components/TarefaForm.tsx`, `TarefaItem.tsx`, `TarefaDetalhes.tsx`, `app/src/lib/agenda.ts` | `nucleo/src/agenda.rs` e `agenda/` |
-| Financeiro | `app/src/pages/Financeiro.tsx`, `app/src/components/financeiro/` | `api/routers/financas.py` |
+| Financeiro | `app/src/pages/Financeiro.tsx`, `app/src/components/financeiro/` | `nucleo/src/financas.rs` e `financas/` |
 | Anotações | `app/src/pages/Anotacao.tsx` | `nucleo/src/anotacoes.rs` e `anotacoes/` |
 | Estudos e Alemão | `app/src/pages/Estudos.tsx`, `app/src/pages/Alemao.tsx` | `api/routers/estudos.py`, `api/ia.py` |
 | Notas rápidas | `app/src/components/notas-rapidas/` (montado no `AppShell`, rascunhos no localStorage) | usa as rotas das Anotações |
