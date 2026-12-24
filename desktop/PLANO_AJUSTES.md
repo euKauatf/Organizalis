@@ -1,6 +1,6 @@
 # Plano: ajustes no banco, exportar e importar
 
-Status: etapa 1 aprovada e feita em 2026-12-22 (sem commit). Falta testar exportar e importar no app desktop. Etapa 2 esperando aprovação.
+Status: etapas 1 e 2 feitas. A 2 foi feita em 2026-12-23, dentro da etapa 2 do `PLANO_CONTAS.md`, com a migração 012.
 
 ## Problema
 
@@ -43,7 +43,7 @@ Pronto quando: exportar no navegador e importar no app deixa os dois iguais, inc
 ## Etapa 2: ajustes no banco
 
 - Migração `ajustes`, com o próximo número livre (006 a 008 já foram usados): `ajustes (chave text primary key, valor text not null, mudado_em bigint not null)`. JSON em texto e hora em milissegundos funcionam igual no PostgreSQL e no SQLite.
-- API Rust: `GET /api/ajustes` e `PUT /api/ajustes/{chave}`. Só aceita as chaves da tabela acima, com limite de 16 MB nessa rota, porque duas fotos já passam dos 2 MB padrão. `/api/ajustes` entra em `ROTAS_RUST`.
+- API Rust: `GET /api/ajustes` e `PUT /api/ajustes/{chave}`. Só aceita as chaves da tabela acima, com até 200 KB cada, porque as fotos já não ficam dentro delas. `/api/ajustes` entra em `ROTAS_RUST`.
 - O localStorage continua como cópia local, no mesmo formato. O tema aparece sem piscar, e tudo funciona com o app desktop fechado.
 
 Regras da sincronia:

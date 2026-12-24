@@ -1,6 +1,6 @@
 # Plano: contas com login e uso no celular
 
-Status: etapa 1 feita em 2026-12-23. As outras esperam aprovação. Nada está na internet.
+Status: etapas 1 e 2 feitas em 2026-12-23. As outras esperam aprovação. Nada está na internet.
 
 ## O que foi decidido
 
@@ -44,7 +44,7 @@ O pior erro possível é uma pessoa ver os dados de outra. Regras:
 3. Sessão sorteada de 256 bits; o banco guarda só o hash. No site, cookie `__Host-`, `Secure`, `HttpOnly`, `SameSite=Strict`. Vale 30 dias sem uso e 180 no total. Tela com os aparelhos conectados e botão de encerrar.
 4. Todo pedido confere a origem, inclusive os GET, porque alguns das Finanças gravam (`gerar_previstos`).
 5. O repassador do computador confere `Host` e `Origin`. Sem isso, qualquer site ou programa local usaria a conta.
-6. CSP no site e no app. Hoje não há nenhuma.
+6. CSP no site e no app.
 7. Esqueci a senha: o dono gera um link de uso único, válido por 1 hora. Um comando no servidor recupera a conta do dono.
 8. Nenhum conteúdo, endereço de banco ou senha em registro.
 
@@ -93,6 +93,14 @@ Feito em 2026-12-23:
 - Texto de nota que não chegou ao servidor fica guardado no aparelho e é enviado depois.
 
 Pronto quando: numa tela de celular simulada, dá para entrar, usar todas as páginas e sair sem deixar dados.
+
+Feito em 2026-12-23, só neste computador:
+
+- O site é o mesmo front, compilado com `npm run build:site`, e o servidor entrega as páginas. São 62 arquivos, perto de 950 KB para baixar.
+- Testado num celular simulado (390 px), em 768 px e em 1440 px: convite, todas as páginas, senha nova, aparelhos, sair, trocar de conta no mesmo aparelho, duas abas, sem internet e versão nova. Depois de sair, não sobra chave, foto nem resposta da API no navegador.
+- O app do computador foi testado com a CSP e com os ajustes no banco, num banco de teste.
+- Duas revisões do código: a primeira achou 18 defeitos, e a segunda, sobre os consertos, mais 7. Todos foram corrigidos. Os piores apagariam temas importados, fotos ou textos ainda não enviados.
+- Ainda não testado: iPhone e Android de verdade, e a instalação na tela inicial. Fica para a etapa 3.
 
 ### Etapa 3: no ar, com uma conta de teste
 
