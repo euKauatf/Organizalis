@@ -1,4 +1,7 @@
-use std::net::{IpAddr, Ipv4Addr};
+use std::{
+    net::{IpAddr, Ipv4Addr},
+    path::PathBuf,
+};
 
 use nucleo::conexao::Conexao;
 use url::Url;
@@ -16,6 +19,8 @@ pub struct Config {
     /// Cabeçalho em que a hospedagem põe o IP de quem pediu. Só vale atrás dela.
     pub cabecalho_do_ip: Option<String>,
     pub cota: u64,
+    /// Pasta com as páginas, feita por `npm run build:site`. Sem ela, só a API responde.
+    pub paginas: Option<PathBuf>,
 }
 
 impl Config {
@@ -35,6 +40,7 @@ impl Config {
                 .unwrap_or(COTA_PADRAO_MB)
                 * 1024
                 * 1024,
+            paginas: ler("ORGANIZALIS_PAGINAS").map(PathBuf::from),
         })
     }
 }

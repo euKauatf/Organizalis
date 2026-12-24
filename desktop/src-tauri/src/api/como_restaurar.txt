@@ -4,14 +4,17 @@ O que tem nesta pasta
 - brain_db.dump: o banco inteiro (compromissos, anotações com as imagens, finanças
   e estudos).
 
-Os ajustes do app (tema, blocos da tela inicial, verso e rascunhos das notas
-rápidas) ficam no navegador e não fazem parte deste backup. As fotos dos blocos e
-do verso vão dentro do banco, mas quem diz onde elas aparecem são os ajustes.
-Para guardar os dois juntos, use Exportar, em Configurações > Dados.
+Os ajustes do app (tema, blocos da tela inicial, verso e fotos) também vão dentro
+do banco. Ficam de fora só os rascunhos das notas rápidas, que existem apenas no
+aparelho em que foram escritos. Para guardá-los, use Exportar, em Configurações >
+Dados, e marque a opção dos rascunhos.
 
 Passo a passo
 O backup entra num banco novo, e o atual só é trocado no fim. Assim nada se perde
 se algo der errado. Troque o 18 pela versão do seu PostgreSQL.
+
+O app volta também com os ajustes do dia do backup. Para ficar com os de hoje,
+use Exportar, em Configurações > Dados, antes de começar, e Importar no fim.
 
 1. Feche o Organizalis e abra o PowerShell nesta pasta.
 

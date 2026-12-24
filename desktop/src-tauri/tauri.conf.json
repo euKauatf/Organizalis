@@ -23,7 +23,19 @@
                                 }
                             ],
                 "security":  {
-                                 "csp":  null
+                                 "csp":  {
+                                             "default-src":  "'self'",
+                                             "script-src":  "'self'",
+                                             "style-src":  "'self' 'unsafe-inline' https://fonts.googleapis.com",
+                                             "font-src":  "'self' data: https://fonts.gstatic.com",
+                                             "img-src":  "'self' data: blob: https: http:",
+                                             "connect-src":  "'self' data: blob: ipc: http://ipc.localhost http://127.0.0.1:8011",
+                                             "object-src":  "'none'",
+                                             "base-uri":  "'none'",
+                                             "form-action":  "'self'",
+                                             "frame-ancestors":  "'none'"
+                                         },
+                                 "dangerousDisableAssetCspModification":  ["style-src"]
                              }
             },
     "bundle":  {

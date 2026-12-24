@@ -292,6 +292,9 @@ struct Atualizar {
     versao: Option<i32>,
     gravador: Option<String>,
     vez: Option<i32>,
+    /// A página está fechando e talvez não veja a resposta.
+    #[serde(default)]
+    saindo: bool,
 }
 
 #[derive(Deserialize)]
@@ -884,13 +887,17 @@ async fn atualizar(
     });
     let mesmo_gravador = dados.gravador.is_some() && dados.gravador == anterior.gravada_por;
     let veio_texto = dados.conteudo.is_some();
-    if veio_texto && mesmo_gravador && dados.vez.is_some() && dados.vez <= anterior.gravada_vez {
-        return Ok(Json(json!({
+    let ja_salvo = |versao: Option<i32>, mudou_depois: bool| {
+        Ok(Json(json!({
             "mensagem": "Já tem um texto mais novo salvo.",
             "id": item_id,
-            "versao": anterior.versao,
+            "versao": versao,
             "copia": false,
-        })));
+            "mudou_depois": mudou_depois,
+        })))
+    };
+    if veio_texto && mesmo_gravador && dados.vez.is_some() && dados.vez <= anterior.gravada_vez {
+        return ja_salvo(Some(anterior.versao), false);
     }
     let mudou_em_outro_lugar =
         !mesmo_gravador && dados.versao.is_some_and(|versao| versao != anterior.versao);
@@ -898,6 +905,12 @@ async fn atualizar(
         let Some(gravador) = &dados.gravador else {
             return Err(ErroApi::conflito(MUDOU_EM_OUTRO_LUGAR));
         };
+        if ja_saiu(&mut transacao, gravador, dados.vez).await?
+            && !tem_copia(&mut transacao, item_id, gravador).await?
+        {
+            // A versão atual é de outro editor, e este ainda não leu o texto dela.
+            return ja_salvo(dados.versao, true);
+        }
         let conteudo = dados.conteudo.flatten().unwrap_or_default();
         let titulo = dados.titulo.as_deref();
         let assinatura = (gravador.as_str(), dados.vez);
@@ -910,6 +923,9 @@ async fn atualizar(
             assinatura,
         )
         .await?;
+        if dados.saindo {
+            anotar_saida(&mut transacao, &dados.gravador, dados.vez).await?;
+        }
         transacao.commit().await?;
         return Ok(Json(copia));
     }
@@ -1004,6 +1020,12 @@ async fn atualizar(
         imagens::marcar_soltas(&mut transacao, &tiradas).await?;
     }
     let na_lixeira = mudou_texto && esta_na_lixeira(&mut transacao, item_id).await?;
+    if dados.saindo && veio_texto {
+        anotar_saida(&mut transacao, &dados.gravador, dados.vez).await?;
+    }
+    if (mudou_texto || assina) && !mesmo_gravador {
+        anotar_saida(&mut transacao, &anterior.gravada_por, anterior.gravada_vez).await?;
+    }
     transacao.commit().await?;
     Ok(Json(json!({
         "mensagem": "Anotação salva!",
@@ -1015,6 +1037,56 @@ async fn atualizar(
 }
 
 /// A nota mudou em outro lugar: quem chegou depois escreve numa cópia ao lado, e continua nela.
+async fn ja_saiu(
+    conexao: &mut PgConnection,
+    gravador: &str,
+    vez: Option<i32>,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM anotacoes_saidas WHERE gravador = $1 AND vez >= $2)",
+    )
+    .bind(gravador)
+    .bind(vez)
+    .fetch_one(conexao)
+    .await
+}
+
+async fn tem_copia(
+    conexao: &mut PgConnection,
+    item_id: i32,
+    gravador: &str,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM anotacoes \
+         WHERE copia_de = $1 AND gravada_por = $2 AND apagado_em IS NULL)",
+    )
+    .bind(item_id)
+    .bind(gravador)
+    .fetch_one(conexao)
+    .await
+}
+
+/// Quem fechou a página ou perdeu a nota para outro editor pode não ter visto a resposta e repetir.
+async fn anotar_saida(
+    conexao: &mut PgConnection,
+    gravador: &Option<String>,
+    vez: Option<i32>,
+) -> Result<(), sqlx::Error> {
+    let (Some(gravador), Some(vez)) = (gravador, vez) else {
+        return Ok(());
+    };
+    sqlx::query(
+        "INSERT INTO anotacoes_saidas (gravador, vez) VALUES ($1, $2) \
+         ON CONFLICT (gravador) DO UPDATE \
+             SET vez = GREATEST(anotacoes_saidas.vez, excluded.vez), quando = now()",
+    )
+    .bind(gravador)
+    .bind(vez)
+    .execute(conexao)
+    .await?;
+    Ok(())
+}
+
 async fn guardar_copia(
     conexao: &mut PgConnection,
     item_id: i32,
@@ -1039,7 +1111,8 @@ async fn guardar_copia(
                 "UPDATE anotacoes SET \
                      conteudo = CASE WHEN $1 THEN conteudo ELSE $2 END, \
                      gravada_vez = CASE WHEN $1 THEN gravada_vez ELSE $3 END, \
-                     editado_em = now(), versao = versao + 1 \
+                     editado_em = CASE WHEN $1 THEN editado_em ELSE now() END, \
+                     versao = CASE WHEN $1 THEN versao ELSE versao + 1 END \
                  WHERE id = $4 RETURNING id, versao, titulo",
             )
             .bind(atrasado)
@@ -1112,6 +1185,13 @@ async fn juntar_ao_fim(
     if esta_na_lixeira(&mut transacao, item_id).await? {
         return Err(ErroApi::nao_encontrado(NA_LIXEIRA));
     }
+    let (gravada_por, gravada_vez): (Option<String>, Option<i32>) =
+        sqlx::query_as("SELECT gravada_por, gravada_vez FROM anotacoes WHERE id = $1 FOR UPDATE")
+            .bind(item_id)
+            .fetch_optional(&mut *transacao)
+            .await?
+            .ok_or_else(|| ErroApi::nao_encontrado(NAO_EXISTE))?;
+    anotar_saida(&mut transacao, &gravada_por, gravada_vez).await?;
     let versao: i32 = sqlx::query_scalar(
         "UPDATE anotacoes SET conteudo = COALESCE(conteudo, '') || $1, editado_em = now(), \
              versao = versao + 1, gravada_por = NULL, \

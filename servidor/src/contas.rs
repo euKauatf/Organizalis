@@ -65,8 +65,8 @@ impl Aparelho {
         acesso::aparelho(self.aparelho.as_deref(), cabecalhos)
     }
 
-    fn responder(&self, token: &str, nome: &str, email: &str, dono: bool) -> Response {
-        let mut corpo = json!({ "nome": nome, "email": email, "dono": dono });
+    fn responder(&self, token: &str, id: i32, nome: &str, email: &str, dono: bool) -> Response {
+        let mut corpo = json!({ "id": id, "nome": nome, "email": email, "dono": dono });
         if self.app {
             corpo["sessao"] = Value::from(token);
             return Json(corpo).into_response();
@@ -125,11 +125,16 @@ async fn entrar(
     }
     Ok(dados
         .aparelho
-        .responder(&token, &conta.nome, &email, conta.dono))
+        .responder(&token, conta.id, &conta.nome, &email, conta.dono))
 }
 
 async fn minha_conta(sessao: Sessao) -> Json<Value> {
-    Json(json!({ "nome": sessao.nome, "email": sessao.email, "dono": sessao.dono }))
+    Json(json!({
+        "id": sessao.conta_id,
+        "nome": sessao.nome,
+        "email": sessao.email,
+        "dono": sessao.dono,
+    }))
 }
 
 async fn sair(State(app): State<App>, sessao: Sessao) -> Result<Response, ErroApi> {
@@ -158,7 +163,7 @@ pub async fn confirmar(app: &App, sessao: &Sessao, ip: Ip, senha: &str) -> Resul
     if !senha::confere(senha, Some(sessao.senha.clone())).await? {
         return Err(ErroApi::com(
             StatusCode::FORBIDDEN,
-            "A senha atual não confere.",
+            "A sua senha não confere.",
         ));
     }
     tentativa.acertou(pool).await
@@ -329,7 +334,7 @@ async fn aceitar_convite(
     }
     Ok(dados
         .aparelho
-        .responder(&token, &nome, &conta.email, conta.dono))
+        .responder(&token, conta.id, &nome, &conta.email, conta.dono))
 }
 
 #[derive(Serialize, FromRow)]

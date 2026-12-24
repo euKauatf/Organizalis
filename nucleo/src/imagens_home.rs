@@ -17,6 +17,7 @@ const ENDERECO: &str = "/api/imagens-home";
 const TAMANHO_MAXIMO: usize = 8 * 1024 * 1024;
 const TAMANHO_DO_ENVIO: usize = 12 * 1024 * 1024;
 const MAXIMO_CONFERIDAS: usize = 1000;
+const DIAS_SEM_USO: i32 = 30;
 const GRANDE_DEMAIS: &str = "A imagem passa de 8 MB.";
 const TIPOS: &[(&str, &str)] = &[
     ("image/jpeg", "jpg"),
@@ -60,7 +61,7 @@ async fn enviar(
     let Foto { nome, tipo, dados } = abrir(&dados).map_err(ErroApi::ruim)?;
     sqlx::query(
         "INSERT INTO imagens_home (nome, tipo, dados) VALUES ($1, $2, $3) \
-         ON CONFLICT (nome) DO NOTHING",
+         ON CONFLICT (nome) DO UPDATE SET solta_em = NULL",
     )
     .bind(&nome)
     .bind(tipo)
@@ -75,15 +76,26 @@ async fn faltam(
     Corpo(Conferencia { nomes }): Corpo<Conferencia>,
 ) -> Result<Json<Vec<String>>, ErroApi> {
     if nomes.len() > MAXIMO_CONFERIDAS {
-        return Err(ErroApi::ruim("São imagens demais para conferir de uma vez."));
+        return Err(ErroApi::ruim(
+            "São imagens demais para conferir de uma vez.",
+        ));
     }
-    let faltam = sqlx::query_scalar(
-        "SELECT DISTINCT n FROM unnest($1::text[]) n \
-         WHERE NOT EXISTS (SELECT 1 FROM imagens_home i WHERE i.nome = n)",
-    )
-    .bind(nomes)
-    .fetch_all(&pool)
-    .await?;
+    let guardadas: Vec<(String, bool)> =
+        sqlx::query_as("SELECT nome, solta_em IS NOT NULL FROM imagens_home WHERE nome = ANY($1)")
+            .bind(&nomes)
+            .fetch_all(&pool)
+            .await?;
+    // Quem pergunta por uma foto ainda a usa, mesmo que os ajustes dele não tenham chegado.
+    if guardadas.iter().any(|(_, solta)| *solta) {
+        sqlx::query("UPDATE imagens_home SET solta_em = NULL WHERE nome = ANY($1)")
+            .bind(&nomes)
+            .execute(&pool)
+            .await?;
+    }
+    let mut faltam = nomes;
+    faltam.retain(|nome| !guardadas.iter().any(|(guardada, _)| guardada == nome));
+    faltam.sort_unstable();
+    faltam.dedup();
     Ok(Json(faltam))
 }
 
@@ -108,6 +120,33 @@ async fn mostrar(
         ],
         dados,
     ))
+}
+
+/// Apaga as fotos que saíram dos ajustes há mais de 30 dias. Antes disso, um Desfazer ou outro
+/// aparelho ainda podem precisar delas.
+pub async fn apagar_sem_uso(pool: &PgPool) -> Result<(), sqlx::Error> {
+    let mut transacao = pool.begin().await?;
+    // Sem nenhum ajuste guardado, não dá para saber o que está em uso.
+    let marcadas = sqlx::query(
+        "UPDATE imagens_home i SET solta_em = CASE WHEN i.solta_em IS NULL THEN now() END \
+         WHERE EXISTS (SELECT 1 FROM ajustes) \
+             AND (i.solta_em IS NULL) \
+                 = (NOT EXISTS (SELECT 1 FROM ajustes a WHERE strpos(a.valor, i.nome) > 0))",
+    )
+    .execute(&mut *transacao)
+    .await?
+    .rows_affected();
+    let apagadas =
+        sqlx::query("DELETE FROM imagens_home WHERE solta_em < now() - make_interval(days => $1)")
+            .bind(DIAS_SEM_USO)
+            .execute(&mut *transacao)
+            .await?
+            .rows_affected();
+    transacao.commit().await?;
+    if marcadas + apagadas > 0 {
+        log::info!("fotos da Home: {marcadas} mudaram de situação e {apagadas} foram apagadas");
+    }
+    Ok(())
 }
 
 fn abrir(texto: &str) -> Result<Foto, &'static str> {

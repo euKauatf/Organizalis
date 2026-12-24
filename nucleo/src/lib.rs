@@ -1,4 +1,5 @@
 mod agenda;
+mod ajustes;
 mod anotacoes;
 mod banco;
 pub mod comum;
@@ -41,6 +42,7 @@ impl Ligada {
         let pool = criar_pool(conexao, conexoes);
         let rotas = Router::new()
             .merge(agenda::rotas())
+            .merge(ajustes::rotas())
             .merge(anotacoes::rotas(conexoes))
             .merge(financas::rotas())
             .merge(imagens_home::rotas())

@@ -12,6 +12,7 @@ use url::Url;
 use crate::{app::App, codigo};
 
 const COOKIE: &str = "__Host-organizalis";
+const CONTA: &str = "x-conta";
 const TAMANHO_DO_TOKEN: usize = 43;
 const DIAS_SEM_USO: i32 = 30;
 const DIAS_NO_TOTAL: i32 = 180;
@@ -28,6 +29,8 @@ pub struct Sessao {
     pub banco: String,
     pub dono: bool,
     usada_em: DateTime<Utc>,
+    #[sqlx(skip)]
+    pub do_navegador: bool,
 }
 
 impl FromRequestParts<App> for Sessao {
@@ -44,7 +47,39 @@ impl FromRequestParts<App> for Sessao {
         if do_navegador && origem_certa(&partes.headers, &partes.method, app.site()) != Some(true) {
             return Err(outra_origem());
         }
-        buscar(app.contas().await?, token).await?.ok_or_else(entrar)
+        let sessao = buscar(app.contas().await?, token)
+            .await?
+            .ok_or_else(entrar)?;
+        if informada(&partes.headers).is_some_and(|conta| conta != sessao.conta_id) {
+            return Err(entrar());
+        }
+        Ok(Sessao {
+            do_navegador,
+            ..sessao
+        })
+    }
+}
+
+/// A conta que a página acha que está usando. Uma aba que ficou aberta com a conta de outra
+/// pessoa não pode ler nem gravar na que entrou depois.
+fn informada(cabecalhos: &HeaderMap) -> Option<i32> {
+    let valor = cabecalhos.get(CONTA)?;
+    Some(
+        valor
+            .to_str()
+            .ok()
+            .and_then(|texto| texto.parse().ok())
+            .unwrap_or(0),
+    )
+}
+
+impl Sessao {
+    /// Pelo navegador, quem grava precisa dizer em qual conta.
+    pub fn conferir_gravacao(&self, cabecalhos: &HeaderMap) -> Result<(), ErroApi> {
+        if self.do_navegador && informada(cabecalhos).is_none() {
+            return Err(ErroApi::ruim("Recarregue a página e tente de novo."));
+        }
+        Ok(())
     }
 }
 

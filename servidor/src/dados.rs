@@ -11,7 +11,7 @@ use axum::{
     Router,
     body::{Body, Bytes, HttpBody},
     extract::{Request, State},
-    http::{Method, StatusCode},
+    http::{HeaderMap, HeaderValue, Method, StatusCode, header},
     response::{IntoResponse, Response},
 };
 use http_body::{Frame, SizeHint};
@@ -101,13 +101,27 @@ pub async fn atender(
     let caminho = pedido.uri().path();
     let limite = limite(caminho);
     if pedido.method() == Method::GET && mostra_imagem(caminho) {
+        let etiqueta = etiqueta(sessao.conta_id, caminho);
+        if ja_tem(pedido.headers(), &etiqueta) {
+            return Ok(conferida(
+                StatusCode::NOT_MODIFIED.into_response(),
+                &etiqueta,
+            ));
+        }
         let vaga = timeout(ESPERA_DOS_GRANDES, saindo.acquire_owned())
             .await
             .ok()
             .and_then(Result::ok)
             .ok_or_else(ocupado)?;
-        let resposta = ligada.atender(pedido).await;
-        return Ok(aos_pedacos(resposta, vaga).await);
+        let resposta = aos_pedacos(ligada.atender(pedido).await, vaga).await;
+        return Ok(if resposta.status() == StatusCode::OK {
+            conferida(resposta, &etiqueta)
+        } else {
+            resposta
+        });
+    }
+    if pedido.method() != Method::GET {
+        sessao.conferir_gravacao(pedido.headers())?;
     }
     let tamanho = pedido.body().size_hint();
     let metodo = pedido.method().clone();
@@ -161,6 +175,38 @@ fn ocupado() -> ErroApi {
 
 fn mostra_imagem(caminho: &str) -> bool {
     caminho.starts_with("/arquivos/") || caminho.starts_with("/api/imagens-home/")
+}
+
+/// O nome da imagem nunca muda de conteúdo, então ele já diz se a cópia do navegador serve. A
+/// conta entra junto para a cópia de uma pessoa não valer para outra.
+fn etiqueta(conta_id: i32, caminho: &str) -> String {
+    let nome = caminho.rsplit('/').next().unwrap_or_default();
+    format!("\"{conta_id}-{nome}\"")
+}
+
+fn ja_tem(cabecalhos: &HeaderMap, etiqueta: &str) -> bool {
+    cabecalhos
+        .get(header::IF_NONE_MATCH)
+        .and_then(|valor| valor.to_str().ok())
+        .is_some_and(|valor| {
+            valor
+                .split(',')
+                .any(|uma| uma.trim().trim_start_matches("W/") == etiqueta)
+        })
+}
+
+/// O navegador guarda a imagem, mas pergunta antes de cada uso. Assim, depois de sair, ela não
+/// aparece mais nem com o endereço na mão.
+fn conferida(mut resposta: Response, etiqueta: &str) -> Response {
+    let cabecalhos = resposta.headers_mut();
+    cabecalhos.insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("private, no-cache"),
+    );
+    if let Ok(valor) = HeaderValue::from_str(etiqueta) {
+        cabecalhos.insert(header::ETAG, valor);
+    }
+    resposta
 }
 
 /// Entrega a resposta em partes e só libera a vaga no fim. Assim as imagens que esperam um
@@ -256,14 +302,15 @@ async fn conferir_cota(pool: &PgPool, metodo: &Method, cota: u64) -> Result<(), 
     Ok(())
 }
 
-/// Sem as imagens que nenhuma nota usa, que ficam guardadas por mais um tempo. Mais demorada,
-/// então só entra quando a soma de tudo já passou da cota.
+/// Sem as imagens que nenhuma nota ou ajuste usa, que ficam guardadas por mais um tempo. Mais
+/// demorada, então só entra quando a soma de tudo já passou da cota.
 async fn em_uso(pool: &PgPool) -> Result<i64, ErroApi> {
     let usado = sqlx::query_scalar(
         "SELECT (SELECT coalesce(sum(octet_length(i.dados)), 0) FROM anotacoes_imagens i \
                  WHERE EXISTS (SELECT 1 FROM anotacoes a \
                      WHERE strpos(a.conteudo, i.nome) > 0 OR strpos(a.capa, i.nome) > 0))::bigint \
-             + (SELECT coalesce(sum(octet_length(dados)), 0) FROM imagens_home)::bigint \
+             + (SELECT coalesce(sum(octet_length(h.dados)), 0) FROM imagens_home h \
+                 WHERE EXISTS (SELECT 1 FROM ajustes j WHERE strpos(j.valor, h.nome) > 0))::bigint \
              + (SELECT coalesce(sum(octet_length(conteudo)), 0) FROM anotacoes)::bigint",
     )
     .fetch_one(pool)
@@ -274,6 +321,22 @@ async fn em_uso(pool: &PgPool) -> Result<i64, ErroApi> {
 #[cfg(test)]
 mod testes {
     use super::*;
+
+    #[test]
+    fn a_copia_so_vale_para_a_mesma_conta() {
+        let minha = etiqueta(7, "/arquivos/anotacoes/abc.png");
+        let com = |valor: &str| {
+            let mut cabecalhos = HeaderMap::new();
+            cabecalhos.insert(header::IF_NONE_MATCH, HeaderValue::from_str(valor).unwrap());
+            ja_tem(&cabecalhos, &minha)
+        };
+        assert!(com("\"7-abc.png\""));
+        assert!(com("\"x\", W/\"7-abc.png\""));
+        assert!(!com("\"8-abc.png\""));
+        assert!(!com("\"17-abc.png\""));
+        assert!(!com("*"));
+        assert!(!ja_tem(&HeaderMap::new(), &minha));
+    }
 
     #[test]
     fn cada_rota_tem_seu_limite() {

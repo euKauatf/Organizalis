@@ -8,6 +8,7 @@ mod dono;
 mod nova;
 mod registro;
 mod senha;
+mod site;
 mod tentativas;
 
 use std::process::ExitCode;
@@ -38,7 +39,7 @@ async fn main() -> ExitCode {
 async fn rodar() -> Result<(), String> {
     let pedido: Vec<String> = std::env::args().skip(1).collect();
     let pedido: Vec<&str> = pedido.iter().map(String::as_str).collect();
-    let app = || Config::do_ambiente().map(App::novo);
+    let app = || Config::do_ambiente().and_then(App::novo);
     let link = match pedido[..] {
         [] => return servir(app()?).await,
         ["convidar-dono", email] => dono::link_de_convite(&app()?, email, true).await,

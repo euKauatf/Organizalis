@@ -5,7 +5,7 @@ use tokio::sync::Mutex;
 
 use super::{
     comum::{ErroApi, codigo_do_banco, esperar_a_vez},
-    envio,
+    envio, imagens_home,
 };
 
 const TRAVA_DA_ESTRUTURA: i64 = 7_403_300;
@@ -36,6 +36,7 @@ pub const MIGRACOES: Migracoes = migracoes![
     9 "009_anotacoes_versao_imagens.sql"
     10 "010_imagens_home.sql"
     11 "011_envios.sql"
+    12 "012_ajustes.sql"
 ];
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -92,6 +93,9 @@ impl Estrutura {
                     estado.limpo = Some(Instant::now());
                     if let Err(erro) = envio::apagar_antigos(&self.pool).await {
                         log::warn!("não consegui apagar os envios antigos: {erro}");
+                    }
+                    if let Err(erro) = imagens_home::apagar_sem_uso(&self.pool).await {
+                        log::warn!("não consegui apagar as fotos sem uso: {erro}");
                     }
                 }
                 estado.conferida = Some((Instant::now() + CONFERIR_DE_NOVO, situacao));
@@ -161,6 +165,8 @@ async fn atualizar(pool: &PgPool, migracoes: Migracoes) -> Result<Situacao, Erro
     }
 
     let mut transacao = conexao.begin().await?;
+    // O banco que ficou aqui quando os dados foram para a nuvem é só para consulta.
+    transacao.execute("SET TRANSACTION READ WRITE").await?;
     esperar_a_vez(&mut transacao, TRAVA_DA_ESTRUTURA).await?;
     sqlx::query(
         "CREATE TABLE IF NOT EXISTS migracoes ( \

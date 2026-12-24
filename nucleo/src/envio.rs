@@ -81,5 +81,8 @@ pub async fn apagar_antigos(pool: &PgPool) -> Result<(), sqlx::Error> {
     sqlx::query("DELETE FROM envios WHERE criado_em < now() - interval '7 days'")
         .execute(pool)
         .await?;
+    sqlx::query("DELETE FROM anotacoes_saidas WHERE quando < now() - interval '30 days'")
+        .execute(pool)
+        .await?;
     Ok(())
 }

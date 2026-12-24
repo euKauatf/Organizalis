@@ -3,7 +3,8 @@ use std::{net::SocketAddr, sync::Arc, time::Duration};
 use axum::{
     Router,
     extract::{Request, State},
-    http::{HeaderName, HeaderValue, StatusCode, header},
+    handler::Handler,
+    http::{HeaderName, HeaderValue, Method, StatusCode, header},
     middleware::{Next, from_fn_with_state},
     response::{IntoResponse, Response},
     routing::get,
@@ -22,8 +23,10 @@ use crate::{
     contas,
     dados::{self, Dados},
     dono,
+    site::{self, Site},
 };
 
+const DADOS: [&str; 2] = ["/api/", "/arquivos/"];
 const CONEXOES: u32 = 3;
 const LIMITE_DO_PEDIDO: Duration = Duration::from_secs(90);
 const MIGRACOES: Migracoes = &[(
@@ -42,16 +45,23 @@ struct Interior {
     pool: PgPool,
     preparado: OnceCell<()>,
     dados: Dados,
+    paginas: Site,
 }
 
 impl App {
-    pub fn novo(config: Config) -> Self {
-        Self(Arc::new(Interior {
+    pub fn novo(config: Config) -> Result<Self, String> {
+        let paginas = match &config.paginas {
+            Some(pasta) => Site::ler(pasta)
+                .map_err(|erro| format!("Não consegui ler ORGANIZALIS_PAGINAS: {erro}."))?,
+            None => Site::default(),
+        };
+        Ok(Self(Arc::new(Interior {
             pool: criar_pool(&config.banco, CONEXOES),
             preparado: OnceCell::new(),
             dados: Dados::novo(config.banco.clone(), config.cota),
+            paginas,
             config,
-        }))
+        })))
     }
 
     pub fn site(&self) -> &str {
@@ -70,6 +80,10 @@ impl App {
         &self.0.dados
     }
 
+    pub fn paginas(&self) -> &Site {
+        &self.0.paginas
+    }
+
     /// O banco das contas, com as tabelas em dia. Só é acessado quando alguém pede algo.
     pub async fn contas(&self) -> Result<&PgPool, ErroApi> {
         self.0
@@ -84,8 +98,7 @@ impl App {
             .route("/saude", get(|| async { "ok" }))
             .merge(contas::rotas())
             .merge(dono::rotas())
-            // Todo o resto pede sessão: rota esquecida fica fechada, não aberta.
-            .fallback(dados::atender)
+            .fallback(dado_ou_pagina)
             .layer(from_fn_with_state(self.clone(), proteger))
             .with_state(self);
         axum::serve(
@@ -97,8 +110,26 @@ impl App {
     }
 }
 
+/// Todo dado pede sessão: rota esquecida fica fechada, não aberta. Não é uma rota com curinga porque
+/// o trecho capturado se somaria aos parâmetros das rotas do núcleo.
+async fn dado_ou_pagina(State(app): State<App>, pedido: Request) -> Response {
+    if pede_dado(&pedido) {
+        dados::atender.call(pedido, app).await
+    } else {
+        site::atender.call(pedido, app).await
+    }
+}
+
+fn pede_dado(pedido: &Request) -> bool {
+    let caminho = pedido.uri().path();
+    DADOS.iter().any(|inicio| caminho.starts_with(inicio))
+}
+
 async fn proteger(State(app): State<App>, pedido: Request, seguir: Next) -> Response {
-    let de_fora = origem_certa(pedido.headers(), pedido.method(), app.site()) == Some(false);
+    // As páginas não têm dados e podem ser abertas de um link em outro site, como uma mensagem.
+    let pagina = matches!(*pedido.method(), Method::GET | Method::HEAD) && !pede_dado(&pedido);
+    let de_fora =
+        !pagina && origem_certa(pedido.headers(), pedido.method(), app.site()) == Some(false);
     let mut resposta = if de_fora {
         outra_origem().into_response()
     } else {
@@ -117,10 +148,6 @@ async fn proteger(State(app): State<App>, pedido: Request, seguir: Next) -> Resp
         (header::REFERRER_POLICY, "same-origin"),
         (header::X_FRAME_OPTIONS, "DENY"),
         (
-            header::CONTENT_SECURITY_POLICY,
-            "default-src 'none'; frame-ancestors 'none'",
-        ),
-        (
             HeaderName::from_static("cross-origin-resource-policy"),
             "same-origin",
         ),
@@ -134,9 +161,17 @@ async fn proteger(State(app): State<App>, pedido: Request, seguir: Next) -> Resp
             HeaderValue::from_static("max-age=31536000"),
         );
     }
-    cabecalhos
-        .entry(header::CACHE_CONTROL)
-        .or_insert(HeaderValue::from_static("no-store"));
+    for (nome, valor) in [
+        (header::CACHE_CONTROL, "no-store"),
+        (
+            header::CONTENT_SECURITY_POLICY,
+            "default-src 'none'; frame-ancestors 'none'",
+        ),
+    ] {
+        cabecalhos
+            .entry(nome)
+            .or_insert(HeaderValue::from_static(valor));
+    }
     resposta
 }
 
