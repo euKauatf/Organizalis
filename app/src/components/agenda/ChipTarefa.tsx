@@ -1,7 +1,7 @@
 import { Repeat } from "lucide-react";
 import type { Categoria, Tarefa } from "../../lib/types";
 import { CORES_CATEGORIA, iniciarArraste } from "../../lib/agenda";
-import { inicioDoDia, lerData } from "../../lib/format";
+import { lerData } from "../../lib/format";
 
 function horaCurta(hora: string): string {
   const [h, min] = hora.split(":");
@@ -16,18 +16,20 @@ const TAMANHOS = {
 
 export function ChipTarefa({
   tarefa,
+  hoje,
   aoAbrir,
   tamanho = "linha",
   categoria,
   prevista = false,
 }: {
   tarefa: Tarefa;
+  hoje: Date;
   aoAbrir: (t: Tarefa) => void;
   tamanho?: keyof typeof TAMANHOS;
   categoria?: Categoria | null;
   prevista?: boolean;
 }) {
-  const atrasada = !prevista && !tarefa.concluida && lerData(tarefa.data_tarefa) < inicioDoDia();
+  const atrasada = !prevista && !tarefa.concluida && lerData(tarefa.data_tarefa) < hoje;
   const hora = tarefa.hora_inicio ? horaCurta(tarefa.hora_inicio) : null;
   const hex = categoria ? CORES_CATEGORIA[categoria.cor].hex : null;
 
@@ -50,8 +52,8 @@ export function ChipTarefa({
   return (
     <button
       type="button"
-      draggable={!prevista}
-      onDragStart={prevista ? undefined : (e) => iniciarArraste(e, tarefa)}
+      draggable
+      onDragStart={(e) => iniciarArraste(e, tarefa)}
       onClick={(e) => {
         e.stopPropagation();
         aoAbrir(tarefa);
@@ -59,8 +61,8 @@ export function ChipTarefa({
       onDoubleClick={(e) => e.stopPropagation()}
       title={prevista ? `${tarefa.titulo} (repetição prevista)` : tarefa.titulo}
       style={estilo}
-      className={`relative w-full min-w-0 rounded-md text-left transition-[filter] hover:brightness-95 ${
-        prevista ? "cursor-pointer border border-dashed border-line opacity-70" : "cursor-grab active:cursor-grabbing"
+      className={`relative w-full min-w-0 cursor-grab rounded-md text-left transition-[filter] hover:brightness-95 active:cursor-grabbing ${
+        prevista ? "border border-dashed border-line opacity-70" : ""
       } ${TAMANHOS[tamanho]} ${
         tarefa.concluida && !prevista
           ? "bg-surface-2 text-ink-3 line-through"

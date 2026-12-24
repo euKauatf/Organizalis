@@ -123,6 +123,7 @@ export function CalendarioMes({
                   <ChipTarefa
                     key={t.id}
                     tarefa={t}
+                    hoje={hoje}
                     aoAbrir={aoAbrir}
                     categoria={catPorId.get(t.categoria_id ?? -1)}
                     tamanho={tamanho}
@@ -130,8 +131,9 @@ export function CalendarioMes({
                 ))}
                 {repeticoesVisiveis.map((t) => (
                   <ChipTarefa
-                    key={`r${t.id}`}
+                    key={t.id}
                     tarefa={t}
+                    hoje={hoje}
                     aoAbrir={aoAbrir}
                     categoria={catPorId.get(t.categoria_id ?? -1)}
                     tamanho={tamanho}

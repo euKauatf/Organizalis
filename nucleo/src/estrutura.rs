@@ -37,6 +37,7 @@ pub const MIGRACOES: Migracoes = migracoes![
     10 "010_imagens_home.sql"
     11 "011_envios.sql"
     12 "012_ajustes.sql"
+    13 "013_agenda_series.sql"
 ];
 
 #[derive(Clone, Copy, PartialEq, Debug)]

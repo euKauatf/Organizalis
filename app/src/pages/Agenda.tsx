@@ -8,7 +8,6 @@ import {
   BotaoIcone,
   Vazio,
   AvisoErro,
-  Confirmar,
   Seletor,
   Paginacao,
   Modal,
@@ -21,9 +20,19 @@ import { TarefaDetalhes } from "../components/TarefaDetalhes";
 import { CalendarioMes } from "../components/agenda/CalendarioMes";
 import { CalendarioSemana } from "../components/agenda/CalendarioSemana";
 import { AdicaoRapida } from "../components/agenda/AdicaoRapida";
+import { ApagarCompromisso } from "../components/agenda/ApagarCompromisso";
 import { GerenciarCategorias } from "../components/agenda/GerenciarCategorias";
-import { CORES_CATEGORIA, normalizarBusca, projetarRepeticoes, useAgenda, useCategorias } from "../lib/agenda";
-import { capitalizar, inicioDoDia, isoDia, lerData, MESES, somarDias } from "../lib/format";
+import {
+  alteradosDepois,
+  CORES_CATEGORIA,
+  mesmaOcorrencia,
+  normalizarBusca,
+  useAgenda,
+  useCategorias,
+  usePrevistas,
+} from "../lib/agenda";
+import { useAgora } from "../lib/hooks";
+import { capitalizar, inicioDoDia, isoDia, lerData, mesmoDia, MESES, somarDias } from "../lib/format";
 import { inicioDaSemana, usePrefsAgenda, VISOES_AGENDA, type ComecoSemana, type VisaoAgenda } from "../lib/prefsAgenda";
 import type { Tarefa } from "../lib/types";
 
@@ -36,6 +45,7 @@ function textoProgresso(feitas: number, total: number): string {
 }
 
 const POR_PAGINA = 5;
+const MAX_DIAS_LONGE = 340;
 const POR_PAGINA_BUSCA = 8;
 
 type FiltroAtraso = "7" | "30" | "90" | "tudo";
@@ -45,6 +55,15 @@ const FILTROS_ATRASO: { id: FiltroAtraso; rotulo: string }[] = [
   { id: "90", rotulo: "90 dias" },
   { id: "tudo", rotulo: "Tudo" },
 ];
+
+function agruparPorDia(tarefas: Tarefa[]): Map<string, Tarefa[]> {
+  const mapa = new Map<string, Tarefa[]>();
+  for (const t of tarefas) {
+    const k = t.data_tarefa.slice(0, 10);
+    mapa.set(k, [...(mapa.get(k) ?? []), t]);
+  }
+  return mapa;
+}
 
 /** Recorta a lista na página pedida. A página é limitada ao total, para a lista não sumir quando encolhe. */
 function fatiar<T>(lista: T[], pagina: number, porPagina: number) {
@@ -81,17 +100,23 @@ export function Agenda() {
   useEffect(() => {
     if (hash === "#atrasadas") document.getElementById("atrasadas")?.scrollIntoView({ behavior: "smooth", block: "start" });
   }, [hash]);
-  const hoje = inicioDoDia();
+  const hoje = inicioDoDia(useAgora());
+  const isoHoje = isoDia(hoje);
   const agenda = useAgenda();
   const [{ visao: visaoInicial, comecoSemana }] = usePrefsAgenda();
   const [visao, setVisao] = useState<VisaoAgenda>(visaoInicial);
-  const [mesVisivel, setMesVisivel] = useState(new Date(hoje.getFullYear(), hoje.getMonth(), 1));
-  const [diaSel, setDiaSel] = useState<Date>(hoje);
-  const [form, setForm] = useState<{ aberto: boolean; tarefa: Tarefa | null }>({ aberto: false, tarefa: null });
+  // vazio = acompanha: o dia segue o hoje, e o mês segue o dia selecionado
+  const [diaEscolhido, setDiaEscolhido] = useState<Date | null>(null);
+  const [mesEscolhido, setMesEscolhido] = useState<Date | null>(null);
+  const diaSel = diaEscolhido ?? hoje;
+  const mesVisivel = mesEscolhido ?? new Date(diaSel.getFullYear(), diaSel.getMonth(), 1);
+  const [form, setForm] = useState<{ aberto: boolean; tarefa: Tarefa | null; dia: string }>({
+    aberto: false,
+    tarefa: null,
+    dia: isoHoje,
+  });
   const [paraApagar, setParaApagar] = useState<Tarefa | null>(null);
   const [detalhe, setDetalhe] = useState<Tarefa | null>(null);
-  // lê da lista atual para o card refletir "concluir" e "reagendar" sem precisar reabrir
-  const detalheAtual = detalhe ? (agenda.tarefas.find((t) => t.id === detalhe.id) ?? null) : null;
   const [filtroAtraso, setFiltroAtraso] = useState<FiltroAtraso>("tudo");
   const [pagAtrasadas, setPagAtrasadas] = useState(1);
   const [pagProximas, setPagProximas] = useState(1);
@@ -112,44 +137,63 @@ export function Agenda() {
   const tarefasBase =
     filtroCatValido === null ? agenda.tarefas : agenda.tarefas.filter((t) => t.categoria_id === filtroCatValido);
 
-  const porDia = new Map<string, Tarefa[]>();
-  tarefasBase.forEach((t) => {
-    const k = t.data_tarefa.slice(0, 10);
-    porDia.set(k, [...(porDia.get(k) ?? []), t]);
-  });
+  // Repetições previstas: a grade do mês visível, e o dia selecionado quando ele está perto dela
+  const inicioGrade = inicioDaSemana(mesVisivel, comecoSemana);
+  const fimGrade = somarDias(inicioGrade, 41);
+  const semanaSel = inicioDaSemana(diaSel, comecoSemana);
+  const perto = semanaSel > somarDias(inicioGrade, -MAX_DIAS_LONGE) && semanaSel < somarDias(fimGrade, MAX_DIAS_LONGE);
+  const previstasTodas = usePrevistas(
+    isoDia(perto && semanaSel < inicioGrade ? semanaSel : inicioGrade),
+    isoDia(perto && somarDias(semanaSel, 6) > fimGrade ? somarDias(semanaSel, 6) : fimGrade),
+    isoHoje,
+  );
+  const previstas = agruparPorDia(
+    // uma previsão que acabou de entrar na agenda não aparece duas vezes
+    previstasTodas.filter(
+      (p) =>
+        (filtroCatValido === null || p.categoria_id === filtroCatValido) &&
+        !agenda.tarefas.some((t) => mesmaOcorrencia(t, p)),
+    ),
+  );
+  const porDia = agruparPorDia(tarefasBase);
 
-  const abrirNovo = () => setForm({ aberto: true, tarefa: null });
-  const editar = (t: Tarefa) => setForm({ aberto: true, tarefa: t });
+  // lê da lista atual para o card refletir "concluir" e "reagendar" sem precisar reabrir
+  const achar = (alvo: Tarefa | null) =>
+    alvo &&
+    (agenda.tarefas.find((t) => t.id === alvo.id) ??
+      agenda.tarefas.find((t) => mesmaOcorrencia(t, alvo)) ??
+      previstasTodas.find((t) => t.id === alvo.id) ??
+      null);
+  const detalheAtual = achar(detalhe);
+
+  const abrirNovo = (dia = diaSel) => setForm({ aberto: true, tarefa: null, dia: isoDia(dia) });
+  const editar = (t: Tarefa) => setForm({ aberto: true, tarefa: t, dia: t.data_tarefa.slice(0, 10) });
+  const fecharForm = () => setForm((f) => ({ ...f, aberto: false, tarefa: null }));
 
   const selecionar = (d: Date) => {
-    setDiaSel(d);
-    if (d.getMonth() !== mesVisivel.getMonth() || d.getFullYear() !== mesVisivel.getFullYear()) {
-      setMesVisivel(new Date(d.getFullYear(), d.getMonth(), 1));
-    }
+    setDiaEscolhido(mesmoDia(d, hoje) ? null : d);
+    setMesEscolhido(null);
   };
 
   const criarNoDia = (d: Date) => {
     selecionar(d);
-    abrirNovo();
+    abrirNovo(d);
   };
 
-  const irParaHoje = () => {
-    setMesVisivel(new Date(hoje.getFullYear(), hoje.getMonth(), 1));
-    setDiaSel(hoje);
-  };
+  const irParaHoje = () => selecionar(hoje);
 
   const navegar = (delta: number) => {
-    if (visao === "mes") setMesVisivel(new Date(mesVisivel.getFullYear(), mesVisivel.getMonth() + delta, 1));
+    if (visao === "mes") setMesEscolhido(new Date(mesVisivel.getFullYear(), mesVisivel.getMonth() + delta, 1));
     else selecionar(somarDias(diaSel, 7 * delta));
   };
 
   const mudarVisao = (v: VisaoAgenda) => {
     setVisao(v);
-    if (v === "mes") setMesVisivel(new Date(diaSel.getFullYear(), diaSel.getMonth(), 1));
+    if (v === "mes") setMesEscolhido(null);
   };
 
   const soltarNoDia = (id: number, dia: string) => {
-    const t = agenda.tarefas.find((x) => x.id === id);
+    const t = agenda.tarefas.find((x) => x.id === id) ?? previstasTodas.find((x) => x.id === id);
     if (t) agenda.mover(t, dia);
   };
 
@@ -159,14 +203,6 @@ export function Agenda() {
   );
   const feitasDoDia = tarefasDoDia.filter((t) => t.concluida).length;
 
-  // Repetições previstas: cobre a grade do mês visível e a semana do dia selecionado
-  const inicioGradeMes = inicioDaSemana(mesVisivel, comecoSemana);
-  const inicioSemana = inicioDaSemana(diaSel, comecoSemana);
-  const previstas = projetarRepeticoes(
-    tarefasBase,
-    inicioGradeMes < inicioSemana ? inicioGradeMes : inicioSemana,
-    somarDias(inicioGradeMes, 41) > somarDias(inicioSemana, 6) ? somarDias(inicioGradeMes, 41) : somarDias(inicioSemana, 6),
-  );
   const previstasDoDia = previstas.get(isoDia(diaSel)) ?? [];
 
   // Atrasadas e próximas
@@ -269,7 +305,7 @@ export function Agenda() {
                 </button>
               )}
             </div>
-            <Botao onClick={abrirNovo}>
+            <Botao onClick={() => abrirNovo()}>
               <Plus size={18} />
               <span>
                 Novo<span className="max-sm:sr-only"> compromisso</span>
@@ -298,7 +334,7 @@ export function Agenda() {
           ) : (
             <ul className="divide-y divide-line mt-2">
               {pagB.itens.map((t) => (
-                <TarefaItem key={t.id} tarefa={t} mostrarData {...itemProps} categoria={catDe(t)} />
+                <TarefaItem key={`${isoHoje}-${t.id}`} tarefa={t} mostrarData {...itemProps} categoria={catDe(t)} />
               ))}
             </ul>
           )}
@@ -422,7 +458,7 @@ export function Agenda() {
             </div>
             <BotaoIcone
               rotulo="Adicionar neste dia"
-              onClick={abrirNovo}
+              onClick={() => abrirNovo()}
               className="bg-accent-soft !text-accent-text hover:!bg-accent hover:!text-accent-ink"
             >
               <Plus size={19} />
@@ -441,7 +477,11 @@ export function Agenda() {
             </div>
           )}
 
-          <AdicaoRapida dataPadrao={diaSel} aoAdicionar={(d) => agenda.salvar(d)} />
+          <AdicaoRapida
+            dataPadrao={diaSel}
+            categoria={filtroCatValido === null ? null : catPorId.get(filtroCatValido)}
+            aoAdicionar={(d) => agenda.salvar(d)}
+          />
 
           {!agenda.pronto ? (
             <div className="mt-3">
@@ -452,7 +492,7 @@ export function Agenda() {
           ) : (
             <ul className="divide-y divide-line mt-3">
               {tarefasDoDia.map((t) => (
-                <TarefaItem key={t.id} tarefa={t} {...itemProps} categoria={catDe(t)} />
+                <TarefaItem key={`${isoHoje}-${t.id}`} tarefa={t} {...itemProps} categoria={catDe(t)} />
               ))}
             </ul>
           )}
@@ -475,7 +515,7 @@ export function Agenda() {
                   </li>
                 ))}
               </ul>
-              <p className="mt-1.5 text-xs text-ink-3">Aparecem de verdade quando o anterior for concluído.</p>
+              <p className="mt-1.5 text-xs text-ink-3">Abra uma delas para concluir, mover ou apagar só aquele dia.</p>
             </div>
           )}
         </Painel>
@@ -485,7 +525,7 @@ export function Agenda() {
         <Painel id="atrasadas" className="p-5 sm:p-6 min-w-0">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="section-title">
-              Atrasadas{" "}
+              Atrasados{" "}
               <span
                 className={`ml-1 rounded-full px-2 py-0.5 text-xs font-semibold tabular align-middle ${
                   atrasadas.length ? "bg-bad-soft text-bad" : "bg-surface-2 text-ink-3"
@@ -523,7 +563,7 @@ export function Agenda() {
           ) : (
             <ul className="divide-y divide-line mt-2">
               {pagA.itens.map((t) => (
-                <TarefaItem key={t.id} tarefa={t} mostrarData {...itemProps} categoria={catDe(t)} />
+                <TarefaItem key={`${isoHoje}-${t.id}`} tarefa={t} mostrarData {...itemProps} categoria={catDe(t)} />
               ))}
             </ul>
           )}
@@ -544,7 +584,7 @@ export function Agenda() {
           ) : (
             <ul className="divide-y divide-line mt-2">
               {pagP.itens.map((t) => (
-                <TarefaItem key={t.id} tarefa={t} mostrarData {...itemProps} categoria={catDe(t)} />
+                <TarefaItem key={`${isoHoje}-${t.id}`} tarefa={t} mostrarData {...itemProps} categoria={catDe(t)} />
               ))}
             </ul>
           )}
@@ -555,12 +595,14 @@ export function Agenda() {
       <TarefaForm
         aberto={form.aberto}
         tarefa={form.tarefa}
-        dataPadrao={isoDia(diaSel)}
-        aoFechar={() => setForm({ aberto: false, tarefa: null })}
+        dataPadrao={form.dia}
+        categoriaPadrao={filtroCatValido}
+        aoFechar={fecharForm}
         categorias={categorias.lista}
         aoCriarCategoria={categorias.criar}
-        aoSalvar={async (d) => {
-          if (await agenda.salvar(d, form.tarefa)) setForm({ aberto: false, tarefa: null });
+        alterados={alteradosDepois(agenda.tarefas, form.tarefa)}
+        aoSalvar={async (d, alcance) => {
+          if (await agenda.salvar(d, form.tarefa, alcance)) fecharForm();
         }}
       />
       <TarefaDetalhes
@@ -599,7 +641,7 @@ export function Agenda() {
           </Botao>
           <Botao
             onClick={() => {
-              agenda.moverVarias(atrasadasFiltradas, isoDia(hoje));
+              agenda.moverVarias(atrasadasFiltradas, isoHoje);
               setConfirmarMover(false);
               setPagAtrasadas(1);
             }}
@@ -621,13 +663,12 @@ export function Agenda() {
           return ok;
         }}
       />
-      <Confirmar
-        aberto={!!paraApagar}
-        titulo="Apagar compromisso?"
-        texto={paraApagar ? `"${paraApagar.titulo}" vai sair da agenda.` : undefined}
+      <ApagarCompromisso
+        tarefa={paraApagar}
+        alterados={alteradosDepois(agenda.tarefas, paraApagar)}
         aoCancelar={() => setParaApagar(null)}
-        aoConfirmar={() => {
-          if (paraApagar) agenda.apagar(paraApagar);
+        aoApagar={(t, alcance) => {
+          agenda.apagar(t, alcance);
           setParaApagar(null);
         }}
       />

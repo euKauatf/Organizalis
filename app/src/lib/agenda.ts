@@ -1,12 +1,100 @@
 import { useEffect, useState, type DragEvent } from "react";
 import { api, ApiError, mensagemDeErro } from "./api";
 import { useCarregar } from "./hooks";
-import type { Categoria, CorCategoria, Recorrencia, Tarefa } from "./types";
+import type { Categoria, CorCategoria, Frequencia, RepeticaoPedida, SeriePrevista, Tarefa } from "./types";
 import type { DadosTarefa } from "../components/TarefaForm";
 import { useToast } from "../components/ui/Toast";
-import { inicioDoDia, isoDia, lerData, relativo, somarDias } from "./format";
+import { dataCurta, inicioDoDia, isoDia, lerData, relativo, somarDias } from "./format";
+import { DIAS_UTEIS, levaOsProximos, mudancaDaRepeticao, primeiroDia, repetir } from "./repeticao";
 
 const EVENTO_AGENDA = "organizalis:agenda";
+const EVENTO_SERIES = "organizalis:series";
+
+interface Avanco {
+  proxima: string | null;
+  perdidas: number;
+  terminou: boolean;
+}
+
+function textoDoAvanco({ proxima, perdidas, terminou }: Avanco): string | null {
+  if (!proxima && !terminou) return null;
+  const puladas = perdidas === 0 ? "" : perdidas === 1 ? " 1 atrasada foi pulada." : ` ${perdidas} atrasadas foram puladas.`;
+  return `${proxima ? `Próxima repetição: ${relativo(proxima)}` : "Era a última repetição"}.${puladas}`;
+}
+
+/** "hoje", "sexta-feira" ou, mais longe, "14 jan". */
+function destino(data: string): string {
+  const texto = relativo(data);
+  return /^(em|há) /.test(texto) ? dataCurta(data) : texto;
+}
+
+/** Só este compromisso, ou ele e os próximos da série. */
+export type Alcance = "este" | "proximos";
+
+/** Previsões não existem no banco: o id é negativo e fixo para cada série e data. */
+export function ehPrevista(t: Pick<Tarefa, "id">): boolean {
+  return t.id < 0;
+}
+
+export function mesmaOcorrencia(a: Tarefa, b: Tarefa): boolean {
+  return a.id === b.id || (a.serie_id !== null && a.serie_id === b.serie_id && a.serie_data === b.serie_data);
+}
+
+/** Quantos compromissos futuros da mesma série foram mudados à parte. */
+export function alteradosDepois(tarefas: Tarefa[], t: Tarefa | null): number {
+  if (!t?.serie_id || !t.serie_data) return 0;
+  const depois = t.serie_data;
+  return tarefas.filter((x) => x.serie_id === t.serie_id && x.alterada && (x.serie_data ?? "") > depois).length;
+}
+
+function deSeriePrevista(s: SeriePrevista): Tarefa[] {
+  return s.datas.map((data) => ({
+    id: -(s.serie_id * 1_000_000 + Math.round(lerData(data).getTime() / 86_400_000)),
+    titulo: s.titulo,
+    descricao: s.descricao,
+    data_tarefa: data,
+    concluida: false,
+    hora_inicio: s.hora_inicio,
+    hora_fim: s.hora_fim,
+    categoria_id: s.categoria_id,
+    serie_id: s.serie_id,
+    serie_data: data,
+    alterada: false,
+    repeticao: s.repeticao,
+  }));
+}
+
+/** Repetições entre `de` e `ate` que ainda não entraram na agenda. */
+export function usePrevistas(de: string, ate: string, hoje: string): Tarefa[] {
+  const { dados, recarregar } = useCarregar<SeriePrevista[]>(
+    () => api<SeriePrevista[]>(`/api/agenda/previstas?de=${de}&ate=${ate}`),
+    [de, ate, hoje],
+    [],
+    { aoVoltar: true },
+  );
+  useEffect(() => {
+    window.addEventListener(EVENTO_SERIES, recarregar);
+    return () => window.removeEventListener(EVENTO_SERIES, recarregar);
+  }, [recarregar]);
+  return dados.flatMap(deSeriePrevista);
+}
+
+/** Só o que mudou no formulário, para "este e os próximos" não levar o que era só deste. */
+function mudancas(d: DadosTarefa, t: Tarefa): Partial<DadosTarefa> {
+  const hora = (h?: string | null) => h?.slice(0, 5) ?? null;
+  const mudouHora = hora(d.hora_inicio) !== hora(t.hora_inicio) || hora(d.hora_fim) !== hora(t.hora_fim);
+  const nova = d.repeticao ?? null;
+  const mudanca = mudancaDaRepeticao(t, d.data_tarefa, nova);
+  return {
+    ...(d.titulo !== t.titulo && { titulo: d.titulo }),
+    ...(d.descricao !== (t.descricao ?? "") && { descricao: d.descricao }),
+    ...((mudanca === "outra" || d.data_tarefa !== t.data_tarefa.slice(0, 10)) && { data_tarefa: d.data_tarefa }),
+    ...(mudouHora && { hora_inicio: d.hora_inicio, hora_fim: d.hora_fim }),
+    ...(d.categoria_id !== undefined && d.categoria_id !== t.categoria_id && { categoria_id: d.categoria_id }),
+    ...(mudanca === "outra" && { repeticao: nova }),
+    ...(mudanca === "fim" && t.repeticao && { repeticao: { ...t.repeticao, fim: nova?.fim ?? null } }),
+  };
+}
 
 export function useAgenda() {
   const toast = useToast();
@@ -22,39 +110,55 @@ export function useAgenda() {
     return () => window.removeEventListener(EVENTO_AGENDA, recarregar);
   }, [recarregar]);
 
+  const recarregarTudo = async () => {
+    window.dispatchEvent(new Event(EVENTO_SERIES));
+    await recarregar();
+  };
+
   const falhou = (e: unknown) => {
     toast(mensagemDeErro(e), "erro");
-    if (e instanceof ApiError && e.status === 404) recarregar();
+    if (e instanceof ApiError && e.status === 404) recarregarTudo();
   };
+
+  /** Uma previsão só pode ser mudada depois de entrar na agenda. */
+  const firmar = async (t: Tarefa): Promise<Tarefa> =>
+    ehPrevista(t)
+      ? api<Tarefa>(`/api/agenda/series/${t.serie_id}/ocorrencias`, { method: "POST", body: { data: t.serie_data } })
+      : t;
 
   const alternar = async (t: Tarefa) => {
     setDados((l) => l.map((x) => (x.id === t.id ? { ...x, concluida: !x.concluida } : x)));
     try {
-      const r = await api<{ proxima: string | null }>(`/api/agenda/${t.id}`, {
-        method: "PUT",
-        body: { concluida: !t.concluida },
-      });
-      // compromisso que se repete: o backend criou o próximo, então busca a lista de novo
-      if (r?.proxima) {
-        toast(`Próxima repetição: ${relativo(r.proxima)}.`);
-        await recarregar();
-      }
+      const { id } = await firmar(t);
+      const r = await api<Avanco>(`/api/agenda/${id}`, { method: "PUT", body: { concluida: !t.concluida } });
+      if (!t.serie_id) return;
+      const aviso = textoDoAvanco(r);
+      if (aviso) toast(aviso);
+      await recarregarTudo();
     } catch (e) {
       setDados((l) => l.map((x) => (x.id === t.id ? { ...x, concluida: t.concluida } : x)));
       falhou(e);
     }
   };
 
-  const salvar = async (dados: DadosTarefa, existente?: Tarefa | null) => {
+  const salvar = async (dados: DadosTarefa, existente?: Tarefa | null, alcance: Alcance = "este") => {
     try {
       if (existente) {
-        await api(`/api/agenda/${existente.id}`, { method: "PUT", body: { ...dados, ...(existente.concluida && { concluida: true }) } });
-        toast("Compromisso atualizado.");
+        const { repeticao, ...resto } = dados;
+        const corpo =
+          alcance === "proximos"
+            ? { ...mudancas(dados, existente), alcance }
+            : existente.serie_id || !repeticao
+              ? resto
+              : dados;
+        const { id } = await firmar(existente);
+        await api(`/api/agenda/${id}`, { method: "PUT", body: corpo });
+        toast(alcance === "proximos" ? "Este e os próximos foram atualizados." : "Compromisso atualizado.");
       } else {
         await api("/api/agenda", { method: "POST", body: dados });
         toast("Compromisso adicionado.");
       }
-      await recarregar();
+      await recarregarTudo();
       return true;
     } catch (e) {
       falhou(e);
@@ -62,23 +166,44 @@ export function useAgenda() {
     }
   };
 
-  const apagar = async (t: Tarefa) => {
+  const apagar = async (t: Tarefa, alcance: Alcance = "este") => {
     try {
-      await api(`/api/agenda/${t.id}`, { method: "DELETE" });
-      setDados((l) => l.filter((x) => x.id !== t.id));
-      toast("Compromisso apagado.");
+      const { id } = await firmar(t);
+      const r = await api<Avanco>(`/api/agenda/${id}?alcance=${alcance}`, { method: "DELETE" });
+      setDados((l) => l.filter((x) => x.id !== id));
+      const aviso = textoDoAvanco(r);
+      if (alcance === "proximos") toast("Este e os próximos foram apagados.");
+      else toast(aviso ? `Compromisso apagado. ${aviso}` : "Compromisso apagado.");
+      if (t.serie_id) await recarregarTudo();
     } catch (e) {
       falhou(e);
     }
   };
 
-  /** Muda só a data (arrastar no calendário, "mover para amanhã"). Otimista. */
+  const moverProximos = async (id: number, data: string) => {
+    try {
+      await api(`/api/agenda/${id}`, { method: "PUT", body: { data_tarefa: data, alcance: "proximos" } });
+      toast("Os próximos também foram movidos.");
+    } catch (e) {
+      toast(mensagemDeErro(e), "erro");
+    }
+    window.dispatchEvent(new Event(EVENTO_SERIES));
+    window.dispatchEvent(new Event(EVENTO_AGENDA));
+  };
+
+  /** Muda só a data deste (arrastar no calendário, "mover para amanhã"). Otimista. */
   const mover = async (t: Tarefa, data: string) => {
     if (t.data_tarefa.slice(0, 10) === data) return;
     setDados((l) => l.map((x) => (x.id === t.id ? { ...x, data_tarefa: data } : x)));
     try {
-      await api(`/api/agenda/${t.id}`, { method: "PUT", body: { data_tarefa: data } });
-      toast(`Movido para ${relativo(data)}.`);
+      const { id } = await firmar(t);
+      await api(`/api/agenda/${id}`, { method: "PUT", body: { data_tarefa: data } });
+      toast(
+        `Movido para ${destino(data)}.`,
+        "sucesso",
+        levaOsProximos(t, data) ? { rotulo: "Mover os próximos também", aoClicar: () => moverProximos(id, data) } : undefined,
+      );
+      if (t.serie_id) await recarregarTudo();
     } catch (e) {
       setDados((l) => l.map((x) => (x.id === t.id ? { ...x, data_tarefa: t.data_tarefa } : x)));
       falhou(e);
@@ -116,7 +241,7 @@ export function useAgenda() {
       }
     };
     const texto = movidas.length === 1 ? "1 compromisso movido" : `${movidas.length} compromissos movidos`;
-    toast(`${texto} para ${relativo(data)}.`, "sucesso", { rotulo: "Desfazer", aoClicar: desfazer });
+    toast(`${texto} para ${destino(data)}.`, "sucesso", { rotulo: "Desfazer", aoClicar: desfazer });
   };
 
   const duplicar = async (t: Tarefa) => {
@@ -129,7 +254,6 @@ export function useAgenda() {
           data_tarefa: t.data_tarefa.slice(0, 10),
           hora_inicio: t.hora_inicio,
           hora_fim: t.hora_fim,
-          recorrencia: t.recorrencia,
           categoria_id: t.categoria_id,
         },
       });
@@ -202,14 +326,7 @@ export function useCategorias() {
   return { lista, erro, recarregar, criar, atualizar, apagar };
 }
 
-/* ---------------- Horário e repetição ---------------- */
-
-export const ROTULOS_RECORRENCIA: Record<Recorrencia, string> = {
-  diaria: "Todo dia",
-  semanal: "Toda semana",
-  mensal: "Todo mês",
-  anual: "Todo ano",
-};
+/* ---------------- Horário ---------------- */
 
 /** "14:30" ou "14:30–15:30"; null quando é dia inteiro. */
 export function textoHorario(t: Pick<Tarefa, "hora_inicio" | "hora_fim">): string | null {
@@ -220,36 +337,6 @@ export function textoHorario(t: Pick<Tarefa, "hora_inicio" | "hora_fim">): strin
 
 export function porHorario(a: Tarefa, b: Tarefa): number {
   return (a.hora_inicio ?? "").localeCompare(b.hora_inicio ?? "") || a.id - b.id;
-}
-
-/** Mesma regra do backend (api/routers/agenda.py, _proxima_data). */
-export function proximaData(d: Date, r: Recorrencia): Date {
-  if (r === "diaria") return somarDias(d, 1);
-  if (r === "semanal") return somarDias(d, 7);
-  const ano = r === "anual" ? d.getFullYear() + 1 : d.getFullYear() + (d.getMonth() === 11 ? 1 : 0);
-  const mes = r === "anual" ? d.getMonth() : (d.getMonth() + 1) % 12;
-  const ultimo = new Date(ano, mes + 1, 0).getDate();
-  return new Date(ano, mes, Math.min(d.getDate(), ultimo));
-}
-
-/**
- * Repetições que ainda não existem no banco, para mostrar "apagadas" no calendário.
- * Só o compromisso mais recente de cada série (recorrencia_gerada = false) é projetado.
- */
-export function projetarRepeticoes(tarefas: Tarefa[], inicio: Date, fim: Date): Map<string, Tarefa[]> {
-  const mapa = new Map<string, Tarefa[]>();
-  for (const t of tarefas) {
-    if (!t.recorrencia || t.recorrencia_gerada) continue;
-    let d = lerData(t.data_tarefa);
-    for (let i = 0; i < 400; i++) {
-      d = proximaData(d, t.recorrencia);
-      if (d > fim) break;
-      if (d < inicio) continue;
-      const k = isoDia(d);
-      mapa.set(k, [...(mapa.get(k) ?? []), t]);
-    }
-  }
-  return mapa;
 }
 
 /* ---------------- Arrastar compromisso para outro dia ---------------- */
@@ -309,22 +396,32 @@ export function normalizarBusca(s: string): string {
 
 /* ---------------- Adição rápida: datas escritas em português ---------------- */
 
-const DIAS_SEMANA_RE = [
-  "domingo",
-  "segunda(?:-feira)?",
-  "ter[cç]a(?:-feira)?",
-  "quarta(?:-feira)?",
-  "quinta(?:-feira)?",
-  "sexta(?:-feira)?",
-  "s[aá]bado",
-];
+const DIAS_SEMANA_RE = ["domingo", "segunda", "ter[cç]a", "quarta", "quinta", "sexta", "s[aá]bado"];
+
+const FIM = "(?=$|[\\s.,;!?])";
+
+// "segunda via" e "quinta parcela" são ordem, não dia da semana
+const NAO_ORDINAL = `(?!\\s+(?:via|parte|parcela|fase|etapa|chamada|dose|vez|edi[cç][aã]o|temporada|vers[aã]o|tentativa|rodada|op[cç][aã]o|gera[cç][aã]o|m[aã]o)${FIM})`;
+const NAO_MEDIDA = "(?!\\s*(?:kg|g|l|ml|litros?|x[ií]caras?|colher(?:es)?|copos?|d[uú]zias?|pacotes?|horas?)(?![a-z]))";
+
+const DIA_SEMANA = `(${DIAS_SEMANA_RE.join("|")})(?:-feira)?${NAO_ORDINAL}`;
+const DIA_SEMANA_PLURAL = `(${DIAS_SEMANA_RE.join("|")})s?(?:-feiras?)?${NAO_ORDINAL}`;
+const TODA = "tod[oa]s?\\s+(?:[oa]s\\s+)?";
+
+const HORA = "(\\d{1,2})(?::(\\d{2})|h(\\d{2})?)";
+const ATE = "\\s*(?:-|–|at[eé]\\s+[àa]s|at[eé]|[àa]s|a)\\s*";
 
 // Preposição opcional antes da data: "Dentista NA sexta", "Prova EM 15/01"
 const PREP = "(?:(?:em|no|na|nesta|neste|para|pra|at[eé])\\s+)?";
 
 function achar(texto: string, padrao: string): RegExpMatchArray | null {
   // \b do JS não entende acentos ("amanhã"), então o limite é espaço, pontuação ou fim
-  return texto.match(new RegExp(`(?:^|\\s)(${PREP}${padrao})(?=$|[\\s.,;!?])`, "i"));
+  return texto.match(new RegExp(`(?:^|\\s)(${PREP}${padrao})${FIM}`, "i"));
+}
+
+function trocar(texto: string, m: RegExpMatchArray, por: string): string {
+  const fim = (m.index ?? 0) + m[0].length;
+  return `${texto.slice(0, fim - m[1].length)} ${por} ${texto.slice(fim)}`;
 }
 
 function dataValida(a: number, m: number, d: number): Date | null {
@@ -332,22 +429,85 @@ function dataValida(a: number, m: number, d: number): Date | null {
   return dt.getFullYear() === a && dt.getMonth() === m && dt.getDate() === d ? dt : null;
 }
 
+function horaValida(h: string, min = "0"): string | null {
+  if (Number(h) > 23 || Number(min) > 59) return null;
+  return `${h.padStart(2, "0")}:${min.padStart(2, "0")}`;
+}
+
+const NUMEROS = ["um", "dois", "tr[eê]s", "quatro", "cinco", "seis"];
+const QUANTOS = `(\\d{1,2}|uma|duas|${NUMEROS.join("|")})`;
+
+const DIA_DA_LISTA = `(?:${DIAS_SEMANA_RE.join("|")})s?(?:-feiras?)?${NAO_ORDINAL}`;
+const LISTA_DE_DIAS = `${DIA_DA_LISTA}(?:(?:\\s*,\\s*(?:e\\s+)?|\\s+e\\s+)(?:${TODA})?${DIA_DA_LISTA})+`;
+
+function lerDias(texto: string): number[] {
+  return DIAS_SEMANA_RE.flatMap((re, dia) => (new RegExp(`(?:^|[\\s,])${re}`, "i").test(texto) ? [dia] : []));
+}
+
+function lerQuantos(texto: string | undefined): number {
+  if (!texto || /^uma$/i.test(texto)) return 1;
+  if (/^duas$/i.test(texto)) return 2;
+  return Number(texto) || NUMEROS.findIndex((re) => new RegExp(`^${re}$`, "i").test(texto)) + 1;
+}
+
+const aCada = (unidade: string) => `a\\s+cada\\s+(?:${QUANTOS}\\s+)?${unidade}`;
+
+const REPETICOES: {
+  padrao: string;
+  repeticao: (m: RegExpMatchArray) => RepeticaoPedida;
+  resto?: (m: RegExpMatchArray) => string;
+}[] = [
+  {
+    padrao: `${aCada("semanas?")}(?:\\s*,?\\s+(?:(?:n[ao]s?|[àa]s)\\s+)?(${LISTA_DE_DIAS}))?`,
+    repeticao: (m) => repetir("semanal", lerDias(m[3] ?? ""), lerQuantos(m[2])),
+  },
+  ...(
+    [
+      ["dias?", "diaria"],
+      ["m[eê]s(?:es)?", "mensal"],
+      ["anos?", "anual"],
+    ] satisfies [string, Frequencia][]
+  ).map(([unidade, frequencia]) => ({
+    padrao: aCada(unidade),
+    repeticao: (m: RegExpMatchArray) => repetir(frequencia, [], lerQuantos(m[2])),
+  })),
+  { padrao: "(?:todo\\s+dia\\s+[uú]til|todos\\s+os\\s+dias\\s+[uú]teis)", repeticao: () => repetir("semanal", DIAS_UTEIS) },
+  { padrao: `${TODA}(${LISTA_DE_DIAS})`, repeticao: (m) => repetir("semanal", lerDias(m[2])) },
+  { padrao: `${TODA}${DIA_SEMANA_PLURAL}`, repeticao: () => repetir("semanal"), resto: (m) => m[2] },
+  {
+    padrao: "todo\\s+(dia\\s+\\d{1,2})(?:\\s+do\\s+m[eê]s)?",
+    repeticao: () => repetir("mensal"),
+    resto: (m) => m[2],
+  },
+  { padrao: "(?:todo\\s+dia|todos\\s+os\\s+dias)(?!\\s+\\d{1,2}/)", repeticao: () => repetir("diaria") },
+  { padrao: "(?:toda\\s+semana|todas\\s+as\\s+semanas)", repeticao: () => repetir("semanal") },
+  { padrao: "(?:todo\\s+m[eê]s|todos\\s+os\\s+meses)", repeticao: () => repetir("mensal") },
+  { padrao: "(?:todo\\s+ano|todos\\s+os\\s+anos)", repeticao: () => repetir("anual") },
+];
+
+export interface TextoInterpretado {
+  titulo: string;
+  data: Date | null;
+  hora: string | null;
+  horaFim: string | null;
+  repeticao: RepeticaoPedida | null;
+}
+
 /**
- * Lê uma data e um horário escritos no texto e devolve o título sem eles.
+ * Lê data, horário e repetição escritos no texto e devolve o título sem eles.
  * Datas: hoje, amanhã, depois de amanhã, dias da semana (sexta, próxima segunda),
  * próxima semana, em 3 dias, dia 25, 15/01 e 15/01/2027.
- * Horários: 14h, 14h30, 14:30, às 9h. `hora` vem como "HH:MM".
+ * Horários ("HH:MM"): 14h, 14h30, 14:30, às 9h, 14h às 15h, das 14 às 15h30.
+ * Repetições: todo dia, todo dia útil, toda segunda e quarta, todo dia 10, toda semana,
+ * todo mês, todo ano, a cada 2 semanas. Com repetição, "até 30/06" é onde ela termina.
  */
-export function interpretarRapido(
-  texto: string,
-  hoje = inicioDoDia(),
-): { titulo: string; data: Date | null; hora: string | null } {
+export function interpretarRapido(texto: string, hoje = inicioDoDia()): TextoInterpretado {
   const regras: { padrao: string; data: (m: RegExpMatchArray) => Date | null }[] = [
     { padrao: "depois\\s+de\\s+amanh[aã]", data: () => somarDias(hoje, 2) },
     { padrao: "amanh[aã]", data: () => somarDias(hoje, 1) },
     { padrao: "hoje", data: () => hoje },
     {
-      padrao: "(?:dia\\s+)?(\\d{1,2})/(\\d{1,2})(?:/(\\d{2,4}))?",
+      padrao: `(?:dia\\s+)?(\\d{1,2})/(\\d{1,2})(?:/(\\d{2,4}))?${NAO_MEDIDA}`,
       data: (m) => {
         const d = Number(m[2]);
         const mes = Number(m[3]) - 1;
@@ -361,7 +521,7 @@ export function interpretarRapido(
       },
     },
     {
-      padrao: "(?:daqui\\s+a\\s+|em\\s+)(\\d{1,3})\\s+dias?",
+      padrao: "(?:daqui\\s+a\\s+|em\\s+)(\\d{1,3})\\s+dias?(?!\\s+[uú]teis)",
       data: (m) => somarDias(hoje, Number(m[2])),
     },
     {
@@ -372,13 +532,16 @@ export function interpretarRapido(
       padrao: "dia\\s+(\\d{1,2})",
       data: (m) => {
         const d = Number(m[2]);
-        const neste = dataValida(hoje.getFullYear(), hoje.getMonth(), d);
-        if (neste && neste >= hoje) return neste;
-        return dataValida(hoje.getFullYear(), hoje.getMonth() + 1, d);
+        for (let i = 0; i < 12; i++) {
+          const mes = new Date(hoje.getFullYear(), hoje.getMonth() + i, 1);
+          const dia = dataValida(mes.getFullYear(), mes.getMonth(), d);
+          if (dia && dia >= hoje) return dia;
+        }
+        return null;
       },
     },
     {
-      padrao: `(pr[oó]xim[ao]\\s+)?(${DIAS_SEMANA_RE.join("|")})`,
+      padrao: `(pr[oó]xim[ao]\\s+)?${DIA_SEMANA}`,
       data: (m) => {
         const nome = (m[3] ?? "").toLowerCase();
         const alvo = DIAS_SEMANA_RE.findIndex((re) => new RegExp(`^${re}$`, "i").test(nome));
@@ -391,28 +554,56 @@ export function interpretarRapido(
   ];
 
   let titulo = texto;
-  let data: Date | null = null;
-  for (const r of regras) {
+  let repeticao: RepeticaoPedida | null = null;
+
+  for (const r of REPETICOES) {
     const m = achar(titulo, r.padrao);
-    if (!m) continue;
-    const d = r.data(m);
-    if (!d) continue;
-    data = d;
-    titulo = titulo.replace(m[1], " ");
+    const lida = m && r.repeticao(m);
+    if (!m || !lida?.intervalo) continue;
+    repeticao = lida;
+    titulo = trocar(titulo, m, r.resto?.(m) ?? "");
     break;
   }
 
-  // Horário: "14h", "14h30", "14:30", "às 9h"
-  let hora: string | null = null;
-  const mh = achar(titulo, "(?:(?:[àa]s|a\\s+partir\\s+das)\\s+)?(\\d{1,2})(?::(\\d{2})|h(\\d{2})?)");
-  if (mh) {
-    const h = Number(mh[2]);
-    const min = Number(mh[3] ?? mh[4] ?? 0);
-    if (h < 24 && min < 60) {
-      hora = `${String(h).padStart(2, "0")}:${String(min).padStart(2, "0")}`;
-      titulo = titulo.replace(mh[1], " ");
+  const tirarData = (antes = ""): Date | null => {
+    for (const r of regras) {
+      const m = achar(titulo, antes + r.padrao);
+      const lida = m && r.data(m);
+      if (!m || !lida) continue;
+      titulo = trocar(titulo, m, "");
+      return lida;
     }
+    return null;
+  };
+
+  if (repeticao) {
+    const fim = tirarData("at[eé]\\s+(?:o\\s+)?");
+    if (fim) repeticao = { ...repeticao, fim: isoDia(fim) };
+  }
+  let data = tirarData();
+  // "toda segunda e quarta" começa no primeiro desses dias; os dias úteis, a partir do dia aberto
+  if (repeticao && (data || (repeticao.dias_semana.length > 0 && repeticao.dias_semana !== DIAS_UTEIS))) {
+    data = primeiroDia(repeticao, data ?? hoje);
   }
 
-  return { titulo: titulo.replace(/\s+/g, " ").trim(), data, hora };
+  let hora: string | null;
+  let horaFim: string | null = null;
+  const intervalo =
+    achar(titulo, `(?:(?:das|de|[àa]s)\\s+)?${HORA}${ATE}${HORA}`) ?? achar(titulo, `das\\s+(\\d{1,2})()()${ATE}${HORA}`);
+  const inicio = intervalo && horaValida(intervalo[2], intervalo[3] || intervalo[4] || undefined);
+  const termino = intervalo && horaValida(intervalo[5], intervalo[6] || intervalo[7] || undefined);
+  if (intervalo && inicio && termino) {
+    hora = inicio;
+    // "das 22h às 2h" passa da meia-noite: o término continua escrito no título
+    if (termino > inicio) {
+      horaFim = termino;
+      titulo = trocar(titulo, intervalo, "");
+    }
+  } else {
+    const m = achar(titulo, `(?:(?:[àa]s|a\\s+partir\\s+das)\\s+)?${HORA}`);
+    hora = m && horaValida(m[2], m[3] ?? m[4]);
+    if (m && hora) titulo = trocar(titulo, m, "");
+  }
+
+  return { titulo: titulo.replace(/\s+/g, " ").trim(), data, hora, horaFim, repeticao };
 }

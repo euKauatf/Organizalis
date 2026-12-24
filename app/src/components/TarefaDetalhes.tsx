@@ -1,7 +1,8 @@
 import { Check, Clock, Copy, Pencil, Repeat, Trash2 } from "lucide-react";
 import { Modal, Botao, RodapeModal } from "./ui";
 import type { Categoria, Tarefa } from "../lib/types";
-import { CORES_CATEGORIA, ROTULOS_RECORRENCIA, textoHorario } from "../lib/agenda";
+import { CORES_CATEGORIA, ehPrevista, textoHorario } from "../lib/agenda";
+import { textoRepeticao } from "../lib/repeticao";
 import { useAgora } from "../lib/hooks";
 import { capitalizar, dataLonga, inicioDoDia, isoDia, lerData, relativo, somarDias } from "../lib/format";
 
@@ -38,7 +39,9 @@ export function TarefaDetalhes({
       ? { texto: "Concluído", classe: "bg-good-soft text-good" }
       : atrasada
         ? { texto: "Atrasado", classe: "bg-bad-soft text-bad" }
-        : { texto: "Pendente", classe: "bg-gold-soft text-ink-2" };
+        : ehPrevista(tarefa)
+          ? { texto: "Previsto", classe: "bg-surface-2 text-ink-2" }
+          : { texto: "Pendente", classe: "bg-gold-soft text-ink-2" };
 
   return (
     <Modal aberto={!!tarefa} aoFechar={aoFechar} titulo="Compromisso" largura="max-w-lg">
@@ -68,9 +71,9 @@ export function TarefaDetalhes({
               <span className="inline-flex items-center gap-1.5">
                 <Clock size={14} /> {textoHorario(tarefa) ?? "Dia inteiro"}
               </span>
-              {tarefa.recorrencia && (
+              {tarefa.repeticao && (
                 <span className="inline-flex items-center gap-1.5">
-                  <Repeat size={14} /> {ROTULOS_RECORRENCIA[tarefa.recorrencia]}
+                  <Repeat size={14} className="shrink-0" /> {textoRepeticao(tarefa.repeticao)}
                 </span>
               )}
               {categoria && (

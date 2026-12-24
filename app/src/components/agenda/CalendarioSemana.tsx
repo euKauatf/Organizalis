@@ -75,6 +75,7 @@ export function CalendarioSemana({
                 <ChipTarefa
                   key={t.id}
                   tarefa={t}
+                  hoje={hoje}
                   aoAbrir={aoAbrir}
                   categoria={catPorId.get(t.categoria_id ?? -1)}
                   tamanho="semana"
@@ -82,8 +83,9 @@ export function CalendarioSemana({
               ))}
               {(previstas.get(k) ?? []).map((t) => (
                 <ChipTarefa
-                  key={`r${t.id}`}
+                  key={t.id}
                   tarefa={t}
+                  hoje={hoje}
                   aoAbrir={aoAbrir}
                   categoria={catPorId.get(t.categoria_id ?? -1)}
                   tamanho="semana"

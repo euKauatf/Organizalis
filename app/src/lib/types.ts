@@ -1,4 +1,4 @@
-export type Recorrencia = "diaria" | "semanal" | "mensal" | "anual";
+export type Frequencia = "diaria" | "semanal" | "mensal" | "anual";
 
 export type CorCategoria = "azul" | "verde" | "roxo" | "rosa" | "laranja" | "amarelo" | "vermelho" | "cinza";
 
@@ -11,11 +11,39 @@ export interface Tarefa {
   /** "14:30:00"; null = dia inteiro */
   hora_inicio: string | null;
   hora_fim: string | null;
-  /** null = não repete */
-  recorrencia: Recorrencia | null;
-  /** true quando a próxima repetição já foi criada */
-  recorrencia_gerada: boolean;
   categoria_id: number | null;
+  serie_id: number | null;
+  /** A data que a série deu, mesmo que o compromisso tenha sido movido. */
+  serie_data: string | null;
+  /** Mudado à parte: não é mais igual ao resto da série. */
+  alterada: boolean;
+  /** null = não repete */
+  repeticao: Repeticao | null;
+}
+
+export interface Repeticao {
+  frequencia: Frequencia;
+  intervalo: number;
+  /** Domingo é 0; só na semanal. */
+  dias_semana: number[];
+  dia_mes: number;
+  inicio: string;
+  fim: string | null;
+}
+
+/** O que a tela manda: o dia do mês e o começo saem da data do compromisso. */
+export type RepeticaoPedida = Pick<Repeticao, "frequencia" | "intervalo" | "dias_semana" | "fim">;
+
+/** Uma série com as datas que ainda não entraram na agenda. */
+export interface SeriePrevista {
+  serie_id: number;
+  titulo: string;
+  descricao: string | null;
+  hora_inicio: string | null;
+  hora_fim: string | null;
+  categoria_id: number | null;
+  repeticao: Repeticao;
+  datas: string[];
 }
 
 export interface Categoria {

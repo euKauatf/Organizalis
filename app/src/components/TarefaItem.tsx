@@ -1,7 +1,8 @@
 import { Check, Clock, Pencil, Repeat, Trash2 } from "lucide-react";
 import type { Categoria, Tarefa } from "../lib/types";
 import { capitalizar, relativo, inicioDoDia, lerData } from "../lib/format";
-import { CORES_CATEGORIA, iniciarArraste, ROTULOS_RECORRENCIA, textoHorario } from "../lib/agenda";
+import { CORES_CATEGORIA, iniciarArraste, textoHorario } from "../lib/agenda";
+import { textoRepeticao } from "../lib/repeticao";
 
 export function TarefaItem({
   tarefa,
@@ -48,7 +49,11 @@ export function TarefaItem({
               : "border-ink-3/60 hover:border-good hover:bg-good-soft"
           }`}
         >
-          {tarefa.concluida && <Check size={13} strokeWidth={3} />}
+          <Check
+            size={13}
+            strokeWidth={3}
+            className={`transition-[opacity,scale] duration-150 ${tarefa.concluida ? "" : "scale-50 opacity-0"}`}
+          />
         </span>
       </button>
 
@@ -67,19 +72,19 @@ export function TarefaItem({
         title={clicavel ? "Ver detalhes" : undefined}
       >
         <p
-          className={`font-medium leading-snug break-words ${clicavel ? "line-clamp-2" : ""} ${
-            tarefa.concluida ? "text-ink-3 line-through decoration-ink-3/50" : "text-ink"
+          className={`font-medium leading-snug break-words line-through transition-colors duration-150 ${clicavel ? "line-clamp-2" : ""} ${
+            tarefa.concluida ? "text-ink-3 decoration-ink-3/50" : "text-ink decoration-transparent"
           }`}
         >
           {tarefa.titulo}
         </p>
-        {(mostrarData || horario || tarefa.recorrencia || categoria) && (
+        {(mostrarData || horario || tarefa.repeticao || categoria) && (
           // em telas estreitas a data pode quebrar; nas outras, cada pedaço fica inteiro numa linha
           <p className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-sm">
             {mostrarData && (
               <span className="inline-flex min-w-0 items-center gap-1.5 font-medium text-ink-2 sm:whitespace-nowrap">
                 {atrasada && <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full bg-bad" />}
-                {atrasada ? `Atrasada, ${relativo(tarefa.data_tarefa)}` : capitalizar(relativo(tarefa.data_tarefa))}
+                {atrasada ? `Atrasado, ${relativo(tarefa.data_tarefa)}` : capitalizar(relativo(tarefa.data_tarefa))}
               </span>
             )}
             {horario && (
@@ -87,9 +92,9 @@ export function TarefaItem({
                 <Clock size={13} /> {horario}
               </span>
             )}
-            {tarefa.recorrencia && (
-              <span className="inline-flex items-center gap-1 whitespace-nowrap text-ink-3">
-                <Repeat size={13} /> {ROTULOS_RECORRENCIA[tarefa.recorrencia]}
+            {tarefa.repeticao && (
+              <span className="inline-flex min-w-0 items-start gap-1 text-ink-3">
+                <Repeat size={13} className="mt-[0.2em] shrink-0" /> {textoRepeticao({ ...tarefa.repeticao, fim: null })}
               </span>
             )}
             {categoria && (
