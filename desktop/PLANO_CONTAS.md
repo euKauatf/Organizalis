@@ -1,6 +1,6 @@
 # Plano: contas com login e uso no celular
 
-Status: etapas 1 e 2 feitas em 2026-12-23. Etapa 3 aprovada e em andamento. As outras esperam aprovação. Nada está na internet.
+Status: etapas 1 e 2 feitas em 2026-12-23. Etapa 3 aprovada e em andamento. As outras esperam aprovação. O servidor está no ar só com uma conta de teste.
 
 ## O que foi decidido
 
@@ -105,7 +105,7 @@ Feito em 2026-12-23, só neste computador:
 
 ### Etapa 3: no ar, com uma conta de teste
 
-- Pronto em 2026-12-24, sem publicar: `render.yaml`, `.dockerignore`, `servidor/Dockerfile` e `servidor/Convidar-Dono.ps1`. Testado neste computador com um usuário de banco sem poderes de administrador: convite, login em dois aparelhos, a mesma nota nos dois e a página de espera da hospedagem no lugar da API. O `Dockerfile` ainda não foi montado, porque não há Docker aqui.
+- Pronto em 2026-12-24: `render.yaml`, `.dockerignore`, `servidor/Dockerfile` e `servidor/Convidar-Dono.ps1`. Testado neste computador com um usuário de banco sem poderes de administrador: convite, login em dois aparelhos, a mesma nota nos dois e a página de espera da hospedagem no lugar da API. No ar desde 2026-12-24 em `https://organizalis.onrender.com`; cada resposta simples leva perto de 0,2 s. Publicar de novo: Manual Deploy, no painel do Render.
 - O usuário cria a conta no Render e o projeto no Neon, e digita o endereço do banco no painel. O Render lê o código do GitHub, então ele precisa estar lá.
 - Medir a velocidade, a memória e o tempo para acordar, inclusive com o site instalado na tela inicial.
 - Testar no celular de verdade com dados fictícios.

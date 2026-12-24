@@ -7,7 +7,7 @@ Aplicação pessoal de organização (o nome vem de "organiza" + "-lis", relativ
 - `api/`: migrações do banco e o backend Python antigo (FastAPI), hoje só para Estudos. Ver `api/CLAUDE.md`.
 - `nucleo/`: a API em Rust (rotas, regras e banco), usada pelo app desktop e pelo servidor.
 - `desktop/`: o app Tauri para Windows, que sobe a API do `nucleo/` neste computador.
-- `servidor/`: servidor com contas e login, para usar no celular. Entrega também o site, que é o mesmo front. Ainda não está no ar. Plano em `desktop/PLANO_CONTAS.md`.
+- `servidor/`: servidor com contas e login, para usar no celular. Entrega também o site, que é o mesmo front. No ar só com uma conta de teste, em `https://organizalis.onrender.com`. Plano em `desktop/PLANO_CONTAS.md`.
 - `app/`: frontend React + TypeScript + Vite. Ver `app/CLAUDE.md`.
 - `api/venv/` e `.venv/`: ambientes virtuais. Não editar nem versionar.
 
