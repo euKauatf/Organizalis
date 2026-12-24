@@ -3,6 +3,7 @@ import { CheckCircle2, History, Pencil, Plus, Target } from "lucide-react";
 import { Painel, Botao, Vazio } from "../../ui";
 import { dataCurta, dinheiro, lerData, MESES } from "../../../lib/format";
 import { hexDaCor, ritmoMeta, type Conta, type Meta } from "../../../lib/financas";
+import { FaixaNumeros } from "../Numeros";
 import { SeloCategoria } from "../Pecas";
 import { MetaForm } from "./MetaForm";
 import { MovimentoForm, type TipoMovimento } from "./MovimentoForm";
@@ -26,32 +27,24 @@ export function AbaMetas({ metas, contas, aoMudar }: { metas: Meta[]; contas: Co
 
   return (
     <div className="space-y-6">
-      <Painel className="p-5 sm:p-6">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div className="flex flex-wrap gap-x-10 gap-y-3">
-            <div>
-              <p className="text-sm text-ink-2">Guardado em metas</p>
-              <p className="font-display text-3xl font-bold tracking-tight tabular">{dinheiro(totalGuardado)}</p>
-            </div>
-            <div>
-              <p className="text-sm text-ink-2">Neste mês</p>
-              <p className={`font-display text-3xl font-bold tracking-tight tabular ${guardadoMes > 0 ? "text-good" : ""}`}>
-                {guardadoMes > 0 ? "+ " : ""}
-                {dinheiro(guardadoMes)}
-              </p>
-            </div>
-            {faltaTotal > 0 && (
-              <div>
-                <p className="text-sm text-ink-2">Falta para as abertas</p>
-                <p className="font-display text-3xl font-bold tracking-tight tabular text-ink-2">{dinheiro(faltaTotal)}</p>
-              </div>
-            )}
-          </div>
-          <Botao onClick={() => setForm({ aberto: true, meta: null })}>
-            <Plus size={17} /> Nova meta
-          </Botao>
-        </div>
-      </Painel>
+      {metas.length > 0 && (
+        <FaixaNumeros
+          numeros={[
+            { rotulo: "Guardado em metas", valor: dinheiro(totalGuardado) },
+            {
+              rotulo: "Neste mês",
+              valor: `${guardadoMes > 0 ? "+ " : ""}${dinheiro(guardadoMes)}`,
+              classe: guardadoMes > 0 ? "text-good" : "",
+            },
+            ...(faltaTotal > 0 ? [{ rotulo: "Falta para as abertas", valor: dinheiro(faltaTotal) }] : []),
+          ]}
+          acao={
+            <Botao variante="secundario" onClick={() => setForm({ aberto: true, meta: null })}>
+              <Plus size={17} /> Meta
+            </Botao>
+          }
+        />
+      )}
 
       {metas.length === 0 ? (
         <Painel>

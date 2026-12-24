@@ -17,22 +17,35 @@ function Linha({ rotulo, valor, cor, desconto }: { rotulo: string; valor: number
   );
 }
 
-function Moldura({ rotulo, valor, apoio, children }: { rotulo: string; valor: number; apoio?: ReactNode; children: ReactNode }) {
+function Moldura({
+  rotulo,
+  valor,
+  apoio,
+  rodape,
+  children,
+}: {
+  rotulo: string;
+  valor: number;
+  apoio?: ReactNode;
+  rodape?: ReactNode;
+  children: ReactNode;
+}) {
   return (
     <section aria-label={rotulo} className="@container min-w-0 rounded-2xl bg-leaf text-leaf-ink p-5 sm:p-6">
-      <div className="grid h-full content-between gap-5 @xl:grid-cols-2 @xl:gap-10">
-        <div className="min-w-0">
+      <div className="grid h-full content-between gap-5 @xl:grid-cols-2 @xl:gap-x-10 @xl:gap-y-4">
+        <div className={`min-w-0 ${rodape ? "@xl:row-span-2" : ""}`}>
           <h2 className="text-sm opacity-75">{rotulo}</h2>
           <p
             className={`font-display text-4xl leading-tight font-bold tracking-tight tabular mt-1 whitespace-nowrap ${
-              valor < 0 ? "text-leaf-bad" : ""
-            }`}
+              dinheiro(valor).length <= 13 ? "xl:text-5xl xl:leading-tight" : ""
+            } ${valor < 0 ? "text-leaf-bad" : ""}`}
           >
             {dinheiro(valor)}
           </p>
           {apoio}
         </div>
         <div className="min-w-0 pt-4 border-t border-white/15 @xl:pt-0 @xl:border-t-0 text-sm">{children}</div>
+        {rodape && <div className="min-w-0 pt-4 border-t border-white/15 text-sm">{rodape}</div>}
       </div>
     </section>
   );
@@ -48,6 +61,8 @@ function Livre({ livre, contas }: { livre: LivreParaGastar; contas: SaldoConta[]
   const falta = livre.disponivel < -0.004;
   const semCompromissos = livre.previstos <= 0.004 && livre.faturas.length === 0;
   const comReceber = livre.disponivel + livre.a_receber;
+  const comprometido = livre.previstos + livre.faturas.reduce((s, f) => s + f.valor, 0);
+  const pctLivre = livre.disponivel > 0 && !semCompromissos ? (livre.disponivel / (livre.disponivel + comprometido)) * 100 : null;
 
   return (
     <Moldura
@@ -72,7 +87,26 @@ function Livre({ livre, contas }: { livre: LivreParaGastar; contas: SaldoConta[]
             </p>
           )}
           {livre.metas > 0.004 && <p className="opacity-75">Não desconta {dinheiro(livre.metas)} separados para metas</p>}
+          {pctLivre !== null && (
+            <div className="pt-3">
+              <div aria-hidden className="flex h-2 gap-0.5 overflow-hidden rounded-full">
+                <div className="h-full bg-leaf-ink" style={{ width: `${pctLivre}%` }} />
+                <div className="h-full flex-1 bg-leaf-ink/30" />
+              </div>
+              <p className="mt-2 opacity-75">{dinheiro(comprometido)} já têm destino até o fim do mês</p>
+            </div>
+          )}
         </div>
+      }
+      rodape={
+        guardadas.length > 0 && (
+          <>
+            <p className="mb-2 opacity-75">Guardado, fora dessa conta</p>
+            <ul className="space-y-2.5">
+              <Contas contas={guardadas} rotulo="Poupança e investimentos" />
+            </ul>
+          </>
+        )
       }
     >
       <ul className="space-y-2.5">
@@ -82,14 +116,6 @@ function Livre({ livre, contas }: { livre: LivreParaGastar; contas: SaldoConta[]
           <Linha key={f.cartao_id} rotulo={`Fatura ${f.nome}`} valor={f.valor} desconto />
         ))}
       </ul>
-      {guardadas.length > 0 && (
-        <div className="mt-4 pt-4 border-t border-white/15">
-          <p className="mb-2 opacity-75">Guardado, fora dessa conta</p>
-          <ul className="space-y-2.5">
-            <Contas contas={guardadas} rotulo="Poupança e investimentos" />
-          </ul>
-        </div>
-      )}
     </Moldura>
   );
 }

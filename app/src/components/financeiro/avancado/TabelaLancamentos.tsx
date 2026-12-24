@@ -6,6 +6,7 @@ import { api, mensagemDeErro } from "../../../lib/api";
 import { dinheiro } from "../../../lib/format";
 import {
   baixarArquivo,
+  detalheLancamento,
   lancamentosEmCsv,
   lerValor,
   origemLancamento,
@@ -17,6 +18,7 @@ import {
   type Lancamento,
   type LancamentoDados,
 } from "../../../lib/financas";
+import { ValorLancamento } from "../Pecas";
 
 type Coluna = "data" | "descricao" | "categoria" | "origem" | "tipo" | "valor" | "situacao";
 type Campo = "descricao" | "categoria" | "valor" | "data";
@@ -32,6 +34,19 @@ const COLUNAS: { id: Coluna; rotulo: string; classe?: string }[] = [
   { id: "situacao", rotulo: "Situação", classe: "w-[100px]" },
 ];
 
+const ORDENS: { coluna: Coluna; desc: boolean; rotulo: string }[] = [
+  { coluna: "data", desc: true, rotulo: "Mais recentes" },
+  { coluna: "data", desc: false, rotulo: "Mais antigos" },
+  { coluna: "valor", desc: true, rotulo: "Maior valor" },
+  { coluna: "valor", desc: false, rotulo: "Menor valor" },
+  { coluna: "descricao", desc: false, rotulo: "Descrição" },
+  { coluna: "categoria", desc: false, rotulo: "Categoria" },
+];
+
+const chaveOrdem = (o: { coluna: Coluna; desc: boolean }) => `${o.coluna}:${o.desc}`;
+
+const diaMes = (data: string) => data.slice(8, 10) + "/" + data.slice(5, 7);
+
 function editavel(l: Lancamento): boolean {
   return !l.cartao_id && !l.meta_id && l.tipo !== "pagamento_fatura";
 }
@@ -40,6 +55,44 @@ function valorComSinal(l: Lancamento): number {
   if (l.tipo === "entrada") return l.valor;
   if (l.tipo === "saida") return -l.valor;
   return 0;
+}
+
+function CaixaTodos({ marcados, total, aoMudar }: { marcados: number; total: number; aoMudar: () => void }) {
+  const todos = marcados > 0 && marcados === total;
+  return (
+    <input
+      type="checkbox"
+      className="w-4 h-4 accent-[var(--accent)]"
+      checked={todos}
+      ref={(el) => {
+        if (el) el.indeterminate = marcados > 0 && !todos;
+      }}
+      onChange={aoMudar}
+      aria-label="Selecionar todos"
+    />
+  );
+}
+
+function Situacao({ l, aoAlternar }: { l: Lancamento; aoAlternar: (l: Lancamento) => void }) {
+  if (l.cartao_id || l.tipo === "pagamento_fatura") {
+    return <span className="text-xs text-ink-3">{l.tipo === "pagamento_fatura" ? "Pago" : l.pago ? "Na fatura" : "Previsto"}</span>;
+  }
+  return (
+    <button
+      onClick={() => aoAlternar(l)}
+      title={l.pago ? "Marcar como previsto" : "Marcar como pago"}
+      aria-label={`${l.pago ? "Pago" : "Previsto"}: marcar ${l.descricao} como ${l.pago ? "previsto" : "pago"}`}
+      className="inline-flex min-h-10 min-w-10 items-center justify-end @3xl:min-h-0 @3xl:justify-start pointer-coarse:min-h-10"
+    >
+      <span
+        className={`text-micro font-semibold uppercase tracking-wide rounded px-1.5 py-0.5 ${
+          l.pago ? "text-good bg-good-soft" : "text-gold bg-gold-soft"
+        }`}
+      >
+        {l.pago ? "Pago" : "Previsto"}
+      </span>
+    </button>
+  );
 }
 
 export function TabelaLancamentos({
@@ -312,12 +365,19 @@ export function TabelaLancamentos({
       </div>
 
       {marcados.length > 0 && (
-        <div className="sticky top-3 z-10 mb-3 flex flex-wrap items-center gap-2 rounded-xl bg-surface-2 px-3 py-2 shadow-[0_4px_16px_rgb(0_0_0/0.08)]">
+        <div className="sticky top-[4.75rem] z-10 mb-3 md:top-[calc(var(--folga-topo,0px)+0.75rem)] flex flex-wrap items-center gap-2 rounded-xl bg-surface-2 px-3 py-2 shadow-[0_4px_16px_rgb(0_0_0/0.08)]">
           <span className="text-sm font-semibold mr-1">
             {marcados.length} {marcados.length === 1 ? "selecionado" : "selecionados"}
           </span>
+          <button
+            onClick={() => setSelecionados(new Set())}
+            className="ml-auto inline-flex min-h-10 items-center gap-1 px-2 text-sm text-ink-2 hover:text-ink sm:order-last"
+          >
+            <X size={15} /> Limpar
+          </button>
+          <span aria-hidden className="-mt-2 basis-full sm:hidden" />
           <select
-            className="field !py-1.5 !w-auto text-sm"
+            className="field min-h-10 min-w-0 !w-auto !py-1.5 text-sm max-sm:flex-1"
             value=""
             disabled={ocupado}
             onChange={(e) => {
@@ -326,7 +386,7 @@ export function TabelaLancamentos({
             }}
             aria-label="Mudar categoria dos selecionados"
           >
-            <option value="">Mudar categoria…</option>
+            <option value="">Categoria…</option>
             <option value="sem">Sem categoria</option>
             <optgroup label="Saída">
               {ativasCat
@@ -347,40 +407,96 @@ export function TabelaLancamentos({
                 ))}
             </optgroup>
           </select>
-          <Botao variante="secundario" tamanho="sm" onClick={() => emLote("pagar")} disabled={ocupado}>
-            Marcar como pago
+          <Botao variante="secundario" tamanho="sm" onClick={() => emLote("pagar")} disabled={ocupado} aria-label="Marcar como pago">
+            <span className="sm:hidden">Pago</span>
+            <span className="max-sm:hidden">Marcar como pago</span>
           </Botao>
           <Botao variante="secundario" tamanho="sm" className="!text-bad" onClick={() => setApagarLote(true)} disabled={ocupado}>
             Apagar
           </Botao>
-          <button
-            onClick={() => setSelecionados(new Set())}
-            className="ml-auto inline-flex items-center gap-1 text-sm text-ink-2 hover:text-ink min-h-9 px-2"
-          >
-            <X size={15} /> Limpar
-          </button>
         </div>
       )}
 
       {lancamentos.length === 0 ? (
         <Vazio titulo="Nenhum lançamento neste mês" acao={<Botao onClick={aoNovo}>Adicionar lançamento</Botao>} />
       ) : (
-        <>
-          <div className="overflow-x-auto -mx-4 sm:mx-0">
+        <div className="@container">
+          <div className="@3xl:hidden">
+            <div className="flex items-center justify-between gap-3 border-b border-line pb-2">
+              <label className="flex min-h-10 cursor-pointer items-center gap-3 text-sm text-ink-2">
+                <CaixaTodos marcados={marcados.length} total={idsVisiveis.length} aoMudar={alternarTodos} />
+                Todos
+              </label>
+              <select
+                className="field min-h-10 !w-auto !py-1.5 text-sm"
+                value={chaveOrdem(ordem)}
+                onChange={(e) => {
+                  const nova = ORDENS.find((o) => chaveOrdem(o) === e.target.value);
+                  if (nova) setOrdem({ coluna: nova.coluna, desc: nova.desc });
+                }}
+                aria-label="Ordenar por"
+              >
+                {!ORDENS.some((o) => chaveOrdem(o) === chaveOrdem(ordem)) && (
+                  <option value={chaveOrdem(ordem)}>{COLUNAS.find((c) => c.id === ordem.coluna)?.rotulo}</option>
+                )}
+                {ORDENS.map((o) => (
+                  <option key={chaveOrdem(o)} value={chaveOrdem(o)}>
+                    {o.rotulo}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <ul className="divide-y divide-line">
+              {ordenados.map((l) => {
+                const marcado = selecionados.has(l.id);
+                const info = (
+                  <>
+                    <span className="flex items-center gap-1.5 font-medium">
+                      <span className="line-clamp-2 wrap-anywhere">{l.descricao}</span>
+                      {l.recorrente_id && <Repeat size={13} role="img" aria-label="Repete todo mês" className="shrink-0 text-ink-3" />}
+                    </span>
+                    <span className="mt-0.5 block text-xs text-ink-3">
+                      <span className="tabular">{diaMes(l.data)}</span> · {detalheLancamento(l, contas, categorias, cartoes)}
+                    </span>
+                  </>
+                );
+                return (
+                  <li key={l.id} className={`-mx-4 flex items-start gap-1 px-4 py-2 sm:-mx-6 sm:px-6 ${marcado ? "bg-accent-soft" : ""}`}>
+                    <label className="-ml-3 grid h-10 w-10 shrink-0 cursor-pointer place-items-center">
+                      <input
+                        type="checkbox"
+                        className="w-4 h-4 accent-[var(--accent)]"
+                        checked={marcado}
+                        onChange={() => alternar(l.id)}
+                        aria-label={`Selecionar ${l.descricao}`}
+                      />
+                    </label>
+                    {editavel(l) || (l.cartao_id && l.tipo === "saida") ? (
+                      <button
+                        onClick={() => aoEditar(l)}
+                        aria-label={`Editar ${l.descricao}`}
+                        className="min-h-14 min-w-0 flex-1 rounded-md pt-2 text-left"
+                      >
+                        {info}
+                      </button>
+                    ) : (
+                      <div className="min-h-14 min-w-0 flex-1 pt-2">{info}</div>
+                    )}
+                    <div className="flex shrink-0 flex-col items-end pt-2 pl-2">
+                      <ValorLancamento l={l} />
+                      <Situacao l={l} aoAlternar={alternarPago} />
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+          <div className="hidden overflow-x-auto @3xl:block">
             <table className="w-full min-w-[900px] text-sm border-separate border-spacing-0">
               <thead>
                 <tr className="text-left text-xs text-ink-3">
-                  <th className="w-10 pl-4 sm:pl-2 pb-2 border-b border-line">
-                    <input
-                      type="checkbox"
-                      className="w-4 h-4 accent-[var(--accent)]"
-                      checked={todosMarcados}
-                      ref={(el) => {
-                        if (el) el.indeterminate = marcados.length > 0 && !todosMarcados;
-                      }}
-                      onChange={alternarTodos}
-                      aria-label="Selecionar todos"
-                    />
+                  <th className="w-10 pl-2 pb-2 border-b border-line">
+                    <CaixaTodos marcados={marcados.length} total={idsVisiveis.length} aoMudar={alternarTodos} />
                   </th>
                   {COLUNAS.map((c) => (
                     <th
@@ -408,7 +524,7 @@ export function TabelaLancamentos({
                   const daVez = ativasCat.filter((c) => c.tipo === l.tipo || c.id === l.categoria_id);
                   return (
                     <tr key={l.id} className={marcado ? "bg-accent-soft" : ""}>
-                      <td className="pl-4 sm:pl-2 py-2 border-b border-line">
+                      <td className="pl-2 py-2 border-b border-line">
                         <input
                           type="checkbox"
                           className="w-4 h-4 accent-[var(--accent)]"
@@ -429,7 +545,7 @@ export function TabelaLancamentos({
                             onKeyDown={teclas(l)}
                           />
                         ) : (
-                          l.data.slice(8, 10) + "/" + l.data.slice(5, 7)
+                          diaMes(l.data)
                         )}
                       </td>
                       <td className={celulaClasse} onClick={() => !campoEditando(l, "descricao") && abrirCelula(l, "descricao")}>
@@ -501,19 +617,7 @@ export function TabelaLancamentos({
                         )}
                       </td>
                       <td className="px-2 py-2 border-b border-line">
-                        {l.cartao_id || l.tipo === "pagamento_fatura" ? (
-                          <span className="text-xs text-ink-3">{l.tipo === "pagamento_fatura" ? "Pago" : l.pago ? "Na fatura" : "Previsto"}</span>
-                        ) : (
-                          <button
-                            onClick={() => alternarPago(l)}
-                            title={l.pago ? "Marcar como previsto" : "Marcar como pago"}
-                            className={`text-micro font-semibold uppercase tracking-wide rounded px-1.5 py-0.5 ${
-                              l.pago ? "text-good bg-good-soft" : "text-gold bg-gold-soft"
-                            }`}
-                          >
-                            {l.pago ? "Pago" : "Previsto"}
-                          </button>
-                        )}
+                        <Situacao l={l} aoAlternar={alternarPago} />
                       </td>
                     </tr>
                   );
@@ -526,7 +630,7 @@ export function TabelaLancamentos({
               {ordenados.length} de {lancamentos.length} {lancamentos.length === 1 ? "lançamento" : "lançamentos"}
               {filtrando ? " (filtrados)" : ""}
             </span>
-            <span className="flex gap-4">
+            <span className="flex flex-wrap gap-x-4">
               <span className="text-good font-semibold">+ {dinheiro(entradas)}</span>
               <span className="font-semibold">− {dinheiro(saidas)}</span>
               <span className={entradas - saidas >= 0 ? "text-good font-semibold" : "text-bad font-semibold"}>
@@ -534,10 +638,13 @@ export function TabelaLancamentos({
               </span>
             </span>
           </div>
-          <p className="mt-2 text-xs text-ink-3">
+          <p className="mt-2 hidden text-xs text-ink-3 @3xl:block">
             Clique numa célula para editar. Compras no cartão abrem o formulário, porque mudar uma parcela refaz a compra toda.
           </p>
-        </>
+          <p className="mt-2 text-xs text-ink-3 @3xl:hidden">
+            Toque num lançamento para editar e em Pago ou Previsto para trocar a situação.
+          </p>
+        </div>
       )}
 
       <Confirmar

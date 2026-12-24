@@ -6,6 +6,7 @@ import { api } from "../../../lib/api";
 import { useCarregar } from "../../../lib/hooks";
 import { dataCurta, dinheiro, hojeISO } from "../../../lib/format";
 import { mesAPartirDe, rotuloMes, type Cartao, type CategoriaFin, type Conta, type Recorrente } from "../../../lib/financas";
+import { FaixaNumeros } from "../Numeros";
 import { SeloCategoria } from "../Pecas";
 import { RecorrenteForm } from "./RecorrenteForm";
 
@@ -130,25 +131,18 @@ export function AbaRecorrentes({
         </Painel>
       ) : (
         <>
-          <Painel className="p-5 sm:p-6">
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <dl className="flex flex-wrap gap-x-6 xl:gap-x-10 gap-y-4">
-                {[
-                  { rotulo: "Entra todo mês", valor: entra, classe: "" },
-                  { rotulo: "Sai todo mês", valor: sai, classe: "" },
-                  { rotulo: sobra < 0 ? "Falta" : "Sobra para o resto", valor: Math.abs(sobra), classe: sobra < 0 ? "text-bad" : "" },
-                ].map((n) => (
-                  <div key={n.rotulo}>
-                    <dt className="text-sm text-ink-2">{n.rotulo}</dt>
-                    <dd className={`font-display text-xl xl:text-2xl font-bold tracking-tight tabular whitespace-nowrap ${n.classe}`}>{dinheiro(n.valor)}</dd>
-                  </div>
-                ))}
-              </dl>
+          <FaixaNumeros
+            numeros={[
+              { rotulo: "Entra todo mês", valor: dinheiro(entra) },
+              { rotulo: "Sai todo mês", valor: dinheiro(sai) },
+              { rotulo: sobra < 0 ? "Falta" : "Sobra para o resto", valor: dinheiro(Math.abs(sobra)), classe: sobra < 0 ? "text-bad" : "" },
+            ]}
+            acao={
               <Botao variante="secundario" onClick={() => setNovo(true)}>
                 <Plus size={17} /> Recorrente
               </Botao>
-            </div>
-          </Painel>
+            }
+          />
           <div className="grid grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-2 xl:items-start">
             {grupo("saida", "Saídas", "Nenhuma conta fixa ou assinatura.")}
             {grupo("entrada", "Entradas", "Nenhum salário ou renda fixa.")}

@@ -6,6 +6,7 @@ import { api, mensagemDeErro } from "../../../lib/api";
 import { useCarregar } from "../../../lib/hooks";
 import { capitalizar, dinheiro, MESES } from "../../../lib/format";
 import { lerValor, nivelOrcamento, valorParaCampo, type LinhaOrcamento, type Orcamentos } from "../../../lib/financas";
+import { FaixaNumeros } from "../Numeros";
 import { SeloCategoria } from "../Pecas";
 
 const COR_NIVEL = { ok: "var(--good)", perto: "var(--gold)", estourou: "var(--bad)" };
@@ -43,49 +44,36 @@ export function AbaOrcamento({ mes, versao, aoMudar }: { mes: string; versao: nu
 
   return (
     <div className="space-y-6">
-      <Painel className="p-5 sm:p-6">
-        <p className="text-sm text-ink-2">{nomeMes}</p>
-        {comLimite.length === 0 ? (
-          <div className="mt-1">
-            <p className="font-semibold text-lg">Nenhum limite definido ainda</p>
-            <p className="text-sm text-ink-3 mt-1 max-w-xl">
-              Escolha quanto quer gastar por mês em cada categoria. O limite vale para todos os meses, e dá para ajustar um mês específico quando precisar.
-            </p>
+      {comLimite.length === 0 ? (
+        <Painel className="p-5 sm:p-6">
+          <p className="font-semibold text-lg">Nenhum limite definido ainda</p>
+          <p className="text-sm text-ink-3 mt-1 max-w-xl">
+            Escolha quanto quer gastar por mês em cada categoria. O limite vale para todos os meses, e dá para ajustar um mês específico quando precisar.
+          </p>
+        </Painel>
+      ) : (
+        <FaixaNumeros
+          numeros={[
+            { rotulo: "Gasto", valor: dinheiro(gasto) },
+            { rotulo: "Orçado", valor: dinheiro(orcado) },
+            { rotulo: sobra >= 0 ? "Ainda cabe" : "Passou", valor: dinheiro(Math.abs(sobra)), classe: sobra >= 0 ? "text-good" : "text-bad" },
+          ]}
+        >
+          <div className="h-2.5 rounded-full bg-surface-2 overflow-hidden" aria-hidden>
+            <div
+              className="h-full rounded-full"
+              style={{ width: `${pct}%`, background: COR_NIVEL[nivelOrcamento(gasto, orcado)] }}
+            />
           </div>
-        ) : (
-          <>
-            <div className="mt-1 flex flex-wrap gap-x-10 gap-y-3">
-              <div>
-                <p className="text-sm text-ink-3">Gasto</p>
-                <p className="font-display text-3xl font-bold tracking-tight tabular">{dinheiro(gasto)}</p>
-              </div>
-              <div>
-                <p className="text-sm text-ink-3">Orçado</p>
-                <p className="font-display text-3xl font-bold tracking-tight tabular text-ink-2">{dinheiro(orcado)}</p>
-              </div>
-              <div>
-                <p className="text-sm text-ink-3">{sobra >= 0 ? "Ainda cabe" : "Passou"}</p>
-                <p className={`font-display text-3xl font-bold tracking-tight tabular ${sobra >= 0 ? "text-good" : "text-bad"}`}>
-                  {dinheiro(Math.abs(sobra))}
-                </p>
-              </div>
-            </div>
-            <div className="mt-4 h-2.5 rounded-full bg-surface-2 overflow-hidden" aria-hidden>
-              <div
-                className="h-full rounded-full"
-                style={{ width: `${pct}%`, background: COR_NIVEL[nivelOrcamento(gasto, orcado)] }}
-              />
-            </div>
-            <p className="mt-2 text-sm text-ink-3">
-              {estouradas.length > 0
-                ? `${estouradas.length === 1 ? "1 categoria passou" : `${estouradas.length} categorias passaram`} do limite.`
-                : "Nenhuma categoria passou do limite."}
-              {previsto > 0.004 && ` Ainda faltam ${dinheiro(previsto)} previstos nessas categorias.`}
-              {foraDoOrcamento > 0.004 && ` ${dinheiro(foraDoOrcamento)} foram gastos fora do orçamento.`}
-            </p>
-          </>
-        )}
-      </Painel>
+          <p className="mt-2 text-sm text-ink-3">
+            {estouradas.length > 0
+              ? `${estouradas.length === 1 ? "1 categoria passou" : `${estouradas.length} categorias passaram`} do limite.`
+              : "Nenhuma categoria passou do limite."}
+            {previsto > 0.004 && ` Ainda faltam ${dinheiro(previsto)} previstos nessas categorias.`}
+            {foraDoOrcamento > 0.004 && ` ${dinheiro(foraDoOrcamento)} foram gastos fora do orçamento.`}
+          </p>
+        </FaixaNumeros>
+      )}
 
       {comLimite.length > 0 && (
         <Painel className="p-4 sm:p-6">
@@ -101,8 +89,8 @@ export function AbaOrcamento({ mes, versao, aoMudar }: { mes: string; versao: nu
                 <li key={l.categoria_id} className="flex items-center gap-3">
                   <SeloCategoria cor={l.cor} icone={l.icone} />
                   <div className="flex-1 min-w-0">
-                    <div className="flex items-baseline justify-between gap-3">
-                      <p className="font-medium truncate">
+                    <div className="flex flex-col sm:flex-row sm:items-baseline sm:justify-between sm:gap-3">
+                      <p className="min-w-0 font-medium wrap-anywhere">
                         {l.nome}
                         {l.limite_mes !== null && (
                           <span className="ml-2 text-micro font-semibold uppercase tracking-wide text-ink-3">só este mês</span>
@@ -143,8 +131,10 @@ export function AbaOrcamento({ mes, versao, aoMudar }: { mes: string; versao: nu
             {semLimite.map((l) => (
               <li key={l.categoria_id} className="flex items-center gap-3 py-2.5">
                 <SeloCategoria cor={l.cor} icone={l.icone} tamanho={32} />
-                <span className="flex-1 min-w-0 font-medium truncate">{l.nome}</span>
-                <span className="text-sm tabular text-ink-2">{dinheiro(l.gasto)}</span>
+                <div className="flex min-w-0 flex-1 flex-col sm:flex-row sm:items-baseline sm:justify-between sm:gap-3">
+                  <span className="min-w-0 font-medium wrap-anywhere">{l.nome}</span>
+                  <span className="shrink-0 text-sm tabular text-ink-2">{dinheiro(l.gasto)}</span>
+                </div>
                 <Botao variante="fantasma" tamanho="sm" onClick={() => setEditando(l)}>
                   <Plus size={15} /> Limite
                 </Botao>

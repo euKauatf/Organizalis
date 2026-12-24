@@ -17,6 +17,7 @@ import { api } from "../../../lib/api";
 import { useCarregar } from "../../../lib/hooks";
 import { dinheiro } from "../../../lib/format";
 import { rotuloMes, type CategoriaFin, type Relatorio } from "../../../lib/financas";
+import { FaixaNumeros } from "../Numeros";
 
 const PERIODOS = [6, 12, 24];
 const CORES_VARS =
@@ -185,8 +186,8 @@ export function AbaRelatorios({ mes, versao, categorias }: { mes: string; versao
         </p>
       </div>
 
-      <div className="grid gap-4 grid-cols-2 lg:grid-cols-4">
-        {[
+      <FaixaNumeros
+        numeros={[
           { rotulo: "Entra por mês", valor: dinheiro(mediaEntrou) },
           { rotulo: "Sai por mês", valor: dinheiro(mediaSaiu) },
           {
@@ -199,14 +200,8 @@ export function AbaRelatorios({ mes, versao, categorias }: { mes: string; versao
             valor: melhor ? rotuloMes(melhor.mes) : "—",
             detalhe: melhor ? `sobrou ${dinheiro(melhor.entrou - melhor.saiu)}` : undefined,
           },
-        ].map((t) => (
-          <Painel key={t.rotulo} className="p-4 sm:p-5">
-            <p className="text-sm text-ink-3">{t.rotulo}</p>
-            <p className={`mt-1 text-xl sm:text-2xl font-bold tracking-tight tabular whitespace-nowrap ${t.classe ?? ""}`}>{t.valor}</p>
-            {t.detalhe && <p className="text-xs text-ink-3 mt-0.5 tabular">{t.detalhe}</p>}
-          </Painel>
-        ))}
-      </div>
+        ]}
+      />
       {fechados.length === 0 && (
         <p className="text-sm text-ink-3 -mt-3">Ainda não há meses fechados nesse período para calcular médias.</p>
       )}

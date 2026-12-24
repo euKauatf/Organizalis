@@ -1,12 +1,12 @@
 import { lazy, Suspense, useState } from "react";
 import { ChevronLeft, ChevronRight, Plus, Wallet } from "lucide-react";
-import { CabecalhoPagina, Abas, Botao, BotaoIcone, AvisoErro, Confirmar, Modal, Campo, Painel, Seletor } from "../components/ui";
+import { CabecalhoPagina, Botao, BotaoIcone, AvisoErro, Confirmar, Modal, Campo, Painel, Seletor } from "../components/ui";
 import { useToast } from "../components/ui/Toast";
 import { MoldeLista, MoldePainelMes } from "../components/layout/Moldes";
 import { PainelMes } from "../components/financeiro/PainelMes";
 import { AbaLancamentos } from "../components/financeiro/AbaLancamentos";
 import { AbaAjustes } from "../components/financeiro/AbaAjustes";
-import { ComMaisAbas } from "../components/financeiro/ComMaisAbas";
+import { AbasFinancas } from "../components/financeiro/AbasFinancas";
 import { AbaRecorrentes } from "../components/financeiro/recorrentes/AbaRecorrentes";
 import { AbaMetas } from "../components/financeiro/metas/AbaMetas";
 import { AbaCartoes } from "../components/financeiro/cartoes/AbaCartoes";
@@ -239,6 +239,7 @@ export function Financeiro() {
       <CabecalhoPagina
         titulo="Finanças"
         subtitulo="Quanto você tem, o que entrou, o que saiu e o que ainda vem."
+        acoesAoLado={!ABAS_COM_MES.includes(aba)}
         acoes={
           <>
             {ABAS_COM_MES.includes(aba) && (
@@ -264,30 +265,29 @@ export function Financeiro() {
       />
 
       <div className="mb-6 flex flex-col-reverse xl:flex-row xl:items-center justify-between gap-3">
-        <ComMaisAbas key={modo} atual={aba}>
-          <Abas<Aba>
-            atual={aba}
-            aoMudar={(nova) => {
-              setFocoCartao(null);
-              setEditarRecorrente(null);
-              setAba(nova);
-            }}
-            abas={[
-              { id: "geral", rotulo: "Visão geral" },
-              { id: "lancamentos", rotulo: "Lançamentos" },
-              { id: "recorrentes", rotulo: "Recorrentes" },
-              { id: "cartoes", rotulo: "Cartões" },
-              { id: "metas", rotulo: "Metas" },
-              ...(avancado
-                ? [
-                    { id: "orcamento" as const, rotulo: "Orçamento" },
-                    { id: "relatorios" as const, rotulo: "Relatórios" },
-                  ]
-                : []),
-              { id: "ajustes", rotulo: "Contas e categorias" },
-            ]}
-          />
-        </ComMaisAbas>
+        <AbasFinancas<Aba>
+          key={modo}
+          atual={aba}
+          aoMudar={(nova) => {
+            setFocoCartao(null);
+            setEditarRecorrente(null);
+            setAba(nova);
+          }}
+          abas={[
+            { id: "geral", rotulo: "Visão geral", curto: "Geral" },
+            { id: "lancamentos", rotulo: "Lançamentos" },
+            { id: "recorrentes", rotulo: "Recorrentes" },
+            { id: "cartoes", rotulo: "Cartões" },
+            { id: "metas", rotulo: "Metas" },
+            ...(avancado
+              ? [
+                  { id: "orcamento" as const, rotulo: "Orçamento" },
+                  { id: "relatorios" as const, rotulo: "Relatórios" },
+                ]
+              : []),
+            { id: "ajustes", rotulo: "Contas e categorias", curto: "Contas" },
+          ]}
+        />
         <Seletor
           rotulo="Modo"
           pequeno
