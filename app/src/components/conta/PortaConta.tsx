@@ -2,16 +2,19 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "../../lib/api";
 import { useAoVoltar } from "../../lib/aoVoltar";
 import {
+  aoTrocarDeConta,
+  COM_CONTA,
   contaAberta,
-  contaDoAparelho,
-  CONTA_CHAVE,
   marcarSessaoEncerrada,
   NO_SITE,
   useSessaoEncerrada,
   type Conta,
 } from "../../lib/conta";
+import { lerSituacaoConta } from "../../lib/conexao";
+import { useCarregar } from "../../lib/hooks";
 import { abrirNoAparelho, atualizarConta, irParaOInicio, limparAparelho, soNesteAparelho } from "../../lib/sessao";
 import { jaSincronizou, sincronizar } from "../../lib/sincronia";
+import { BotaoModo } from "../conexao/BotaoModo";
 import { FormEntrar } from "./FormEntrar";
 import { Abrindo, Moldura } from "./Moldura";
 import { descreverPerda } from "./perda";
@@ -19,16 +22,9 @@ import { descreverPerda } from "./perda";
 const ESPERA_DOS_AJUSTES_MS = 6_000;
 
 export function PortaConta({ children }: { children: React.ReactNode }) {
-  useEffect(() => {
-    if (!NO_SITE) return;
-    const deOutraAba = (e: StorageEvent) => {
-      if (e.key === CONTA_CHAVE && contaDoAparelho()?.id !== contaAberta?.id) window.location.reload();
-    };
-    window.addEventListener("storage", deOutraAba);
-    return () => window.removeEventListener("storage", deOutraAba);
-  }, []);
+  useEffect(() => aoTrocarDeConta(() => window.location.reload()), []);
 
-  if (!NO_SITE) return children;
+  if (!COM_CONTA) return children;
   return contaAberta ? <ComConta>{children}</ComConta> : <SemConta />;
 }
 
@@ -51,7 +47,18 @@ function SemConta() {
   return (
     <Moldura titulo="Entrar no Organizalis">
       <FormEntrar aoEntrar={abrir} />
+      {!NO_SITE && <SairDoLogin />}
     </Moldura>
+  );
+}
+
+function SairDoLogin() {
+  const { dados } = useCarregar(lerSituacaoConta, [], null);
+  if (!dados) return null;
+  return (
+    <BotaoModo modo="banco" variante="fantasma" className="mt-2 w-full">
+      {dados.tem_banco ? "Voltar aos dados sem login" : "Ligar direto a um banco de dados"}
+    </BotaoModo>
   );
 }
 

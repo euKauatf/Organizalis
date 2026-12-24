@@ -1,4 +1,4 @@
-import { contaAberta, marcarSessaoEncerrada, NO_SITE } from "./conta";
+import { cabecalhoDoApp, COM_CONTA, contaAberta, marcarSessaoEncerrada, NO_SITE } from "./conta";
 import { marcarAppAntigo } from "./versao";
 
 export const INSTALADO = window.location.hostname === "tauri.localhost";
@@ -32,7 +32,7 @@ const APP_ANTIGO = 426;
 const SEM_SESSAO = 401;
 // Aqui o 401 quer dizer senha errada, não sessão encerrada.
 const SEM_LOGIN = ["/api/conta/entrar", "/api/conta/convite", "/api/conta/redefinir"];
-const SEM_CONEXAO = NO_SITE
+const SEM_CONEXAO = COM_CONTA
   ? "Não consegui falar com o Organizalis. Confira a internet e tente de novo."
   : "Não consegui conectar ao servidor. Confira se ele está ligado e tente de novo.";
 
@@ -136,6 +136,7 @@ async function pedir<T>(caminho: string, opcoes: Opcoes, chave?: string): Promis
         ...(body !== undefined && { "Content-Type": "application/json" }),
         ...(chave && { "X-Envio": chave }),
         ...(contaAberta && { "X-Conta": String(contaAberta.id) }),
+        ...cabecalhoDoApp(),
       },
       body: corpo,
       keepalive: aoSair && new Blob([corpo ?? ""]).size < LIMITE_AO_SAIR,
@@ -145,8 +146,8 @@ async function pedir<T>(caminho: string, opcoes: Opcoes, chave?: string): Promis
   }
 
   // A API sempre responde em JSON. Outra coisa é a página de espera da hospedagem, enquanto o
-  // servidor acorda: o pedido não chegou nele.
-  if (res.ok && !res.headers.get("content-type")?.includes("json")) throw new ApiError(SEM_CONEXAO);
+  // servidor acorda, ou o app sem resposta dele: o pedido não chegou.
+  if ((res.ok || res.status >= 500) && !res.headers.get("content-type")?.includes("json")) throw new ApiError(SEM_CONEXAO);
   const dados: unknown = await res.json().catch(() => null);
 
   // O servidor confere a conta em todo pedido: se respondeu, a sessão voltou, talvez por outra aba.

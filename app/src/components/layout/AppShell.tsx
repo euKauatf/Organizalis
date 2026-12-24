@@ -18,6 +18,7 @@ import { useTema } from "../../lib/hooks";
 import { useSalvo } from "../../lib/armazenamento";
 import { useModoFoco } from "../../lib/foco";
 import { ESTUDOS_ATIVO } from "../../lib/areas";
+import { COM_CONTA } from "../../lib/conta";
 import { MENU_RECOLHIDO_CHAVE, PREFS_CHAVE, PREFS_PADRAO, posicaoMenu, type Prefs } from "../../lib/prefs";
 import { Simbolo } from "../brand/Simbolo";
 import { AvisoAppAntigo } from "./AvisoAppAntigo";
@@ -246,7 +247,7 @@ export function AppShell() {
         <div className={`mx-auto ${foco ? "max-w-[1400px]" : "max-w-6xl"}`}>
           <AvisoAppAntigo />
           <AvisoVersaoNova />
-          <AvisoBackup />
+          {!COM_CONTA && <AvisoBackup />}
           <Protecao local={pathname}>
             <div key={pathname.split("/")[1]} className="anim-pagina">
               <Outlet />

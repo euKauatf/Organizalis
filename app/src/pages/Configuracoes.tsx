@@ -31,6 +31,7 @@ import { useSecaoAtiva } from "../components/configuracoes/indice";
 import { LinhaInstalar } from "../components/configuracoes/LinhaInstalar";
 import { LinhaOndeFicam } from "../components/configuracoes/LinhaOndeFicam";
 import { LinhaConexao } from "../components/configuracoes/LinhaConexao";
+import { LinhaSemLogin } from "../components/configuracoes/LinhaSemLogin";
 import { Interruptor, Linha, Secao, Tecla } from "../components/configuracoes/Pecas";
 import { GravarAtalho } from "../components/configuracoes/GravarAtalho";
 import { SecaoApp } from "../components/configuracoes/SecaoApp";
@@ -58,14 +59,14 @@ import { ORIENTACAO_VERSO_CHAVE, type OrientacaoVerso } from "../lib/verso";
 import { MODO_FINANCAS_CHAVE, type ModoFinancas } from "../lib/financas";
 import { COMECOS_SEMANA, usePrefsAgenda, VISOES_AGENDA } from "../lib/prefsAgenda";
 import { mensagemDeErro } from "../lib/api";
-import { contaAberta, NO_SITE } from "../lib/conta";
+import { COM_CONTA, contaAberta, NO_SITE } from "../lib/conta";
 
 const ATALHOS_ID = "atalhos";
 // Em tela de toque não há teclado para eles.
 const SO_COM_TECLADO = "pointer-coarse:hidden";
 
 const SECOES = [
-  ...(NO_SITE ? [{ id: "conta", rotulo: "Conta", icone: UserRound }] : []),
+  ...(COM_CONTA ? [{ id: "conta", rotulo: "Conta", icone: UserRound }] : []),
   ...(contaAberta?.dono ? [{ id: "pessoas", rotulo: "Pessoas", icone: Users }] : []),
   { id: "aparencia", rotulo: "Aparência", icone: Palette },
   { id: "temas", rotulo: "Temas", icone: SwatchBook },
@@ -181,10 +182,10 @@ export function Configuracoes() {
         </nav>
 
         <div className="min-w-0 max-w-3xl space-y-12">
-          {NO_SITE && (
+          {COM_CONTA && (
             <Secao id="conta" titulo="Conta">
               <SecaoConta />
-              <LinhaInstalar />
+              {NO_SITE ? <LinhaInstalar /> : <LinhaSemLogin />}
             </Secao>
           )}
 
@@ -431,9 +432,13 @@ export function Configuracoes() {
           )}
 
           <Secao id="dados" titulo="Dados">
-            <LinhaConexao />
-            {!NO_SITE && <LinhaBackup />}
-            {!NO_SITE && <LinhaBackupAutomatico />}
+            {!COM_CONTA && (
+              <>
+                <LinhaConexao />
+                <LinhaBackup />
+                <LinhaBackupAutomatico />
+              </>
+            )}
             <LinhaAjustes />
             <LinhaOndeFicam />
           </Secao>

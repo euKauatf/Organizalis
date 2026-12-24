@@ -96,6 +96,9 @@ async fn olhar(app: &AppHandle) -> bool {
         return true;
     }
     let banco = app.state::<Banco>();
+    if banco.api.conta().is_some() {
+        return true;
+    }
     let Some(conexao) = banco.ligacao().conexao.clone() else {
         return true;
     };

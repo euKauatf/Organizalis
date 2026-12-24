@@ -6,6 +6,7 @@ import { mensagemDeErro } from "../../lib/api";
 import { copiarConexao, lerSituacaoConexao, ligarAoBanco, type SituacaoConexao } from "../../lib/conexao";
 import { useCarregar } from "../../lib/hooks";
 import { estaNoDesktop } from "../notas-rapidas/desktop";
+import { BotaoModo } from "../conexao/BotaoModo";
 import { FormConexao } from "../conexao/FormConexao";
 import { LinhaNuvem } from "./LinhaNuvem";
 import { Linha } from "./Pecas";
@@ -54,6 +55,14 @@ export function LinhaConexao() {
         <Botao variante="secundario" tamanho="sm" onClick={() => setTrocando(true)}>
           Trocar conexão
         </Botao>
+      </Linha>
+      <Linha
+        rotulo="Usar com login"
+        dica="Abre os dados da sua conta, os mesmos do celular. Os que você vê agora não vão junto: ficam onde estão, e você pode voltar a eles."
+      >
+        <BotaoModo modo="conta" variante="secundario" tamanho="sm">
+          Usar com login
+        </BotaoModo>
       </Linha>
       {situacao?.nuvem_guardada && (
         <Linha

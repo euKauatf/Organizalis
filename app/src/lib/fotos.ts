@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, urlDaRota } from "./api";
 import { guardarNoAparelho, ler } from "./armazenamento";
-import { contaTrocou, noAparelho } from "./conta";
+import { cabecalhoDoApp, contaTrocou, noAparelho } from "./conta";
 
 export const ROTA_FOTOS = "/api/imagens-home";
 const CAMINHO = /^\/api\/imagens-home\/[0-9a-f]{64}\.(?:jpg|png|webp|gif)$/;
@@ -170,7 +170,7 @@ async function buscarFoto(caminho: string): Promise<Blob | Falha> {
   const copia = await lerCopia(caminho);
   if (copia) return copia;
   try {
-    const res = await fetch(urlDaRota(caminho));
+    const res = await fetch(urlDaRota(caminho), { headers: cabecalhoDoApp() });
     if (res.ok) {
       const foto = await res.blob();
       // Enquanto o servidor acorda, a hospedagem pode responder com uma página dela.

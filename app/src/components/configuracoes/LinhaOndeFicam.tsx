@@ -1,5 +1,5 @@
 import { INSTALADO } from "../../lib/api";
-import { NO_SITE } from "../../lib/conta";
+import { COM_CONTA, NO_SITE } from "../../lib/conta";
 import { useAjustesPorEnviar, useDuvida } from "../../lib/sincronia";
 import { Linha } from "./Pecas";
 
@@ -7,7 +7,7 @@ const NO_BANCO =
   "Compromissos, anotações, finanças, fotos e ajustes, como tema e blocos da tela inicial. Aparecem em todos os aparelhos.";
 const SO_AQUI = "Rascunhos das notas rápidas e o menu recolhido.";
 
-const FIM = NO_SITE
+const FIM = COM_CONTA
   ? "Somem deste aparelho quando você sai da conta."
   : INSTALADO
     ? "Somem se você desinstalar o app e marcar a opção de apagar os dados dele."
@@ -24,7 +24,7 @@ export function LinhaOndeFicam() {
   return (
     <>
       <Linha
-        rotulo={NO_SITE ? "Na sua conta" : "No banco de dados"}
+        rotulo={COM_CONTA ? "Na sua conta" : "No banco de dados"}
         dica={
           <>
             {NO_BANCO}

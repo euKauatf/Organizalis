@@ -50,7 +50,7 @@ export default function App() {
             ) : (
               <Route path="/nota-rapida" element={<Suspense fallback={null}><NotaSolta /></Suspense>} />
             )}
-            <Route element={<PortaConta><PortaConexao><AppShell /></PortaConexao></PortaConta>}>
+            <Route element={<PortaConexao><PortaConta><AppShell /></PortaConta></PortaConexao>}>
               <Route path="/" element={<Home />} />
               <Route path="/agenda" element={<Agenda />} />
               <Route path="/financeiro" element={<Suspense fallback={<PaginaMoldeFinancas />}><Financeiro /></Suspense>} />

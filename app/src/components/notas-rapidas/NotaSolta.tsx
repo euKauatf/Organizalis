@@ -1,6 +1,7 @@
 import { useEffect, type PointerEvent as EventoPonteiro } from "react";
 import { Pin, PinOff, X } from "lucide-react";
 import { useSalvo } from "../../lib/armazenamento";
+import { aoTrocarDeConta, COM_CONTA, contaAberta } from "../../lib/conta";
 import { useAtalhoNotas } from "../../lib/hooks";
 import { BotaoCabecalho, PainelNotas } from "./PainelNotas";
 import { arrastarEstaJanela, fecharEstaJanela, fixarEstaJanela } from "./desktop";
@@ -21,6 +22,12 @@ export function NotaSolta() {
       window.removeEventListener("pagehide", aoSair);
     };
   }, [setEstado]);
+
+  // A conta desta janela já não é a do app: o texto dela fica guardado e reaparece na volta.
+  useEffect(() => {
+    if (COM_CONTA && !contaAberta) fecharEstaJanela().catch(() => {});
+    return aoTrocarDeConta(() => fecharEstaJanela().catch(() => {}));
+  }, []);
 
   useEffect(() => {
     fixarEstaJanela(estado.fixada).catch(() => {});

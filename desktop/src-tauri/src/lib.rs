@@ -2,6 +2,7 @@ mod api;
 mod backup_automatico;
 mod bandeja;
 mod cofre;
+mod conta;
 mod enderecos;
 mod ferramentas;
 mod inicio;
@@ -12,6 +13,7 @@ use std::net::TcpListener;
 use std::str::FromStr;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 use nucleo::conexao::Conexao;
 use serde::{Deserialize, Serialize};
@@ -21,10 +23,12 @@ use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut}
 use api::Api;
 use backup_automatico::BackupAutomatico;
 use bandeja::Bandeja;
+use conta::Repassador;
 
 const INSTALADO: bool = !cfg!(debug_assertions);
 const PORTA_INSTALADO: u16 = 8011;
 const PORTA_DESENVOLVIMENTO: u16 = 8001;
+const ENTRE_ACENOS: Duration = Duration::from_secs(10 * 60);
 
 static ABRINDO_PRINCIPAL: AtomicBool = AtomicBool::new(false);
 
@@ -34,12 +38,15 @@ struct AtalhoNota(Mutex<Shortcut>);
 struct Ligacao {
     conexao: Option<Conexao>,
     falha_do_cofre: Option<String>,
+    falha_da_conta: Option<String>,
     falha_da_porta: Option<String>,
 }
 
 struct Banco {
     api: Api,
     ligacao: Mutex<Ligacao>,
+    /// Prova, em cada pedido à API, que ele veio da página deste app.
+    chave: String,
 }
 
 impl Banco {
@@ -67,6 +74,13 @@ struct SituacaoConexao {
     local: bool,
     nuvem_guardada: Option<String>,
     problema: Option<String>,
+}
+
+#[derive(Serialize)]
+struct SituacaoConta {
+    ligada: bool,
+    chave: String,
+    tem_banco: bool,
 }
 
 #[derive(Serialize)]
@@ -139,6 +153,16 @@ fn definir_atalho_nota(
 #[tauri::command]
 fn situacao_conexao(banco: tauri::State<'_, Banco>) -> SituacaoConexao {
     let ligacao = banco.ligacao();
+    if banco.api.conta().is_some() {
+        return SituacaoConexao {
+            instalado: INSTALADO,
+            configurada: true,
+            destino: None,
+            local: false,
+            nuvem_guardada: None,
+            problema: ligacao.falha_da_porta.clone(),
+        };
+    }
     let local = ligacao.conexao.as_ref().is_some_and(Conexao::local);
     SituacaoConexao {
         instalado: INSTALADO,
@@ -151,8 +175,58 @@ fn situacao_conexao(banco: tauri::State<'_, Banco>) -> SituacaoConexao {
         problema: ligacao
             .falha_da_porta
             .clone()
+            .or_else(|| ligacao.falha_da_conta.clone())
             .or_else(|| ligacao.falha_do_cofre.clone()),
     }
+}
+
+#[tauri::command]
+fn situacao_conta(banco: tauri::State<'_, Banco>) -> SituacaoConta {
+    SituacaoConta {
+        ligada: banco.api.conta().is_some(),
+        chave: banco.chave.clone(),
+        tem_banco: banco.ligacao().conexao.is_some(),
+    }
+}
+
+/// Passa a pedir os dados ao servidor, com login. A ligação direta continua guardada.
+#[tauri::command]
+async fn usar_conta(banco: tauri::State<'_, Banco>) -> Result<(), String> {
+    recusar_na_copia_de_teste()?;
+    let sessao = cofre::conta()?.and_then(|conta| conta.sessao);
+    let conta = cofre::Conta {
+        ligada: true,
+        sessao,
+    };
+    cofre::guardar_conta(&conta)?;
+    banco.api.usar_conta(repassador(&banco.chave, conta.sessao));
+    banco.ligacao().falha_da_conta = None;
+    Ok(())
+}
+
+#[tauri::command]
+async fn usar_banco(banco: tauri::State<'_, Banco>) -> Result<(), String> {
+    recusar_na_copia_de_teste()?;
+    let sessao = cofre::conta()?.and_then(|conta| conta.sessao);
+    cofre::guardar_conta(&cofre::Conta {
+        ligada: false,
+        sessao,
+    })?;
+    let conexao = banco.ligacao().conexao.clone();
+    match conexao {
+        Some(conexao) => banco.api.ligar(&conexao).await,
+        None => banco.api.desligar(),
+    }
+    Ok(())
+}
+
+fn repassador(chave: &str, sessao: Option<String>) -> Repassador {
+    Repassador::novo(conta::servidor(), chave.to_string(), sessao, |sessao| {
+        cofre::guardar_conta(&cofre::Conta {
+            ligada: true,
+            sessao: sessao.map(str::to_string),
+        })
+    })
 }
 
 #[tauri::command]
@@ -250,6 +324,22 @@ fn recusar_na_copia_de_teste() -> Result<(), String> {
     Ok(())
 }
 
+/// Sem nenhuma ligação guardada, o app instalado começa pelo login.
+fn conta_inicial(ligacao: &mut Ligacao) -> Option<cofre::Conta> {
+    if recusar_na_copia_de_teste().is_err() {
+        return None;
+    }
+    match cofre::conta() {
+        Ok(Some(conta)) => conta.ligada.then_some(conta),
+        Ok(None) => (INSTALADO && ligacao.conexao.is_none() && ligacao.falha_do_cofre.is_none())
+            .then(cofre::Conta::default),
+        Err(falha) => {
+            ligacao.falha_da_conta = Some(falha);
+            None
+        }
+    }
+}
+
 fn banco_de_teste() -> bool {
     !INSTALADO
         && ["ORGANIZALIS_BANCO", "ORGANIZALIS_API_PORTA"]
@@ -304,15 +394,16 @@ fn porta() -> u16 {
         .unwrap_or(PORTA_DESENVOLVIMENTO)
 }
 
-async fn subir_api(api: &Api) -> Ligacao {
+async fn subir_api(api: &Api, chave: &str) -> Ligacao {
     let mut ligacao = Ligacao::default();
     match conexao_inicial() {
-        Ok(Some(conexao)) => {
-            api.ligar(&conexao).await;
-            ligacao.conexao = Some(conexao);
-        }
-        Ok(None) => {}
+        Ok(conexao) => ligacao.conexao = conexao,
         Err(falha) => ligacao.falha_do_cofre = Some(falha),
+    }
+    if let Some(conta) = conta_inicial(&mut ligacao) {
+        api.usar_conta(repassador(chave, conta.sessao));
+    } else if let Some(conexao) = &ligacao.conexao {
+        api.ligar(conexao).await;
     }
     let porta = porta();
     match TcpListener::bind(("127.0.0.1", porta)) {
@@ -332,6 +423,18 @@ async fn subir_api(api: &Api) -> Ligacao {
         }
     }
     ligacao
+}
+
+/// Enquanto o app está aberto, mesmo na bandeja, o servidor não dorme.
+fn manter_servidor_acordado(api: Api) {
+    tauri::async_runtime::spawn(async move {
+        loop {
+            if let Some(conta) = api.conta() {
+                conta.manter_acordado().await;
+            }
+            tokio::time::sleep(ENTRE_ACENOS).await;
+        }
+    });
 }
 
 /// Aberto direto, sem o atalho, o app de desenvolvimento não tem o front no ar. O roteiro do
@@ -435,6 +538,9 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             definir_atalho_nota,
             situacao_conexao,
+            situacao_conta,
+            usar_conta,
+            usar_banco,
             ligar_ao_banco,
             levar_para_nuvem,
             copiar_conexao,
@@ -461,10 +567,13 @@ pub fn run() {
                 .document_dir()
                 .or_else(|_| app.path().app_data_dir())?;
             let api = Api::nova(documentos);
-            let ligacao = tauri::async_runtime::block_on(subir_api(&api));
+            let chave = uuid::Uuid::new_v4().simple().to_string();
+            let ligacao = tauri::async_runtime::block_on(subir_api(&api, &chave));
+            manter_servidor_acordado(api.clone());
             app.manage(Banco {
                 api,
                 ligacao: Mutex::new(ligacao),
+                chave,
             });
             backup_automatico::iniciar(app.handle());
             Ok(())

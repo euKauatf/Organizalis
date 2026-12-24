@@ -4,6 +4,7 @@ import { AvisoErro } from "../ui";
 import { mensagemDeErro } from "../../lib/api";
 import { lerSituacaoConexao, type SituacaoConexao } from "../../lib/conexao";
 import { estaNoDesktop } from "../notas-rapidas/desktop";
+import { BotaoModo } from "./BotaoModo";
 import { FormConexao } from "./FormConexao";
 
 export function PortaConexao({ children }: { children: React.ReactNode }) {
@@ -37,6 +38,9 @@ export function PortaConexao({ children }: { children: React.ReactNode }) {
         {situacao && !situacao.configurada && (
           <div className="mt-7">
             <FormConexao aoLigar={() => window.location.reload()} />
+            <BotaoModo modo="conta" variante="fantasma" className="mt-2 w-full">
+              Entrar com uma conta
+            </BotaoModo>
           </div>
         )}
       </div>

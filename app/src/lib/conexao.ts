@@ -1,6 +1,7 @@
 import { semEnviar, soltarDasNotas } from "../components/anotacoes/guardados";
 import { guardarNoAparelho, ler } from "./armazenamento";
-import { enviarTudo } from "./sessao";
+import { acertarModo, type Modo } from "./conta";
+import { enviarTudo, irParaOInicio } from "./sessao";
 import { esquecerAjustes, semAcertar } from "./sincronia";
 
 const ESPERA_DO_ENVIO_MS = 8_000;
@@ -13,6 +14,12 @@ export interface SituacaoConexao {
   local: boolean;
   nuvem_guardada: string | null;
   problema: string | null;
+}
+
+export interface SituacaoConta {
+  ligada: boolean;
+  chave: string;
+  tem_banco: boolean;
 }
 
 export type PassoNuvem = "destino" | "backup" | "envio" | "conferencia" | "troca";
@@ -44,9 +51,25 @@ export async function lerSituacaoConexao(): Promise<SituacaoConexao> {
   return situacao;
 }
 
+export function lerSituacaoConta(): Promise<SituacaoConta> {
+  return chamar<SituacaoConta>("situacao_conta");
+}
+
+function enviarComPrazo() {
+  return Promise.race([enviarTudo(), new Promise((passou) => setTimeout(passou, ESPERA_DO_ENVIO_MS))]);
+}
+
+/** O que está guardado no aparelho em cada modo fica separado e espera a volta. */
+export async function trocarModo(modo: Modo): Promise<void> {
+  await enviarComPrazo();
+  await chamar<void>(modo === "conta" ? "usar_conta" : "usar_banco");
+  acertarModo(modo);
+  irParaOInicio();
+}
+
 /** Antes de trocar, manda ao banco atual o que falta. O que sobrar não é gravado por cima do outro. */
 export async function ligarAoBanco(pedido: PedidoConexao): Promise<void> {
-  await Promise.race([enviarTudo(), new Promise((passou) => setTimeout(passou, ESPERA_DO_ENVIO_MS))]);
+  await enviarComPrazo();
   const antes = (await lerSituacaoConexao()).destino ?? ler<string | null>(DESTINO, null);
   await semEnviar(() =>
     semAcertar(async () => {

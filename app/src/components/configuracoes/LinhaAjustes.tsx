@@ -16,7 +16,7 @@ import {
 import { mensagemDeErro } from "../../lib/api";
 import { rascunhosComTexto } from "../../lib/rascunhos";
 import { useSalvo } from "../../lib/armazenamento";
-import { NO_SITE } from "../../lib/conta";
+import { COM_CONTA } from "../../lib/conta";
 import { isoDia } from "../../lib/format";
 import { enviarFotosDaHome } from "../../lib/fotosDaHome";
 import { baixarArquivo } from "../../lib/temas";
@@ -25,7 +25,7 @@ import { Linha } from "./Pecas";
 
 const DATA = new Intl.DateTimeFormat("pt-BR", { dateStyle: "long", timeStyle: "short" });
 
-const COMO_LER = NO_SITE
+const COMO_LER = COM_CONTA
   ? "Confira a internet e tente de novo."
   : "Se o app desktop estiver fechado, abra e tente de novo.";
 
