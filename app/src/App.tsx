@@ -5,11 +5,13 @@ import { PrefsSync } from "./components/layout/PrefsSync";
 import { Protecao } from "./components/layout/Protecao";
 import { MoldePasta, PaginaMoldeAnotacoes, PaginaMoldeConfiguracoes, PaginaMoldeFinancas } from "./components/layout/Moldes";
 import { PortaConexao } from "./components/conexao/PortaConexao";
+import { PortaConta } from "./components/conta/PortaConta";
 import { Splash } from "./components/layout/Splash";
 import { ToastProvider } from "./components/ui/Toast";
 import { Home } from "./pages/Home";
 import { Agenda } from "./pages/Agenda";
 import { ESTUDOS_ATIVO } from "./lib/areas";
+import { NO_SITE } from "./lib/conta";
 
 const Financeiro = lazy(() => import("./pages/Financeiro").then((m) => ({ default: m.Financeiro })));
 const Estudos = lazy(() => import("./pages/Estudos").then((m) => ({ default: m.Estudos })));
@@ -18,6 +20,8 @@ const Anotacao = lazy(() => import("./pages/Anotacao").then((m) => ({ default: m
 const NotaSolta = lazy(() =>
   import("./components/notas-rapidas/NotaSolta").then((m) => ({ default: m.NotaSolta })),
 );
+const Convite = lazy(() => import("./pages/Convite").then((m) => ({ default: m.Convite })));
+const Redefinir = lazy(() => import("./pages/Redefinir").then((m) => ({ default: m.Redefinir })));
 const Configuracoes = lazy(() => import("./pages/Configuracoes").then((m) => ({ default: m.Configuracoes })));
 
 const ABERTURA_VISTA = "organizalis-abertura-vista";
@@ -38,8 +42,15 @@ export default function App() {
         {splashAtivo && <Splash onFim={fecharSplash} />}
         <BrowserRouter>
           <Routes>
-            <Route path="/nota-rapida" element={<Suspense fallback={null}><NotaSolta /></Suspense>} />
-            <Route element={<PortaConexao><AppShell /></PortaConexao>}>
+            {NO_SITE ? (
+              <>
+                <Route path="/convite" element={<Suspense fallback={null}><Convite /></Suspense>} />
+                <Route path="/redefinir" element={<Suspense fallback={null}><Redefinir /></Suspense>} />
+              </>
+            ) : (
+              <Route path="/nota-rapida" element={<Suspense fallback={null}><NotaSolta /></Suspense>} />
+            )}
+            <Route element={<PortaConta><PortaConexao><AppShell /></PortaConexao></PortaConta>}>
               <Route path="/" element={<Home />} />
               <Route path="/agenda" element={<Agenda />} />
               <Route path="/financeiro" element={<Suspense fallback={<PaginaMoldeFinancas />}><Financeiro /></Suspense>} />

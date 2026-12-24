@@ -9,13 +9,14 @@ import {
   LIMITE_ARQUIVO_AJUSTES,
   lerArquivoAjustes,
   montarArquivoAjustes,
-  rascunhosComTexto,
   type AjustesMontados,
   type ArquivoAjustes,
   type Comparacao,
 } from "../../lib/ajustes";
 import { mensagemDeErro } from "../../lib/api";
+import { rascunhosComTexto } from "../../lib/rascunhos";
 import { useSalvo } from "../../lib/armazenamento";
+import { NO_SITE } from "../../lib/conta";
 import { isoDia } from "../../lib/format";
 import { enviarFotosDaHome } from "../../lib/fotosDaHome";
 import { baixarArquivo } from "../../lib/temas";
@@ -23,6 +24,10 @@ import { CHAVE_NOTAS, contarComTexto, NOTAS_PADRAO, type EstadoNotas } from "../
 import { Linha } from "./Pecas";
 
 const DATA = new Intl.DateTimeFormat("pt-BR", { dateStyle: "long", timeStyle: "short" });
+
+const COMO_LER = NO_SITE
+  ? "Confira a internet e tente de novo."
+  : "Se o app desktop estiver fechado, abra e tente de novo.";
 
 interface Previa {
   arquivo: ArquivoAjustes;
@@ -110,7 +115,7 @@ export function LinhaAjustes() {
     <>
       <Linha
         rotulo="Ajustes"
-        dica="Guarda tema, cores, blocos, verso e fotos num arquivo. Use para levar seus ajustes do navegador para o app desktop, ou de volta."
+        dica="Guarda tema, cores, blocos, verso e fotos num arquivo, para voltar a eles depois ou passar para outra pessoa."
       >
         <div className="flex flex-wrap gap-2">
           <Botao variante="secundario" tamanho="sm" onClick={exportar} carregando={exportando}>
@@ -192,8 +197,8 @@ export function LinhaAjustes() {
           !incompleto
             ? undefined
             : incompleto.semFoto === 1
-              ? "Não consegui ler uma das fotos agora. Se o app desktop estiver fechado, abra e tente de novo."
-              : `Não consegui ler ${incompleto.semFoto} fotos agora. Se o app desktop estiver fechado, abra e tente de novo.`
+              ? `Não consegui ler uma das fotos agora. ${COMO_LER}`
+              : `Não consegui ler ${incompleto.semFoto} fotos agora. ${COMO_LER}`
         }
         acao="Exportar assim mesmo"
         aoConfirmar={() => {

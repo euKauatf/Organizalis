@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { Plus } from "lucide-react";
 import { Botao, Esqueleto } from "../ui";
 import { api } from "../../lib/api";
+import { NO_SITE } from "../../lib/conta";
 import { textoPuro } from "../../lib/format";
 import { useFoto } from "../../lib/fotos";
 import { useCarregar } from "../../lib/hooks";
@@ -77,7 +78,7 @@ export function BlocoImagem({ imagem, aoTrocar }: { imagem: ImagemBloco; aoTroca
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-1 rounded-2xl border border-line bg-surface p-6 text-center text-sm text-ink-3">
         <p>Foto indisponível agora.</p>
-        <p>Ela volta sozinha quando o app desktop estiver aberto e conectado.</p>
+        <p>{NO_SITE ? "Ela volta quando houver internet." : "Ela volta sozinha quando o app desktop estiver aberto e conectado."}</p>
       </div>
     );
   }

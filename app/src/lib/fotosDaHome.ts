@@ -2,8 +2,10 @@ import { useEffect } from "react";
 import { api, ApiError } from "./api";
 import { gravar, ler } from "./armazenamento";
 import {
+  confirmarFotos,
   ehFotoGuardada,
   enviarFoto,
+  fotosSemConfirmar,
   guardarCopia,
   lembrarFoto,
   lerCopia,
@@ -26,6 +28,12 @@ function fotosEmUso(): string[] {
   const doVerso = ler<Verso>(VERSO_CHAVE, VERSO_PADRAO).imagem;
   const srcs = blocosSalvos().flatMap((c) => (c.imagem ? [c.imagem.src] : []));
   return [...new Set(doVerso ? [...srcs, doVerso] : srcs)];
+}
+
+/** Fotos da tela inicial e do verso que só existem neste aparelho. */
+export function fotosPorEnviar(): number {
+  const semConfirmar = fotosSemConfirmar();
+  return fotosEmUso().filter((src) => src.startsWith("data:") || semConfirmar.includes(src)).length;
 }
 
 function trocarFoto(de: string, para: string) {
@@ -58,8 +66,9 @@ async function levarAntiga(src: string) {
 }
 
 async function reenviar(nome: string) {
-  const copia = await lerCopia(`${ROTA_FOTOS}/${nome}`);
-  if (copia) await enviarSeAceita(copia);
+  const caminho = `${ROTA_FOTOS}/${nome}`;
+  const copia = await lerCopia(caminho);
+  if (copia && (await enviarSeAceita(copia))) confirmarFotos([caminho]);
 }
 
 async function enviarCada(itens: string[], enviar: (item: string) => Promise<void>): Promise<boolean> {
@@ -85,6 +94,7 @@ async function enviarPendentes(): Promise<boolean> {
     const nomes = fotos.filter(ehFotoGuardada).map((src) => src.slice(ROTA_FOTOS.length + 1));
     if (nomes.length === 0) return antigas;
     const faltam = await api<string[]>(`${ROTA_FOTOS}/faltam`, { method: "POST", body: { nomes } });
+    confirmarFotos(nomes.filter((nome) => !faltam.includes(nome)).map((nome) => `${ROTA_FOTOS}/${nome}`));
     return (await enviarCada(faltam, reenviar)) && antigas;
   } catch {
     return false;

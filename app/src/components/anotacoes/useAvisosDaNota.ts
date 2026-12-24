@@ -1,12 +1,23 @@
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { useToast } from "../ui/Toast";
-import { api, mensagemDeErro } from "../../lib/api";
+import { api, ApiError, mensagemDeErro } from "../../lib/api";
 import type { ItemAnotacao } from "../../lib/types";
 import { notaMudou, type Caneta, type Gravacao } from "./caneta";
+
+const SEM_ESPACO = 507;
+
+/** Sem conexão, sem resposta ou sem sessão: o texto que ficou guardado segue sozinho mais tarde. */
+export function vaiDepois(falha: unknown, caneta: Caneta): boolean {
+  if (!caneta.guardou() || !(falha instanceof ApiError)) return false;
+  const { status } = falha;
+  return status === undefined || status === 401 || (status >= 500 && status !== SEM_ESPACO);
+}
 
 export function useAvisosDaNota(caneta: Caneta, avisarCopia: (gravacao: Gravacao) => void) {
   const toast = useToast();
   const avisouLixeira = useRef(false);
+
+  useEffect(() => caneta.segurar(), [caneta]);
 
   const avisarLixeira = (id: number) => {
     if (avisouLixeira.current) return;
@@ -26,7 +37,11 @@ export function useAvisosDaNota(caneta: Caneta, avisarCopia: (gravacao: Gravacao
     });
   };
 
-  const avisarPerda = (campos: Partial<ItemAnotacao>, texto = "Não consegui salvar o que você escreveu.") => {
+  const avisarPerda = (campos: Partial<ItemAnotacao>, falha: unknown) => {
+    if (vaiDepois(falha, caneta)) {
+      toast("O que você escreveu ficou guardado neste aparelho. Mando assim que a conexão voltar.", "erro");
+      return;
+    }
     const vez = caneta.vez();
     const insistir = async () => {
       if (caneta.vez() !== vez) return;
@@ -37,10 +52,10 @@ export function useAvisosDaNota(caneta: Caneta, avisarCopia: (gravacao: Gravacao
         else toast("Salvo.");
         notaMudou();
       } catch (erro) {
-        avisarPerda(campos, mensagemDeErro(erro));
+        avisarPerda(campos, erro);
       }
     };
-    toast(texto, "erro", { rotulo: "Tentar de novo", aoClicar: insistir });
+    toast(mensagemDeErro(falha), "erro", { rotulo: "Tentar de novo", aoClicar: insistir });
   };
 
   return { avisarLixeira, avisarPerda };

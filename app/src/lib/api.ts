@@ -1,18 +1,26 @@
+import { contaAberta, marcarSessaoEncerrada, NO_SITE } from "./conta";
 import { marcarAppAntigo } from "./versao";
 
 export const INSTALADO = window.location.hostname === "tauri.localhost";
 
 export const API_URL: string =
-  import.meta.env.VITE_API_URL ?? "http://localhost:8000";
+  import.meta.env.VITE_API_URL ?? (NO_SITE ? "" : "http://localhost:8000");
 
-// Só Estudos continua na API Python. O resto já roda na API em Rust (desktop/), nesta URL.
+// Só Estudos continua na API Python. O resto já roda na API em Rust, nesta URL. No site do servidor,
+// a API fica no mesmo endereço das páginas.
 export const API_AGENDA_URL: string =
-  import.meta.env.VITE_API_AGENDA_URL ?? (INSTALADO ? "http://127.0.0.1:8011" : "http://localhost:8001");
+  import.meta.env.VITE_API_AGENDA_URL ??
+  (NO_SITE ? "" : INSTALADO ? "http://127.0.0.1:8011" : "http://localhost:8001");
 
-const ROTAS_RUST = ["/api/agenda", "/api/financas", "/api/backup", "/api/imagens-home", "/api/anotacoes", "/api/arquivos"];
+const ROTAS_RUST = ["/api/agenda", "/api/financas", "/api/backup", "/api/imagens-home", "/api/anotacoes", "/api/arquivos", "/api/ajustes", "/api/conta", "/api/convites"];
 
 function vaiParaORust(caminho: string): boolean {
   return ROTAS_RUST.some((r) => caminho.startsWith(r));
+}
+
+// Podem levar uma senha, que não deve ficar na memória para repetir.
+function ehDaConta(caminho: string): boolean {
+  return caminho.startsWith("/api/conta") || caminho.startsWith("/api/convites");
 }
 
 export function urlDaRota(caminho: string): string {
@@ -21,6 +29,12 @@ export function urlDaRota(caminho: string): string {
 
 const LIMITE_AO_SAIR = 60_000;
 const APP_ANTIGO = 426;
+const SEM_SESSAO = 401;
+// Aqui o 401 quer dizer senha errada, não sessão encerrada.
+const SEM_LOGIN = ["/api/conta/entrar", "/api/conta/convite", "/api/conta/redefinir"];
+const SEM_CONEXAO = NO_SITE
+  ? "Não consegui falar com o Organizalis. Confira a internet e tente de novo."
+  : "Não consegui conectar ao servidor. Confira se ele está ligado e tente de novo.";
 
 type Metodo = "GET" | "POST" | "PUT" | "DELETE";
 
@@ -39,6 +53,8 @@ interface Opcoes {
   aoSair?: boolean;
   /** Fora dos POST: o pedido soma algo, então repeti-lo não pode valer duas vezes. */
   umaVez?: boolean;
+  /** Chave do envio, quando o mesmo pedido pode voltar depois de a página fechar. Até 36 letras. */
+  chave?: string;
 }
 
 const gravando = new Set<Promise<unknown>>();
@@ -49,7 +65,7 @@ export function api<T = unknown>(caminho: string, opcoes: Opcoes = {}): Promise<
   if (method === "GET") return pedir<T>(caminho, opcoes);
   gravacoes++;
   const pedido =
-    umaVez && vaiParaORust(caminho) && !SEM_CHAVE.includes(caminho)
+    umaVez && vaiParaORust(caminho) && !SEM_CHAVE.includes(caminho) && !ehDaConta(caminho)
       ? criarUmaVez<T>(caminho, opcoes)
       : pedir<T>(caminho, opcoes);
   const terminou: Promise<unknown> = pedido.then(
@@ -92,7 +108,8 @@ async function criarUmaVez<T>(caminho: string, opcoes: Opcoes): Promise<T> {
   const anterior = enviosEmDuvida.get(pedido);
   enviosEmDuvida.delete(pedido);
   const chave =
-    anterior && Date.now() - anterior.falhouEm < LEMBRAR_ENVIO_MS ? anterior.chave : crypto.randomUUID();
+    opcoes.chave ??
+    (anterior && Date.now() - anterior.falhouEm < LEMBRAR_ENVIO_MS ? anterior.chave : crypto.randomUUID());
   const inicio = Date.now();
   try {
     try {
@@ -118,20 +135,25 @@ async function pedir<T>(caminho: string, opcoes: Opcoes, chave?: string): Promis
       headers: {
         ...(body !== undefined && { "Content-Type": "application/json" }),
         ...(chave && { "X-Envio": chave }),
+        ...(contaAberta && { "X-Conta": String(contaAberta.id) }),
       },
       body: corpo,
       keepalive: aoSair && new Blob([corpo ?? ""]).size < LIMITE_AO_SAIR,
     });
   } catch {
-    throw new ApiError(
-      "Não consegui conectar ao servidor. Confira se ele está ligado e tente de novo.",
-    );
+    throw new ApiError(SEM_CONEXAO);
   }
 
   const dados: unknown = await res.json().catch(() => null);
 
+  // O servidor confere a conta em todo pedido: se respondeu, a sessão voltou, talvez por outra aba.
+  if (res.ok && contaAberta) marcarSessaoEncerrada(false);
+
   if (!res.ok) {
     if (res.status === APP_ANTIGO) marcarAppAntigo();
+    if (res.status === SEM_SESSAO && contaAberta && !SEM_LOGIN.some((r) => caminho.startsWith(r))) {
+      marcarSessaoEncerrada(true);
+    }
     const d = dados as { detail?: unknown; erro?: string } | null;
     const msg =
       (typeof d?.detail === "string" && d.detail) || d?.erro || `A API respondeu com erro ${res.status}.`;

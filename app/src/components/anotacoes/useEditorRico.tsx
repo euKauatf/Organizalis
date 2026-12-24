@@ -14,6 +14,7 @@ import { enviarImagem, imagensDe, nomeSemExtensao } from "./imagens";
 export function useEditorRico({
   conteudo,
   versao,
+  leitura,
   acompanhar,
   rotulo,
   textoVazio,
@@ -21,6 +22,8 @@ export function useEditorRico({
 }: {
   conteudo: string;
   versao?: number;
+  /** Muda a cada releitura, para tentar de novo o que foi recusado enquanto se escrevia. */
+  leitura?: unknown;
   acompanhar?: (versao: number | undefined) => boolean;
   rotulo: string;
   textoVazio?: string;
@@ -100,7 +103,7 @@ export function useEditorRico({
   useEffect(() => {
     if (!editor || editor.isDestroyed || !acompanharRef.current?.(versao)) return;
     trocarConteudo(editor, conteudo);
-  }, [editor, conteudo, versao]);
+  }, [editor, conteudo, versao, leitura]);
 
   const abrirLink = () => {
     if (editor) setLink(String(editor.getAttributes("link").href ?? ""));

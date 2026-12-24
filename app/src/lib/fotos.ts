@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, urlDaRota } from "./api";
+import { guardarNoAparelho, ler } from "./armazenamento";
+import { contaTrocou, noAparelho } from "./conta";
 
 export const ROTA_FOTOS = "/api/imagens-home";
 const CAMINHO = /^\/api\/imagens-home\/[0-9a-f]{64}\.(?:jpg|png|webp|gif)$/;
@@ -9,9 +11,10 @@ const EXTENSOES: Record<string, string> = {
   "image/webp": "webp",
   "image/gif": "gif",
 };
-const BANCO = "organizalis-fotos";
+const BANCO = noAparelho("organizalis-fotos");
 const LOJA = "fotos";
 const INTERVALO_MS = 10_000;
+const POR_ENVIAR = "organizalis-fotos-por-enviar";
 
 type Falha = "sumiu" | "indisponivel";
 
@@ -39,6 +42,10 @@ function abrirBanco(): Promise<IDBDatabase> {
     pedido.onerror = () => reject(pedido.error);
     pedido.onsuccess = () => {
       pedido.result.onclose = () => {
+        banco = null;
+      };
+      pedido.result.onversionchange = () => {
+        pedido.result.close();
         banco = null;
       };
       resolve(pedido.result);
@@ -72,6 +79,7 @@ export async function lerCopia(caminho: string): Promise<Blob | null> {
 }
 
 export async function guardarCopia(caminho: string, foto: Blob): Promise<boolean> {
+  if (contaTrocou()) return false;
   try {
     await usarLoja("readwrite", (loja) => loja.put(foto, caminho));
     return true;
@@ -106,6 +114,17 @@ export async function enviarFoto(foto: Blob): Promise<void> {
   await api(ROTA_FOTOS, { method: "POST", body: { dados: await comoTexto(foto) } });
 }
 
+/** Fotos escolhidas aqui que o servidor ainda não confirmou. */
+export function fotosSemConfirmar(): string[] {
+  return ler<string[]>(POR_ENVIAR, []);
+}
+
+export function confirmarFotos(caminhos: string[]) {
+  const antes = fotosSemConfirmar();
+  const faltam = antes.filter((caminho) => !caminhos.includes(caminho));
+  if (faltam.length < antes.length) guardarNoAparelho(POR_ENVIAR, JSON.stringify(faltam));
+}
+
 export function lembrarFoto(caminho: string, foto: Blob): string {
   const url = enderecos.get(caminho) ?? URL.createObjectURL(foto);
   enderecos.set(caminho, url);
@@ -118,6 +137,7 @@ export async function guardarFoto(src: string): Promise<string> {
   if (!lida) return src;
   const { caminho, foto } = lida;
   if (!(await guardarCopia(caminho, foto))) return src;
+  guardarNoAparelho(POR_ENVIAR, JSON.stringify([...new Set([...fotosSemConfirmar(), caminho])]));
   lembrarFoto(caminho, foto);
   return caminho;
 }

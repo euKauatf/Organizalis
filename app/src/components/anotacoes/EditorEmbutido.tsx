@@ -6,6 +6,7 @@ import { useEditorRico } from "./useEditorRico";
 export function EditorEmbutido({
   conteudo,
   versao,
+  leitura,
   acompanhar,
   rotulo,
   className = "",
@@ -19,6 +20,7 @@ export function EditorEmbutido({
   textoVazio?: string;
   conteudo: string;
   versao?: number;
+  leitura?: unknown;
   acompanhar?: (versao: number | undefined) => boolean;
   rotulo: string;
   className?: string;
@@ -32,6 +34,7 @@ export function EditorEmbutido({
   const rico = useEditorRico({
     conteudo,
     versao,
+    leitura,
     acompanhar,
     rotulo,
     textoVazio,

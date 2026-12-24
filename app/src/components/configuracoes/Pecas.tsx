@@ -4,16 +4,18 @@ export function Secao({
   id,
   titulo,
   descricao,
+  className = "",
   children,
 }: {
   id: string;
   titulo: string;
   descricao?: string;
+  className?: string;
   children: React.ReactNode;
 }) {
   const idTitulo = useId();
   return (
-    <section id={id} aria-labelledby={idTitulo} className="scroll-mt-24 lg:scroll-mt-[calc(var(--folga-topo,0px)+2.5rem)]">
+    <section id={id} aria-labelledby={idTitulo} className={`scroll-mt-24 lg:scroll-mt-[calc(var(--folga-topo,0px)+2.5rem)] ${className}`}>
       <div className="mb-3 px-1">
         <h2 id={idTitulo} className="section-title">
           {titulo}

@@ -54,8 +54,8 @@ export function LinhaBackup() {
       rotulo="Backup"
       dica={
         <>
-          Copia compromissos, anotações, finanças e imagens para uma pasta do computador. Os ajustes ficam
-          de fora: para eles, use Exportar, logo abaixo.
+          Copia compromissos, anotações, finanças, imagens e ajustes para uma pasta do computador. Só os rascunhos das
+          notas rápidas ficam de fora.
           <span className="mt-2 block text-ink-2" aria-live="polite">
             {lista.erro ? (
               <>

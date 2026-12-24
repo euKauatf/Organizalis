@@ -238,7 +238,7 @@ export function EscolherConteudo({
                 <CartaoOpcao
                   icone={IconeImagem}
                   nome="Imagem"
-                  descricao="Uma foto do computador ou um link."
+                  descricao="Uma foto sua ou um link."
                   aoClicar={() => setPedindoImagem(true)}
                 />
               </div>

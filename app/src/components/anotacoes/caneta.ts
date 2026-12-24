@@ -1,5 +1,13 @@
 import { api } from "../../lib/api";
 import type { ItemAnotacao } from "../../lib/types";
+import {
+  desocupar,
+  enviarGuardados,
+  guardarTexto,
+  ocupar,
+  soltarTexto,
+  type RespostaDaNota,
+} from "./guardados";
 
 export const NOTA_MUDOU = "anotacao-mudou";
 export const entreJanelas = new BroadcastChannel("organizalis-anotacoes");
@@ -9,15 +17,9 @@ export function notaMudou() {
   entreJanelas.postMessage(NOTA_MUDOU);
 }
 
-interface Resposta {
-  id: number;
-  versao: number;
-  copia: boolean;
-  titulo?: string;
-  na_lixeira?: boolean;
-}
+const ESPERA_DOS_GUARDADOS_MS = 4_000;
 
-export interface Gravacao extends Resposta {
+export interface Gravacao extends RespostaDaNota {
   separou: boolean;
 }
 
@@ -26,6 +28,10 @@ export interface Caneta {
   acompanhar: (versao: number | undefined) => boolean;
   separada: () => boolean;
   vez: () => number;
+  /** Se o último texto ficou guardado neste aparelho. */
+  guardou: () => boolean;
+  /** Marca o editor como aberto. Devolve o que chamar quando ele fechar. */
+  segurar: () => () => void;
 }
 
 const emAndamento = new Set<Promise<unknown>>();
@@ -33,7 +39,15 @@ const naFila = new Set<() => void>();
 
 window.addEventListener("pagehide", () => naFila.forEach((enviarJa) => enviarJa()));
 
+let guardadosDeAntes: Promise<unknown> | null = null;
+
+/** Espera também o que ficou guardado da última vez, para a página não abrir com o texto antigo. */
 export async function esperarGravacoes(): Promise<void> {
+  guardadosDeAntes ??= Promise.race([
+    enviarGuardados(),
+    new Promise((pronto) => setTimeout(pronto, ESPERA_DOS_GUARDADOS_MS)),
+  ]).catch(() => {});
+  await guardadosDeAntes;
   await Promise.allSettled(emAndamento);
 }
 
@@ -43,17 +57,27 @@ export function criarCaneta(item: ItemAnotacao): Caneta {
   let ultima = 0;
   let abertas = 0;
   let fila: Promise<unknown> = Promise.resolve();
+  let naTela = false;
+  let guardou = true;
+  let semResposta: string | null = null;
+
+  const liberar = () => {
+    if (!naTela && abertas === 0) desocupar(gravador);
+  };
 
   const enviar = async (campos: Partial<ItemAnotacao>, vez: number, aoSair: boolean) => {
     const temTexto = campos.conteudo !== undefined;
     if (temTexto && vez !== ultima) return null;
-    const resposta = await api<Resposta>(`/api/anotacoes/${alvo.id}`, {
+    const resposta = await api<RespostaDaNota>(`/api/anotacoes/${alvo.id}`, {
       method: "PUT",
-      body: temTexto ? { ...campos, versao: alvo.versao, gravador, vez } : campos,
+      body: temTexto ? { ...campos, versao: alvo.versao, gravador, vez, saindo: aoSair } : campos,
       aoSair,
     });
     const separou = resposta.copia && alvo.id !== resposta.id;
-    if (temTexto) alvo = { id: resposta.id, versao: resposta.versao };
+    if (temTexto) {
+      alvo = { id: resposta.id, versao: resposta.versao };
+      soltarTexto(gravador, vez);
+    }
     return { ...resposta, separou };
   };
 
@@ -67,7 +91,15 @@ export function criarCaneta(item: ItemAnotacao): Caneta {
 
   return {
     gravar: (campos, aoSair = false) => {
-      const vez = campos.conteudo === undefined ? ultima : ++ultima;
+      const texto = campos.conteudo === undefined ? null : JSON.stringify(campos);
+      // Repetir o mesmo texto com a mesma vez deixa o servidor reconhecer que ele já chegou.
+      if (texto !== null && texto !== semResposta) ultima += 1;
+      const vez = ultima;
+      if (texto !== null) {
+        semResposta = texto;
+        ocupar(gravador);
+        guardou = guardarTexto({ ...alvo, gravador, vez, campos });
+      }
       const pedido = aoSair ? enviar(campos, vez, true) : esperarNaFila(campos, vez);
       fila = Promise.allSettled([fila, pedido]);
       emAndamento.add(pedido);
@@ -75,8 +107,13 @@ export function criarCaneta(item: ItemAnotacao): Caneta {
       const terminar = () => {
         abertas -= 1;
         emAndamento.delete(pedido);
+        liberar();
       };
-      pedido.then(terminar, terminar);
+      pedido.then((gravacao) => {
+        if (texto !== null && vez === ultima) semResposta = null;
+        terminar();
+        if (gravacao?.mudou_depois) notaMudou();
+      }, terminar);
       return pedido;
     },
     acompanhar: (versao) => {
@@ -86,6 +123,14 @@ export function criarCaneta(item: ItemAnotacao): Caneta {
     },
     separada: () => alvo.id !== item.id,
     vez: () => ultima,
+    guardou: () => guardou,
+    segurar: () => {
+      naTela = true;
+      return () => {
+        naTela = false;
+        liberar();
+      };
+    },
   };
 }
 

@@ -74,6 +74,7 @@ export function CartaoTexto({
           <EditorEmbutido
             conteudo={item.conteudo ?? ""}
             versao={item.versao}
+            leitura={item}
             acompanhar={acompanhar}
             rotulo="Texto do cartão"
             textoVazio="Escreva algo…"

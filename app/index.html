@@ -12,17 +12,7 @@
       href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400..800&family=Instrument+Serif:ital@0;1&family=Space+Grotesk:wght@400..700&family=Outfit:wght@300..800&family=Figtree:ital,wght@0,400..800;1,400..600&display=swap"
       rel="stylesheet"
     />
-    <script>
-      // Tema antes da primeira pintura, para não piscar
-      (function () {
-        try {
-          var p = JSON.parse(localStorage.getItem("brain-prefs") || "null");
-          var t = p && p.tema;
-          if (t === "system") t = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-          document.documentElement.dataset.theme = t === "dark" ? "dark" : "light";
-        } catch (e) {}
-      })();
-    </script>
+    <script src="/tema.js"></script>
   </head>
   <body>
     <div id="root"></div>

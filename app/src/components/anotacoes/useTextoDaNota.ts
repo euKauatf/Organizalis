@@ -3,7 +3,7 @@ import { useToast } from "../ui/Toast";
 import { mensagemDeErro } from "../../lib/api";
 import type { ItemAnotacao } from "../../lib/types";
 import { criarCaneta, type Gravacao } from "./caneta";
-import { useAvisosDaNota } from "./useAvisosDaNota";
+import { useAvisosDaNota, vaiDepois } from "./useAvisosDaNota";
 import { useGravacaoAdiada } from "./useGravacaoAdiada";
 
 export function useTextoDaNota({
@@ -21,6 +21,7 @@ export function useTextoDaNota({
   const [caneta] = useState(() => criarCaneta(item));
   const escrevendo = useRef(false);
   const naTela = useRef(true);
+  const avisouFalha = useRef(false);
 
   useEffect(() => {
     naTela.current = true;
@@ -44,17 +45,30 @@ export function useTextoDaNota({
     try {
       const gravacao = await pedido;
       if (!gravacao) return;
+      avisouFalha.current = false;
       if (gravacao.na_lixeira) avisarLixeira(gravacao.id);
-      if (!gravacao.copia) aoSalvar?.({ ...campos, versao: gravacao.versao });
+      if (!gravacao.copia && !gravacao.mudou_depois) aoSalvar?.({ ...campos, versao: gravacao.versao });
       if (!gravacao.separou) return;
       avisarCopia(gravacao);
       if (naTela.current && !escrevendo.current) aoSeparar();
     } catch (erro) {
       if (caneta.vez() !== vez) return;
-      if (naTela.current) toast(mensagemDeErro(erro), "erro");
-      else avisarPerda(campos);
+      if (!naTela.current) avisarPerda(campos, erro);
+      else if (!avisouFalha.current) {
+        avisouFalha.current = true;
+        if (vaiDepois(erro, caneta)) toast("Sem conexão agora. O texto está guardado neste aparelho, e eu continuo tentando.", "erro");
+        else toast(mensagemDeErro(erro), "erro");
+      }
       throw erro;
     }
+  });
+
+  useEffect(() => {
+    const aoSair = (e: BeforeUnloadEvent) => {
+      if (pendente() && !caneta.guardou()) e.preventDefault();
+    };
+    window.addEventListener("beforeunload", aoSair);
+    return () => window.removeEventListener("beforeunload", aoSair);
   });
 
   return {

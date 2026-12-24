@@ -1,3 +1,11 @@
+import { semEnviar, soltarDasNotas } from "../components/anotacoes/guardados";
+import { guardarNoAparelho, ler } from "./armazenamento";
+import { enviarTudo } from "./sessao";
+import { esquecerAjustes, semAcertar } from "./sincronia";
+
+const ESPERA_DO_ENVIO_MS = 8_000;
+const DESTINO = "organizalis-destino";
+
 export interface SituacaoConexao {
   instalado: boolean;
   configurada: boolean;
@@ -29,12 +37,27 @@ export async function chamar<T>(comando: string, dados?: Record<string, unknown>
   }
 }
 
-export function lerSituacaoConexao(): Promise<SituacaoConexao> {
-  return chamar<SituacaoConexao>("situacao_conexao");
+/** Lembra o último banco, para saber depois se a conexão nova é com outro. */
+export async function lerSituacaoConexao(): Promise<SituacaoConexao> {
+  const situacao = await chamar<SituacaoConexao>("situacao_conexao");
+  if (situacao.destino) guardarNoAparelho(DESTINO, JSON.stringify(situacao.destino));
+  return situacao;
 }
 
-export function ligarAoBanco(pedido: PedidoConexao): Promise<void> {
-  return chamar<void>("ligar_ao_banco", { pedido });
+/** Antes de trocar, manda ao banco atual o que falta. O que sobrar não é gravado por cima do outro. */
+export async function ligarAoBanco(pedido: PedidoConexao): Promise<void> {
+  await Promise.race([enviarTudo(), new Promise((passou) => setTimeout(passou, ESPERA_DO_ENVIO_MS))]);
+  const antes = (await lerSituacaoConexao()).destino ?? ler<string | null>(DESTINO, null);
+  await semEnviar(() =>
+    semAcertar(async () => {
+      await chamar<void>("ligar_ao_banco", { pedido });
+      const { destino } = await lerSituacaoConexao();
+      // Senha nova no mesmo banco: as notas e os ajustes continuam sendo os mesmos.
+      if (antes !== null && destino === antes) return;
+      soltarDasNotas();
+      esquecerAjustes();
+    }),
+  );
 }
 
 export function levarParaNuvem(endereco: string): Promise<ResumoNuvem> {

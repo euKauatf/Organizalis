@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef } from "react";
 
+const INSISTIR_MS = 20_000;
+
 export function useGravacaoAdiada<T>(gravar: (valor: T, aoSair: boolean) => Promise<void>, espera = 700) {
   const gravarRef = useRef(gravar);
   const pendente = useRef<{ valor: T; timer?: ReturnType<typeof setTimeout> } | null>(null);
@@ -37,6 +39,18 @@ export function useGravacaoAdiada<T>(gravar: (valor: T, aoSair: boolean) => Prom
       window.removeEventListener("pagehide", aoFechar);
       document.removeEventListener("visibilitychange", aoEsconder);
       gravarJa(false);
+    };
+  }, [gravarJa]);
+
+  useEffect(() => {
+    const insistir = () => {
+      if (pendente.current && !pendente.current.timer) gravarJa();
+    };
+    const relogio = setInterval(insistir, INSISTIR_MS);
+    window.addEventListener("online", insistir);
+    return () => {
+      clearInterval(relogio);
+      window.removeEventListener("online", insistir);
     };
   }, [gravarJa]);
 

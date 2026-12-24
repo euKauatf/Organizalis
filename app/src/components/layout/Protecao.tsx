@@ -1,6 +1,7 @@
 import { Component, type ReactNode } from "react";
 import { RotateCw, TriangleAlert } from "lucide-react";
 import { Botao } from "../ui";
+import { NO_SITE } from "../../lib/conta";
 
 const FALHA_AO_BAIXAR = /dynamically imported module|importing a module script|unable to preload/i;
 
@@ -38,7 +39,9 @@ export class Protecao extends Component<Props, Estado> {
         ? "O Organizalis parou de funcionar"
         : "Esta página parou de funcionar";
     const texto = naoBaixou
-      ? "Uma parte do app não carregou. Confira se o servidor está ligado e recarregue."
+      ? NO_SITE
+        ? "Uma parte do app não carregou. Confira a internet e recarregue."
+        : "Uma parte do app não carregou. Confira se o servidor está ligado e recarregue."
       : telaInteira
         ? "O que já estava salvo continua guardado. Recarregue para voltar."
         : "O resto do app continua funcionando, e o que já estava salvo continua guardado.";

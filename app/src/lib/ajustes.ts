@@ -1,4 +1,5 @@
 import { CHAVE_NOTAS, NOTAS_PADRAO, notaVazia, type EstadoNotas, type NotaRapida } from "../components/notas-rapidas/notas";
+import { rascunhosComTexto } from "./rascunhos";
 import { gravarTextos, ler, lerTextos, type TextoSalvo } from "./armazenamento";
 import { atalhoReservado, atalhoValido } from "./atalhos";
 import { MODO_FINANCAS_CHAVE, type ModoFinancas } from "./financas";
@@ -110,10 +111,6 @@ function prefsAgendaDaqui(): PrefsAgenda {
   return normalizarPrefsAgenda(ler<PrefsAgenda>(PREFS_AGENDA_CHAVE, PREFS_AGENDA_PADRAO));
 }
 
-export function rascunhosComTexto(): NotaRapida[] {
-  return ler<EstadoNotas>(CHAVE_NOTAS, NOTAS_PADRAO).notas.filter((n) => !notaVazia(n));
-}
-
 function blocosDaqui(): CaixaLayout[] {
   return normalizarLayout(ler<unknown>(LAYOUT_CHAVE, CAIXAS_PADRAO));
 }
@@ -131,14 +128,41 @@ async function trocarFotos(
   return { blocos: novos, verso: { ...verso, imagem: verso.imagem && (await trocar(verso.imagem)) } };
 }
 
-export async function montarArquivoAjustes(comRascunhos: boolean): Promise<AjustesMontados> {
+/** Põe as fotos dentro do arquivo. Em `semFoto`, quantas não deram para ler. */
+async function embutirFotos(blocos: CaixaLayout[], verso: Verso, semDados: (src: string) => string | null) {
   let semFoto = 0;
-  const { blocos, verso } = await trocarFotos(blocosDaqui(), ler<Verso>(VERSO_CHAVE, VERSO_PADRAO), async (src) => {
+  const comFotos = await trocarFotos(blocos, verso, async (src) => {
     if (!ehFotoGuardada(src)) return src;
     const dados = await fotoComoDados(src);
     if (!dados) semFoto += 1;
-    return dados;
+    return dados ?? semDados(src);
   });
+  return { ...comFotos, semFoto };
+}
+
+/** Cópia dos ajustes que estão no banco, antes de trocá-los. Foto que não abriu fica só com o caminho. */
+export async function copiarComFotos(campos: Record<string, unknown>): Promise<AjustesMontados> {
+  const blocos = Array.isArray(campos.blocos) ? (campos.blocos as CaixaLayout[]) : [];
+  const verso = ehObjeto(campos.verso) ? { ...VERSO_PADRAO, ...campos.verso } : VERSO_PADRAO;
+  const prontos = await embutirFotos(blocos, verso, (src) => src);
+  const texto = JSON.stringify(
+    {
+      ...campos,
+      ...(campos.blocos !== undefined && { blocos: prontos.blocos }),
+      ...(campos.verso !== undefined && { verso: prontos.verso }),
+    },
+    null,
+    2,
+  );
+  return { texto, semFoto: prontos.semFoto };
+}
+
+export async function montarArquivoAjustes(comRascunhos: boolean): Promise<AjustesMontados> {
+  const { blocos, verso, semFoto } = await embutirFotos(
+    blocosDaqui(),
+    ler<Verso>(VERSO_CHAVE, VERSO_PADRAO),
+    () => null,
+  );
   const texto = JSON.stringify(
     {
       organizalis: "ajustes",

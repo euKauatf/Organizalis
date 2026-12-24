@@ -21,6 +21,8 @@ import { ESTUDOS_ATIVO } from "../../lib/areas";
 import { MENU_RECOLHIDO_CHAVE, PREFS_CHAVE, PREFS_PADRAO, posicaoMenu, type Prefs } from "../../lib/prefs";
 import { Simbolo } from "../brand/Simbolo";
 import { AvisoAppAntigo } from "./AvisoAppAntigo";
+import { AvisoVersaoNova } from "./AvisoVersaoNova";
+import { Sincronia } from "./Sincronia";
 import { Protecao } from "./Protecao";
 import { BotaoNotas } from "../notas-rapidas/BotaoNotas";
 import { NotasRapidas } from "../notas-rapidas/NotasRapidas";
@@ -242,6 +244,7 @@ export function AppShell() {
       >
         <div className={`mx-auto ${foco ? "max-w-[1400px]" : "max-w-6xl"}`}>
           <AvisoAppAntigo />
+          <AvisoVersaoNova />
           <Protecao local={pathname}>
             <div key={pathname.split("/")[1]} className="anim-pagina">
               <Outlet />
@@ -272,6 +275,7 @@ export function AppShell() {
       </nav>
 
       <NotasRapidas flutuante={foco} />
+      <Sincronia />
     </div>
   );
 }

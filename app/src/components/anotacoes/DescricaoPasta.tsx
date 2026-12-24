@@ -13,6 +13,7 @@ export function DescricaoPasta({ pasta, aoSeparar }: { pasta: ItemAnotacao; aoSe
       <EditorEmbutido
         conteudo={pasta.conteudo ?? ""}
         versao={pasta.versao}
+        leitura={pasta}
         acompanhar={acompanhar}
         rotulo={`Texto da pasta ${pasta.titulo}`}
         className="editor-pasta"

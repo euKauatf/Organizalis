@@ -93,9 +93,14 @@ export function EditorNota({
         <EditorContent editor={editor} className="editor-anotacao editor-nota" />
       </div>
       <p className="shrink-0 border-t border-line/60 px-3 py-1.5 text-micro text-ink-2">
-        {rico.enviandoImagens > 0
-          ? "Enviando imagem…"
-          : "Fica guardada aqui até você salvar. Ctrl+S salva, / insere blocos."}
+        {rico.enviandoImagens > 0 ? (
+          "Enviando imagem…"
+        ) : (
+          <>
+            Fica guardada aqui até você salvar.
+            <span className="pointer-coarse:hidden"> Ctrl+S salva, / insere blocos.</span>
+          </>
+        )}
       </p>
       {rico.elementos}
     </div>

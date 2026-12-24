@@ -17,6 +17,8 @@ import {
   RotateCcw,
   Sun,
   SwatchBook,
+  UserRound,
+  Users,
   Wallet,
 } from "lucide-react";
 import { Botao, CabecalhoPagina, Confirmar, Seletor } from "../components/ui";
@@ -24,10 +26,14 @@ import { useToast } from "../components/ui/Toast";
 import { EditorVerso } from "../components/configuracoes/EditorVerso";
 import { LinhaAjustes } from "../components/configuracoes/LinhaAjustes";
 import { LinhaBackup } from "../components/configuracoes/LinhaBackup";
+import { LinhaInstalar } from "../components/configuracoes/LinhaInstalar";
+import { LinhaOndeFicam } from "../components/configuracoes/LinhaOndeFicam";
 import { LinhaConexao } from "../components/configuracoes/LinhaConexao";
 import { Interruptor, Linha, Secao, Tecla } from "../components/configuracoes/Pecas";
 import { GravarAtalho } from "../components/configuracoes/GravarAtalho";
 import { SecaoApp } from "../components/configuracoes/SecaoApp";
+import { SecaoConta } from "../components/configuracoes/SecaoConta";
+import { SecaoPessoas } from "../components/configuracoes/SecaoPessoas";
 import { SecaoTemas } from "../components/configuracoes/SecaoTemas";
 import { definirAtalhoGlobal, estaNoDesktop } from "../components/notas-rapidas/desktop";
 import { useSalvo } from "../lib/armazenamento";
@@ -49,15 +55,22 @@ import { CAIXAS_PADRAO, LAYOUT_CHAVE, type CaixaLayout } from "../lib/layout";
 import { ORIENTACAO_VERSO_CHAVE, type OrientacaoVerso } from "../lib/verso";
 import { MODO_FINANCAS_CHAVE, type ModoFinancas } from "../lib/financas";
 import { COMECOS_SEMANA, usePrefsAgenda, VISOES_AGENDA } from "../lib/prefsAgenda";
-import { INSTALADO, mensagemDeErro } from "../lib/api";
+import { mensagemDeErro } from "../lib/api";
+import { contaAberta, NO_SITE } from "../lib/conta";
+
+const ATALHOS_ID = "atalhos";
+// Em tela de toque não há teclado para eles.
+const SO_COM_TECLADO = "pointer-coarse:hidden";
 
 const SECOES = [
+  ...(NO_SITE ? [{ id: "conta", rotulo: "Conta", icone: UserRound }] : []),
+  ...(contaAberta?.dono ? [{ id: "pessoas", rotulo: "Pessoas", icone: Users }] : []),
   { id: "aparencia", rotulo: "Aparência", icone: Palette },
   { id: "temas", rotulo: "Temas", icone: SwatchBook },
   { id: "tela-inicial", rotulo: "Tela inicial", icone: House },
   { id: "agenda", rotulo: "Agenda", icone: CalendarDays },
   { id: "financas", rotulo: "Finanças", icone: Wallet },
-  { id: "atalhos", rotulo: "Atalhos", icone: Keyboard },
+  { id: ATALHOS_ID, rotulo: "Atalhos", icone: Keyboard },
   ...(estaNoDesktop() ? [{ id: "aplicativo", rotulo: "Aplicativo", icone: Laptop }] : []),
   { id: "dados", rotulo: "Dados", icone: Database },
 ];
@@ -178,6 +191,8 @@ export function Configuracoes() {
                   irPara(id);
                 }}
                 className={`flex min-h-10 shrink-0 items-center gap-2.5 rounded-xl px-3 text-sm font-medium whitespace-nowrap transition-colors ${
+                  id === ATALHOS_ID ? SO_COM_TECLADO : ""
+                } ${
                   atual
                     ? "bg-surface-2 text-ink"
                     : "text-ink-2 hover:bg-surface-2 hover:text-ink max-lg:border max-lg:border-line"
@@ -191,6 +206,19 @@ export function Configuracoes() {
         </nav>
 
         <div className="min-w-0 max-w-3xl space-y-12">
+          {NO_SITE && (
+            <Secao id="conta" titulo="Conta">
+              <SecaoConta />
+              <LinhaInstalar />
+            </Secao>
+          )}
+
+          {contaAberta?.dono && (
+            <Secao id="pessoas" titulo="Pessoas" descricao="No app, cada pessoa vê só os próprios dados.">
+              <SecaoPessoas />
+            </Secao>
+          )}
+
           <Secao id="aparencia" titulo="Aparência">
             <Linha rotulo="Tema">
               <Seletor
@@ -381,10 +409,19 @@ export function Configuracoes() {
             </Linha>
           </Secao>
 
-          <Secao id="atalhos" titulo="Atalhos" descricao="O atalho das notas rápidas pode ser trocado. Os outros são fixos.">
+          <Secao
+            id={ATALHOS_ID}
+            titulo="Atalhos"
+            descricao="O atalho das notas rápidas pode ser trocado. Os outros são fixos."
+            className={SO_COM_TECLADO}
+          >
             <Linha
               rotulo="Abrir ou fechar as notas rápidas"
-              dica="Funciona em qualquer tela. No app desktop, funciona até com o Organizalis em segundo plano."
+              dica={
+                NO_SITE
+                  ? "Funciona em qualquer tela."
+                  : "Funciona em qualquer tela. No app desktop, funciona até com o Organizalis em segundo plano."
+              }
             >
               <GravarAtalho
                 rotulo="Atalho das notas rápidas"
@@ -420,26 +457,9 @@ export function Configuracoes() {
 
           <Secao id="dados" titulo="Dados">
             <LinhaConexao />
-            <LinhaBackup />
+            {!NO_SITE && <LinhaBackup />}
             <LinhaAjustes />
-            {INSTALADO ? (
-              <Linha
-                rotulo="Neste computador"
-                dica="Tema, cores, blocos e verso da tela inicial, opções da Agenda, modo das Finanças e rascunhos das notas rápidas. Somem se você desinstalar o app e marcar a opção de apagar os dados dele."
-              />
-            ) : (
-              <>
-                <Linha
-                  rotulo="Neste navegador"
-                  dica="Tema, cores, blocos e verso da tela inicial, opções da Agenda, modo das Finanças e rascunhos das notas rápidas. Limpar os dados do navegador apaga tudo isso."
-                />
-                <Linha rotulo="No app desktop" dica="O app guarda os próprios ajustes, separados dos do navegador." />
-              </>
-            )}
-            <Linha
-              rotulo="No banco de dados"
-              dica={`Compromissos, anotações, finanças e fotos da tela inicial. ${INSTALADO ? "Desinstalar o app não os apaga." : "Não dependem do navegador."}`}
-            />
+            <LinhaOndeFicam />
           </Secao>
         </div>
       </div>

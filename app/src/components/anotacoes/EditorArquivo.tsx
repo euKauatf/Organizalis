@@ -9,21 +9,24 @@ import { BarraFerramentas } from "./BarraFerramentas";
 import { SeletorAparencia } from "./SeletorAparencia";
 import { criarCaneta, type Gravacao } from "./caneta";
 import { quandoEditou } from "./datas";
-import { useAvisosDaNota } from "./useAvisosDaNota";
+import { useAvisosDaNota, vaiDepois } from "./useAvisosDaNota";
 import { useEditorRico } from "./useEditorRico";
 import { mensagemDeErro } from "../../lib/api";
 import { definirModoFoco, useModoFoco } from "../../lib/foco";
 import type { CaminhoAnotacao, ItemAnotacao } from "../../lib/types";
 
 const TITULO_NOVO = "Sem título";
+const INSISTIR_MS = 20_000;
+const INSISTIR_COM_ERRO_MS = 60_000;
 
-type Estado = "aberto" | "salvo" | "pendente" | "salvando" | "erro";
+type Estado = "aberto" | "salvo" | "pendente" | "salvando" | "guardado" | "erro";
 
 const TEXTO_ESTADO: Record<Estado, string> = {
   aberto: "",
   salvo: "Salvo",
   pendente: "Editando…",
   salvando: "Salvando…",
+  guardado: "Sem conexão. Guardado neste aparelho",
   erro: "Não consegui salvar. Tentar de novo",
 };
 
@@ -63,7 +66,7 @@ export function EditorArquivo({
 
   const { avisarLixeira, avisarPerda } = useAvisosDaNota(caneta, avisarCopia);
 
-  const gravar = async (html: string, aoSair = false): Promise<Gravacao | null | false> => {
+  const gravar = async (html: string, aoSair = false, insistindo = false): Promise<Gravacao | null | false> => {
     clearTimeout(temporizador.current);
     alterado.current = false;
     setEstado("salvando");
@@ -84,12 +87,14 @@ export function EditorArquivo({
     } catch (erro) {
       if (caneta.vez() !== vez) return null;
       if (!naTela.current) {
-        avisarPerda({ conteudo: html });
+        avisarPerda({ conteudo: html }, erro);
         return false;
       }
       alterado.current = true;
-      setEstado("erro");
-      toast(mensagemDeErro(erro), "erro");
+      const guardado = vaiDepois(erro, caneta);
+      setEstado(guardado ? "guardado" : "erro");
+      if (guardado) return null;
+      if (!insistindo) toast(mensagemDeErro(erro), "erro");
       return false;
     }
   };
@@ -101,6 +106,7 @@ export function EditorArquivo({
   const rico = useEditorRico({
     conteudo: item.conteudo ?? "",
     versao: item.versao,
+    leitura: item,
     acompanhar: (versao) => {
       if (alterado.current || !caneta.acompanhar(versao)) return false;
       if (titulo.trim() === tituloSalvo.current) setTitulo(item.titulo);
@@ -121,6 +127,19 @@ export function EditorArquivo({
     if (editor && (alterado.current || estado === "erro")) gravar(editor.getHTML());
   };
 
+  useEffect(() => {
+    if ((estado !== "guardado" && estado !== "erro") || !editor) return;
+    const insistir = () => {
+      if (alterado.current) gravarRef.current(editor.getHTML(), false, true);
+    };
+    const relogio = setInterval(insistir, estado === "erro" ? INSISTIR_COM_ERRO_MS : INSISTIR_MS);
+    window.addEventListener("online", insistir);
+    return () => {
+      clearInterval(relogio);
+      window.removeEventListener("online", insistir);
+    };
+  }, [estado, editor]);
+
   const salvarCampos = async (campos: { titulo?: string; emoji?: string; cor?: string }) => {
     try {
       await caneta.gravar(campos);
@@ -134,7 +153,7 @@ export function EditorArquivo({
   useEffect(() => {
     const aoSair = (evento: BeforeUnloadEvent) => {
       if (!alterado.current) return;
-      evento.preventDefault();
+      if (estado !== "guardado") evento.preventDefault();
       if (editor) gravar(editor.getHTML(), true);
     };
     const aoFechar = () => {
@@ -315,7 +334,8 @@ export function EditorArquivo({
       </article>
 
       <p className="mt-3 text-center text-xs text-ink-3">
-        Digite / para inserir blocos. Cole ou arraste imagens direto na página. Ctrl+S salva na hora.
+        Digite / para inserir blocos.
+        <span className="pointer-coarse:hidden"> Cole ou arraste imagens direto na página. Ctrl+S salva na hora.</span>
       </p>
 
       {rico.elementos}

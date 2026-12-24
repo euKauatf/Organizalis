@@ -8,6 +8,7 @@ Rodar tudo a partir de `app\`:
 
 - `npm run dev`: servidor de desenvolvimento em `http://localhost:5173`.
 - `npm run build`: checagem de tipos (`tsc -b`) e build de produção. Use antes de dar uma tarefa por pronta.
+- `npm run build:site`: as páginas do servidor com contas, em `dist-site/`. É o mesmo front com `VITE_SITE=1` (`.env.site`), mais o service worker montado por `site/montar.mjs`. A versão dele inclui `../servidor/src/site.rs`, para uma CSP nova chegar a quem já tem o site guardado.
 - `npm run lint`: ESLint.
 
 ## Estrutura
@@ -21,6 +22,9 @@ Rodar tudo a partir de `app\`:
   - `api.ts`: único cliente HTTP. Use `api<T>(caminho, { method, body })` para chamar o backend, e não `fetch` direto.
   - `types.ts`: interfaces dos dados que vêm da API. Mantenha-as alinhadas com os modelos Pydantic do backend.
   - `hooks.ts`, `armazenamento.ts`, `prefs.ts`, `format.ts`, `layout.ts`, `agenda.ts`, `verso.ts`, `imagem.ts`, `fotos.ts`, `fotosDaHome.ts`: utilitários de cada área.
+  - `conta.ts` (`NO_SITE`, conta aberta, prefixo das chaves), `sessao.ts` (entrar, sair e limpar o aparelho), `sincronia.ts` (ajustes entre o aparelho e o banco), `instalacao.ts` (service worker, versão nova, tela inicial). As telas de login ficam em `src/components/conta/`, `src/pages/Convite.tsx` e `src/pages/Redefinir.tsx`.
+  - Nada de `localStorage` direto: use `useSalvo`, `ler`, `gravar` ou `guardarNoAparelho`, de `armazenamento.ts`. As exceções são `public/tema.js`, `conta.ts` e `sessao.ts`.
+  - O que só existe no aparelho e se perde ao sair precisa entrar em `soNesteAparelho` (`sessao.ts`) e em `descreverPerda` (`components/conta/perda.ts`).
 
 ## Referências visuais
 
