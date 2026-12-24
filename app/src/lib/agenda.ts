@@ -5,7 +5,7 @@ import type { Categoria, CorCategoria, Frequencia, RepeticaoPedida, SeriePrevist
 import type { DadosTarefa } from "../components/TarefaForm";
 import { useToast } from "../components/ui/Toast";
 import { dataCurta, inicioDoDia, isoDia, lerData, relativo, somarDias } from "./format";
-import { DIAS_UTEIS, levaOsProximos, mudancaDaRepeticao, primeiroDia, repetir } from "./repeticao";
+import { DIAS_UTEIS, levaOsProximos, mudancaDaRepeticao, primeiroDia, quaseTodoDia, repetir } from "./repeticao";
 
 const EVENTO_AGENDA = "organizalis:agenda";
 const EVENTO_SERIES = "organizalis:series";
@@ -85,6 +85,32 @@ export function usePrevistas(de: string, ate: string, hoje: string) {
     return () => window.removeEventListener(EVENTO_SERIES, recarregar);
   }, [recarregar]);
   return { previstas: dados.flatMap(deSeriePrevista), pronto, erro, recarregar };
+}
+
+export interface LinhaDaLista {
+  tarefa: Tarefa;
+  /** Quantas repetições seguintes a linha representa, e a data da última. */
+  mais: number;
+  ate?: string;
+}
+
+/** O que se repete quase todo dia vira uma linha só, para não tomar a lista inteira. */
+export function emLinhas(tarefas: Tarefa[]): LinhaDaLista[] {
+  const juntas = new Map<number, LinhaDaLista>();
+  const linhas: LinhaDaLista[] = [];
+  for (const tarefa of tarefas) {
+    const serie = ehPrevista(tarefa) && tarefa.repeticao && quaseTodoDia(tarefa.repeticao) ? tarefa.serie_id : null;
+    const junta = serie === null ? undefined : juntas.get(serie);
+    if (junta) {
+      junta.mais++;
+      junta.ate = tarefa.data_tarefa;
+      continue;
+    }
+    const linha = { tarefa, mais: 0 };
+    if (serie !== null) juntas.set(serie, linha);
+    linhas.push(linha);
+  }
+  return linhas;
 }
 
 /** Só o que mudou no formulário, para "este e os próximos" não levar o que era só deste. */

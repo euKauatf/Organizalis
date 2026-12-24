@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
-import { ChevronLeft, ChevronRight, Plus, CalendarCheck2, Search, X, CalendarClock, Repeat, Tag } from "lucide-react";
+import { ChevronLeft, ChevronRight, Plus, CalendarCheck2, Search, X, CalendarClock, Tag } from "lucide-react";
 import {
   CabecalhoPagina,
   Painel,
@@ -22,10 +22,12 @@ import { CalendarioSemana } from "../components/agenda/CalendarioSemana";
 import { AdicaoRapida } from "../components/agenda/AdicaoRapida";
 import { ApagarCompromisso } from "../components/agenda/ApagarCompromisso";
 import { GerenciarCategorias } from "../components/agenda/GerenciarCategorias";
+import { PrevistaComData, PrevistaItem } from "../components/agenda/PrevistaItem";
 import {
   alteradosDepois,
   CORES_CATEGORIA,
   ehPrevista,
+  emLinhas,
   mesmaOcorrencia,
   naOrdemDoDia,
   normalizarBusca,
@@ -33,6 +35,7 @@ import {
   useAgenda,
   useCategorias,
   usePrevistas,
+  type LinhaDaLista,
 } from "../lib/agenda";
 import { useAgora } from "../lib/hooks";
 import { capitalizar, inicioDoDia, isoDia, lerData, mesmoDia, MESES, somarDias } from "../lib/format";
@@ -135,10 +138,11 @@ export function Agenda() {
   // se a categoria filtrada for apagada, volta para "Todas"
   const filtroCatValido = filtroCat !== null && catPorId.has(filtroCat) ? filtroCat : null;
   const [gerenciarCats, setGerenciarCats] = useState(false);
-
-  // O filtro de categoria vale para o calendário e as listas; a busca procura em tudo.
-  const tarefasBase =
-    filtroCatValido === null ? agenda.tarefas : agenda.tarefas.filter((t) => t.categoria_id === filtroCatValido);
+  const filtrarCat = (id: number | null) => {
+    setFiltroCat(id);
+    setPagAtrasadas(1);
+    setPagProximas(1);
+  };
 
   // Repetições previstas: a grade do mês visível, e o dia selecionado quando ele está perto dela
   const inicioGrade = inicioDaSemana(mesVisivel, comecoSemana);
@@ -151,18 +155,28 @@ export function Agenda() {
     isoHoje,
   );
   // uma previsão que acabou de entrar na agenda não aparece duas vezes
-  const previstasTodas = repeticoes.previstas.filter((p) => !agenda.tarefas.some((t) => mesmaOcorrencia(t, p)));
-  const previstas = agruparPorDia(
-    filtroCatValido === null ? previstasTodas : previstasTodas.filter((p) => p.categoria_id === filtroCatValido),
-  );
+  const foraDaAgenda = (p: Tarefa) => !agenda.tarefas.some((t) => mesmaOcorrencia(t, p));
+  // O filtro de categoria vale para o calendário e as listas; a busca procura em tudo.
+  const noFiltro = (t: Tarefa) => filtroCatValido === null || t.categoria_id === filtroCatValido;
+  const previstasTodas = repeticoes.previstas.filter(foraDaAgenda);
+  const previstas = agruparPorDia(previstasTodas.filter(noFiltro));
+
+  // as listas e a busca não dependem do mês aberto no calendário
+  const em30 = somarDias(hoje, 30);
+  const repeticoesEm30 = usePrevistas(isoHoje, isoDia(em30), isoHoje);
+  const previstasEm30 = repeticoesEm30.previstas.filter(foraDaAgenda);
+  const tarefasBase = agenda.tarefas.filter(noFiltro);
   const porDia = agruparPorDia(tarefasBase);
+
+  const acharPrevista = (id: number) =>
+    previstasTodas.find((t) => t.id === id) ?? previstasEm30.find((t) => t.id === id);
 
   // lê da lista atual para o card refletir "concluir" e "reagendar" sem precisar reabrir
   const achar = (alvo: Tarefa | null) =>
     alvo &&
     (agenda.tarefas.find((t) => t.id === alvo.id) ??
       agenda.tarefas.find((t) => mesmaOcorrencia(t, alvo)) ??
-      previstasTodas.find((t) => t.id === alvo.id) ??
+      acharPrevista(alvo.id) ??
       null);
   const detalheAtual = achar(detalhe);
 
@@ -193,7 +207,7 @@ export function Agenda() {
   };
 
   const soltarNoDia = (id: number, dia: string) => {
-    const t = agenda.tarefas.find((x) => x.id === id) ?? previstasTodas.find((x) => x.id === id);
+    const t = agenda.tarefas.find((x) => x.id === id) ?? acharPrevista(id);
     if (t) agenda.mover(t, dia);
   };
 
@@ -215,7 +229,7 @@ export function Agenda() {
         ? "Há 1 compromisso fora desse filtro."
         : `Há ${deOutras} compromissos fora desse filtro.`;
 
-  const semRepeticoes = !!repeticoes.erro;
+  const semRepeticoes = !!(repeticoes.erro || repeticoesEm30.erro);
   const semCategorias = !!categorias.erro;
   const faltando =
     semRepeticoes && semCategorias
@@ -227,7 +241,8 @@ export function Agenda() {
           : null;
   const tentarDeNovo = () => {
     if (agenda.erro) agenda.recarregar();
-    if (semRepeticoes) repeticoes.recarregar();
+    if (repeticoes.erro) repeticoes.recarregar();
+    if (repeticoesEm30.erro) repeticoesEm30.recarregar();
     if (semCategorias) categorias.recarregar();
   };
 
@@ -236,8 +251,8 @@ export function Agenda() {
   const atrasadas = pendentes
     .filter((t) => lerData(t.data_tarefa) < hoje)
     .sort(porDataEHorario);
-  const em30 = somarDias(hoje, 30);
-  const proximas = pendentes
+  const prontasProximas = agenda.pronto && (repeticoesEm30.pronto || !!repeticoesEm30.erro);
+  const proximas = [...pendentes, ...previstasEm30.filter(noFiltro)]
     .filter((t) => {
       const d = lerData(t.data_tarefa);
       return d > hoje && d <= em30;
@@ -250,16 +265,20 @@ export function Agenda() {
       ? atrasadas
       : atrasadas.filter((t) => lerData(t.data_tarefa) >= somarDias(hoje, -diasAtraso));
   const pagA = fatiar(atrasadasFiltradas, pagAtrasadas, POR_PAGINA);
-  const pagP = fatiar(proximas, pagProximas, POR_PAGINA);
+  const pagP = fatiar(emLinhas(proximas), pagProximas, POR_PAGINA);
 
-  // Busca (ignora maiúsculas e acentos, procura no título e nos detalhes)
+  // Busca (ignora maiúsculas e acentos, procura no título e nos detalhes): de hoje em diante, depois o que passou
   const termo = normalizarBusca(busca.trim());
   const resultados = termo
-    ? agenda.tarefas
+    ? [...agenda.tarefas, ...previstasEm30]
         .filter((t) => normalizarBusca(`${t.titulo} ${t.descricao ?? ""}`).includes(termo))
-        .sort((a, b) => b.data_tarefa.localeCompare(a.data_tarefa))
+        .sort((a, b) => {
+          const passou = [a, b].map((t) => t.data_tarefa.slice(0, 10) < isoHoje);
+          if (passou[0] !== passou[1]) return passou[0] ? 1 : -1;
+          return passou[0] ? porDataEHorario(b, a) : porDataEHorario(a, b);
+        })
     : [];
-  const pagB = fatiar(resultados, pagBusca, POR_PAGINA_BUSCA);
+  const pagB = fatiar(emLinhas(resultados), pagBusca, POR_PAGINA_BUSCA);
 
   // Atalhos de teclado. Sem lista de dependências: o efeito sempre enxerga o estado atual.
   useEffect(() => {
@@ -293,6 +312,13 @@ export function Agenda() {
     aoVerDetalhes: setDetalhe,
     arrastavel: true,
   };
+
+  const linhaComData = ({ tarefa: t, mais, ate }: LinhaDaLista) =>
+    ehPrevista(t) ? (
+      <PrevistaComData key={t.id} tarefa={t} aoAbrir={setDetalhe} mais={mais} ate={ate} categoria={catDe(t)} />
+    ) : (
+      <TarefaItem key={`${isoHoje}-${t.id}`} tarefa={t} mostrarData {...itemProps} categoria={catDe(t)} />
+    );
 
   return (
     <>
@@ -344,7 +370,7 @@ export function Agenda() {
       {(agenda.erro || faltando) && (
         <div className="mb-6">
           <AvisoErro
-            texto={agenda.erro ?? `Não consegui carregar ${faltando}. O calendário pode estar incompleto.`}
+            texto={agenda.erro ?? `Não consegui carregar ${faltando}. A Agenda pode estar incompleta.`}
             aoTentar={tentarDeNovo}
           />
         </div>
@@ -361,11 +387,7 @@ export function Agenda() {
           {resultados.length === 0 ? (
             <p className="text-sm text-ink-3 mt-3">Nenhum compromisso com esse texto.</p>
           ) : (
-            <ul className="divide-y divide-line mt-2">
-              {pagB.itens.map((t) => (
-                <TarefaItem key={`${isoHoje}-${t.id}`} tarefa={t} mostrarData {...itemProps} categoria={catDe(t)} />
-              ))}
-            </ul>
+            <ul className="divide-y divide-line mt-2">{pagB.itens.map(linhaComData)}</ul>
           )}
           <Paginacao pagina={pagB.atual} total={pagB.total} aoMudar={setPagBusca} />
         </Painel>
@@ -413,7 +435,7 @@ export function Agenda() {
                   type="button"
                   role="radio"
                   aria-checked={filtroCatValido === null}
-                  onClick={() => setFiltroCat(null)}
+                  onClick={() => filtrarCat(null)}
                   className={pilulaFiltro(filtroCatValido === null)}
                 >
                   Todas
@@ -424,7 +446,7 @@ export function Agenda() {
                     type="button"
                     role="radio"
                     aria-checked={filtroCatValido === c.id}
-                    onClick={() => setFiltroCat(filtroCatValido === c.id ? null : c.id)}
+                    onClick={() => filtrarCat(filtroCatValido === c.id ? null : c.id)}
                     className={pilulaFiltro(filtroCatValido === c.id)}
                   >
                     <span className="h-2 w-2 rounded-full" style={{ backgroundColor: CORES_CATEGORIA[c.cor].hex }} />
@@ -526,17 +548,7 @@ export function Agenda() {
             <ul className="divide-y divide-line mt-3">
               {itensDoDia.map((t) =>
                 ehPrevista(t) ? (
-                  <li key={t.id} className="py-2">
-                    <button
-                      type="button"
-                      onClick={() => setDetalhe(t)}
-                      className="flex min-h-10 w-full items-center gap-2 rounded-lg border border-dashed border-line px-2.5 py-1.5 text-left text-sm text-ink-2 hover:bg-surface-2 md:min-h-0"
-                    >
-                      <Repeat size={14} className="shrink-0 text-ink-3" />
-                      {t.hora_inicio && <span className="tabular font-semibold">{t.hora_inicio.slice(0, 5)}</span>}
-                      <span className="truncate">{t.titulo}</span>
-                    </button>
-                  </li>
+                  <PrevistaItem key={t.id} tarefa={t} aoAbrir={setDetalhe} />
                 ) : (
                   <TarefaItem key={`${isoHoje}-${t.id}`} tarefa={t} {...itemProps} categoria={catDe(t)} />
                 ),
@@ -607,10 +619,10 @@ export function Agenda() {
           <h2 className="section-title">
             Próximos 30 dias{" "}
             <span className="ml-1 rounded-full bg-surface-2 px-2 py-0.5 text-xs font-semibold tabular align-middle text-ink-3">
-              {agenda.pronto ? proximas.length : "–"}
+              {prontasProximas ? proximas.length : "–"}
             </span>
           </h2>
-          {!agenda.pronto ? (
+          {!prontasProximas ? (
             <MoldeLinhas quantas={3} parado={!!agenda.erro} />
           ) : proximas.length === 0 ? (
             <p className="text-sm text-ink-3 mt-3">
@@ -619,11 +631,7 @@ export function Agenda() {
                 : "Nada marcado nos próximos 30 dias."}
             </p>
           ) : (
-            <ul className="divide-y divide-line mt-2">
-              {pagP.itens.map((t) => (
-                <TarefaItem key={`${isoHoje}-${t.id}`} tarefa={t} mostrarData {...itemProps} categoria={catDe(t)} />
-              ))}
-            </ul>
+            <ul className="divide-y divide-line mt-2">{pagP.itens.map(linhaComData)}</ul>
           )}
           <Paginacao pagina={pagP.atual} total={pagP.total} aoMudar={setPagProximas} />
         </Painel>

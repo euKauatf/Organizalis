@@ -35,6 +35,10 @@ function ehDiasUteis(r: RepeticaoPedida): boolean {
   return r.frequencia === "semanal" && mesmosDias(r.dias_semana, DIAS_UTEIS);
 }
 
+export function quaseTodoDia(r: RepeticaoPedida): boolean {
+  return r.intervalo === 1 && (r.frequencia === "diaria" || r.dias_semana.length >= 5);
+}
+
 export function modoDe(r: RepeticaoPedida): ModoRepeticao {
   if (r.intervalo !== 1 || r.fim !== null) return "personalizar";
   if (ehDiasUteis(r)) return "uteis";
