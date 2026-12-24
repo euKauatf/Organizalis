@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Check, Clock, Copy, Pencil, Repeat, Trash2 } from "lucide-react";
 import { Modal, Botao, RodapeModal } from "./ui";
 import type { Categoria, Tarefa } from "../lib/types";
@@ -5,6 +6,36 @@ import { CORES_CATEGORIA, ehPrevista, textoHorario } from "../lib/agenda";
 import { textoRepeticao } from "../lib/repeticao";
 import { useAgora } from "../lib/hooks";
 import { capitalizar, dataLonga, inicioDoDia, isoDia, lerData, relativo, somarDias } from "../lib/format";
+
+function EscolherData({ atual, aoMover }: { atual: string; aoMover: (data: string) => void }) {
+  const [data, setData] = useState(atual);
+  return (
+    <form
+      className="flex items-center gap-1.5"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (data && data !== atual) aoMover(data);
+      }}
+    >
+      <input
+        type="date"
+        required
+        min="2000-01-01"
+        max="2099-12-31"
+        aria-label="Escolher outra data"
+        title="Escolher outra data"
+        className="field !w-auto !py-1.5 text-sm"
+        value={data}
+        onChange={(e) => setData(e.target.value)}
+      />
+      {data !== atual && (
+        <Botao type="submit" tamanho="sm" className="max-md:min-h-10">
+          Mover
+        </Botao>
+      )}
+    </form>
+  );
+}
 
 export function TarefaDetalhes({
   tarefa,
@@ -106,13 +137,10 @@ export function TarefaDetalhes({
                       {a.rotulo}
                     </Botao>
                   ))}
-                <input
-                  type="date"
-                  aria-label="Escolher outra data"
-                  title="Escolher outra data"
-                  className="field !w-auto !py-1.5 text-sm"
-                  value={tarefa.data_tarefa.slice(0, 10)}
-                  onChange={(e) => e.target.value && aoMover(tarefa, e.target.value)}
+                <EscolherData
+                  key={`${tarefa.id} ${tarefa.data_tarefa}`}
+                  atual={tarefa.data_tarefa.slice(0, 10)}
+                  aoMover={(data) => aoMover(tarefa, data)}
                 />
               </div>
             </div>

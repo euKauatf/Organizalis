@@ -28,6 +28,14 @@ function destino(data: string): string {
   return /^(em|há) /.test(texto) ? dataCurta(data) : texto;
 }
 
+function quando(data: string, hora?: string | null): string {
+  const ano = lerData(data).getFullYear();
+  const dia = destino(data);
+  const outroAno = dia === dataCurta(data) && ano !== new Date().getFullYear();
+  const texto = outroAno ? `${dia} ${ano}` : dia;
+  return hora ? `${texto}, às ${hora.slice(0, 5)}` : texto;
+}
+
 /** Só este compromisso, ou ele e os próximos da série. */
 export type Alcance = "este" | "proximos";
 
@@ -65,8 +73,8 @@ function deSeriePrevista(s: SeriePrevista): Tarefa[] {
 }
 
 /** Repetições entre `de` e `ate` que ainda não entraram na agenda. */
-export function usePrevistas(de: string, ate: string, hoje: string): Tarefa[] {
-  const { dados, recarregar } = useCarregar<SeriePrevista[]>(
+export function usePrevistas(de: string, ate: string, hoje: string) {
+  const { dados, pronto, erro, recarregar } = useCarregar<SeriePrevista[]>(
     () => api<SeriePrevista[]>(`/api/agenda/previstas?de=${de}&ate=${ate}`),
     [de, ate, hoje],
     [],
@@ -76,7 +84,7 @@ export function usePrevistas(de: string, ate: string, hoje: string): Tarefa[] {
     window.addEventListener(EVENTO_SERIES, recarregar);
     return () => window.removeEventListener(EVENTO_SERIES, recarregar);
   }, [recarregar]);
-  return dados.flatMap(deSeriePrevista);
+  return { previstas: dados.flatMap(deSeriePrevista), pronto, erro, recarregar };
 }
 
 /** Só o que mudou no formulário, para "este e os próximos" não levar o que era só deste. */
@@ -155,8 +163,8 @@ export function useAgenda() {
         await api(`/api/agenda/${id}`, { method: "PUT", body: corpo });
         toast(alcance === "proximos" ? "Este e os próximos foram atualizados." : "Compromisso atualizado.");
       } else {
-        await api("/api/agenda", { method: "POST", body: dados });
-        toast("Compromisso adicionado.");
+        const { data_tarefa } = await api<{ data_tarefa: string }>("/api/agenda", { method: "POST", body: dados });
+        toast(`Compromisso adicionado para ${quando(data_tarefa, dados.hora_inicio)}.`);
       }
       await recarregarTudo();
       return true;
@@ -339,6 +347,20 @@ export function porHorario(a: Tarefa, b: Tarefa): number {
   return (a.hora_inicio ?? "").localeCompare(b.hora_inicio ?? "") || a.id - b.id;
 }
 
+export function porDataEHorario(a: Tarefa, b: Tarefa): number {
+  return a.data_tarefa.localeCompare(b.data_tarefa) || porHorario(a, b);
+}
+
+/** Os concluídos por último, e o resto por horário, com as repetições previstas no meio. */
+export function naOrdemDoDia(a: Tarefa, b: Tarefa): number {
+  return (
+    Number(a.concluida) - Number(b.concluida) ||
+    (a.hora_inicio ?? "").localeCompare(b.hora_inicio ?? "") ||
+    Number(ehPrevista(a)) - Number(ehPrevista(b)) ||
+    a.id - b.id
+  );
+}
+
 /* ---------------- Arrastar compromisso para outro dia ---------------- */
 
 const TIPO_ARRASTE = "application/x-brain-tarefa";
@@ -410,6 +432,30 @@ const TODA = "tod[oa]s?\\s+(?:[oa]s\\s+)?";
 
 const HORA = "(\\d{1,2})(?::(\\d{2})|h(\\d{2})?)";
 const ATE = "\\s*(?:-|–|at[eé]\\s+[àa]s|at[eé]|[àa]s|a)\\s*";
+const ATE_AS = "\\s*(?:at[eé]\\s+)?[àa]s\\s+";
+const E_MEIA = "(\\s+e\\s+meia)?";
+const HORAS = "(?:\\s+horas?)?";
+const DA_TARDE = "\\s+da\\s+(manh[aã]|tarde|noite|madrugada)";
+const PERIODO = `(?:${DA_TARDE})?`;
+
+const MESES_RE = [
+  "jan(?:eiro)?",
+  "fev(?:ereiro)?",
+  "mar(?:[cç]o)?",
+  "abr(?:il)?",
+  "maio?",
+  "jun(?:ho)?",
+  "jul(?:ho)?",
+  "ago(?:sto)?",
+  "set(?:embro)?",
+  "out(?:ubro)?",
+  "nov(?:embro)?",
+  "dez(?:embro)?",
+];
+const DE_MES = `\\s+de\\s+(${MESES_RE.join("|")})`;
+const DIA_DO_MES = "(\\d{1,2}|1[ºo°])";
+const SEMANA_QUE_VEM = "(?:semana\\s+que\\s+vem|pr[oó]xima\\s+semana)";
+const MES_QUE_VEM = "(?:m[eê]s\\s+que\\s+vem|pr[oó]ximo\\s+m[eê]s)";
 
 // Preposição opcional antes da data: "Dentista NA sexta", "Prova EM 15/01"
 const PREP = "(?:(?:em|no|na|nesta|neste|para|pra|at[eé])\\s+)?";
@@ -417,6 +463,14 @@ const PREP = "(?:(?:em|no|na|nesta|neste|para|pra|at[eé])\\s+)?";
 function achar(texto: string, padrao: string): RegExpMatchArray | null {
   // \b do JS não entende acentos ("amanhã"), então o limite é espaço, pontuação ou fim
   return texto.match(new RegExp(`(?:^|\\s)(${PREP}${padrao})${FIM}`, "i"));
+}
+
+function antesDe(texto: string, m: RegExpMatchArray): string {
+  return texto.slice(0, (m.index ?? 0) + m[0].length - m[1].length).trimEnd();
+}
+
+function qual(padroes: string[], texto: string): number {
+  return padroes.findIndex((re) => new RegExp(`^${re}$`, "i").test(texto));
 }
 
 function trocar(texto: string, m: RegExpMatchArray, por: string): string {
@@ -430,8 +484,22 @@ function dataValida(a: number, m: number, d: number): Date | null {
 }
 
 function horaValida(h: string, min = "0"): string | null {
-  if (Number(h) > 23 || Number(min) > 59) return null;
+  if (!h || Number(h) > 23 || Number(min) > 59) return null;
   return `${h.padStart(2, "0")}:${min.padStart(2, "0")}`;
+}
+
+/** O dia e mês pedidos, no ano escrito ou na próxima vez que eles caem. */
+function proximaData(hoje: Date, dia: number, mes: number, ano?: string): Date | null {
+  if (ano) return dataValida(Number(ano) < 100 ? 2000 + Number(ano) : Number(ano), mes, dia);
+  const neste = dataValida(hoje.getFullYear(), mes, dia);
+  return neste && neste >= hoje ? neste : dataValida(hoje.getFullYear() + 1, mes, dia);
+}
+
+/** "3 da tarde" é 15. "12 da noite" fica de fora, porque pode ser de hoje ou de amanhã. */
+function horaDoPeriodo(h: string, periodo?: string): string {
+  if (!periodo || !/^(tarde|noite)$/i.test(periodo)) return h;
+  if (Number(h) === 12) return /noite/i.test(periodo) ? "" : h;
+  return Number(h) < 12 ? String(Number(h) + 12) : h;
 }
 
 const NUMEROS = ["um", "dois", "tr[eê]s", "quatro", "cinco", "seis"];
@@ -447,7 +515,7 @@ function lerDias(texto: string): number[] {
 function lerQuantos(texto: string | undefined): number {
   if (!texto || /^uma$/i.test(texto)) return 1;
   if (/^duas$/i.test(texto)) return 2;
-  return Number(texto) || NUMEROS.findIndex((re) => new RegExp(`^${re}$`, "i").test(texto)) + 1;
+  return Number(texto) || qual(NUMEROS, texto) + 1;
 }
 
 const aCada = (unidade: string) => `a\\s+cada\\s+(?:${QUANTOS}\\s+)?${unidade}`;
@@ -474,6 +542,7 @@ const REPETICOES: {
   { padrao: "(?:todo\\s+dia\\s+[uú]til|todos\\s+os\\s+dias\\s+[uú]teis)", repeticao: () => repetir("semanal", DIAS_UTEIS) },
   { padrao: `${TODA}(${LISTA_DE_DIAS})`, repeticao: (m) => repetir("semanal", lerDias(m[2])) },
   { padrao: `${TODA}${DIA_SEMANA_PLURAL}`, repeticao: () => repetir("semanal"), resto: (m) => m[2] },
+  { padrao: `todo\\s+((?:dia\\s+)?${DIA_DO_MES}${DE_MES})`, repeticao: () => repetir("anual"), resto: (m) => m[2] },
   {
     padrao: "todo\\s+(dia\\s+\\d{1,2})(?:\\s+do\\s+m[eê]s)?",
     repeticao: () => repetir("mensal"),
@@ -485,6 +554,44 @@ const REPETICOES: {
   { padrao: "(?:todo\\s+ano|todos\\s+os\\s+anos)", repeticao: () => repetir("anual") },
 ];
 
+const INTERVALOS = [
+  `(?:(?:das|de|[àa]s)\\s+)?${HORA}${ATE}${HORA}${PERIODO}`,
+  `das\\s+(\\d{1,2})()()${ATE}${HORA}${PERIODO}`,
+  `(?:(?:das|de|[àa]s)\\s+)?${HORA}${ATE_AS}(\\d{1,2})()()${HORAS}${PERIODO}`,
+  `(?:das|de)\\s+(\\d{1,2})()()${ATE_AS}(\\d{1,2})()()${HORAS}${PERIODO}`,
+];
+
+function lerIntervalo(m: RegExpMatchArray): { inicio: string; fim: string } | null {
+  const fim = horaValida(horaDoPeriodo(m[5], m[8]), m[6] || m[7] || undefined);
+  const escrito = horaValida(m[2], m[3] || m[4] || undefined);
+  if (!fim || !escrito) return null;
+  // "das 2 às 4 da tarde" é das 14 às 16, mas "das 10 às 3 da tarde" começa às 10
+  const noPeriodo = horaValida(horaDoPeriodo(m[2], m[8]), m[3] || m[4] || undefined);
+  return { inicio: noPeriodo && noPeriodo < fim ? noPeriodo : escrito, fim };
+}
+
+const HORARIOS: { padrao: string; hora: (m: RegExpMatchArray, antes: string) => string | null }[] = [
+  {
+    padrao: `(?:(?:[àa]s|a\\s+partir\\s+das)\\s+)?${HORA}${E_MEIA}${PERIODO}`,
+    hora: (m) => horaValida(horaDoPeriodo(m[2], m[6]), m[3] ?? m[4] ?? (m[5] && "30")),
+  },
+  { padrao: `(?:ao\\s+meio[-\\s]dia|meio-dia)${E_MEIA}`, hora: (m) => (m[2] ? "12:30" : "12:00") },
+  {
+    padrao: `(?:[àa]s\\s+)?(\\d{1,2})${HORAS}${E_MEIA}${DA_TARDE}`,
+    hora: (m) => horaValida(horaDoPeriodo(m[2], m[4]), m[3] && "30"),
+  },
+  { padrao: `às\\s+(\\d{1,2})${HORAS}${E_MEIA}`, hora: (m) => horaValida(m[2], m[3] && "30") },
+  // sem o acento, "as 14 pessoas" não é horário
+  { padrao: `as\\s+(\\d{1,2})(?:\\s+horas|(?=(?:\\s+e\\s+meia)?\\s*$))${E_MEIA}`, hora: (m) => horaValida(m[2], m[3] && "30") },
+  // "estudar 2 horas" e "voo de 14 horas" são duração
+  {
+    padrao: "(1[3-9]|2[0-3])\\s+horas",
+    hora: (m, antes) => (/^em\s/i.test(m[1]) || /(?:^|\s)(?:de|por|durante|cada)$/i.test(antes) ? null : horaValida(m[2])),
+  },
+];
+
+const ENDERECO = /(?:^|\s)(?:rua|r\.|avenida|av\.?|pra[cç]a)$/i;
+
 export interface TextoInterpretado {
   titulo: string;
   data: Date | null;
@@ -495,41 +602,47 @@ export interface TextoInterpretado {
 
 /**
  * Lê data, horário e repetição escritos no texto e devolve o título sem eles.
- * Datas: hoje, amanhã, depois de amanhã, dias da semana (sexta, próxima segunda),
- * próxima semana, em 3 dias, dia 25, 15/01 e 15/01/2027.
- * Horários ("HH:MM"): 14h, 14h30, 14:30, às 9h, 14h às 15h, das 14 às 15h30.
+ * Datas: hoje, amanhã, depois de amanhã, dias da semana (sexta, próxima segunda, sexta que vem),
+ * semana que vem (segunda), mês que vem (dia 1), em 3 dias, dia 25, 15/01, 15/01/2027 e 15 de março.
+ * Horários ("HH:MM"): 14h, 14h30, 14:30, às 9, 14 horas, 3 da tarde, meio-dia, 14h às 15h, das 14 às 16.
  * Repetições: todo dia, todo dia útil, toda segunda e quarta, todo dia 10, toda semana,
  * todo mês, todo ano, a cada 2 semanas. Com repetição, "até 30/06" é onde ela termina.
  */
 export function interpretarRapido(texto: string, hoje = inicioDoDia()): TextoInterpretado {
+  const proximaSegunda = somarDias(hoje, ((1 - hoje.getDay() + 7) % 7) || 7);
+  const mesQueVem = new Date(hoje.getFullYear(), hoje.getMonth() + 1, 1);
+
   const regras: { padrao: string; data: (m: RegExpMatchArray) => Date | null }[] = [
     { padrao: "depois\\s+de\\s+amanh[aã]", data: () => somarDias(hoje, 2) },
     { padrao: "amanh[aã]", data: () => somarDias(hoje, 1) },
     { padrao: "hoje", data: () => hoje },
     {
       padrao: `(?:dia\\s+)?(\\d{1,2})/(\\d{1,2})(?:/(\\d{2,4}))?${NAO_MEDIDA}`,
-      data: (m) => {
-        const d = Number(m[2]);
-        const mes = Number(m[3]) - 1;
-        if (m[4]) {
-          const a = Number(m[4]);
-          return dataValida(a < 100 ? 2000 + a : a, mes, d);
-        }
-        const neste = dataValida(hoje.getFullYear(), mes, d);
-        if (neste && neste >= hoje) return neste;
-        return dataValida(hoje.getFullYear() + 1, mes, d);
-      },
+      data: (m) => proximaData(hoje, Number(m[2]), Number(m[3]) - 1, m[4]),
+    },
+    {
+      padrao: `(?:dia\\s+)?${DIA_DO_MES}${DE_MES}(?:\\s+(?:de\\s+)?(20\\d{2}))?`,
+      data: (m) => proximaData(hoje, parseInt(m[2]), qual(MESES_RE, m[3]), m[4]),
     },
     {
       padrao: "(?:daqui\\s+a\\s+|em\\s+)(\\d{1,3})\\s+dias?(?!\\s+[uú]teis)",
       data: (m) => somarDias(hoje, Number(m[2])),
     },
     {
-      padrao: "pr[oó]xima\\s+semana",
-      data: () => somarDias(hoje, ((1 - hoje.getDay() + 7) % 7) || 7),
+      padrao: `dia\\s+(\\d{1,2})\\s+(?:d[eo]\\s+)?${MES_QUE_VEM}`,
+      data: (m) => {
+        const ultimo = new Date(mesQueVem.getFullYear(), mesQueVem.getMonth() + 1, 0).getDate();
+        return dataValida(mesQueVem.getFullYear(), mesQueVem.getMonth(), Math.min(Number(m[2]), ultimo));
+      },
     },
+    { padrao: MES_QUE_VEM, data: () => mesQueVem },
     {
-      padrao: "dia\\s+(\\d{1,2})",
+      padrao: `${DIA_SEMANA}\\s+(?:[dn]?a\\s+)?${SEMANA_QUE_VEM}`,
+      data: (m) => somarDias(proximaSegunda, (qual(DIAS_SEMANA_RE, m[2]) + 6) % 7),
+    },
+    { padrao: SEMANA_QUE_VEM, data: () => proximaSegunda },
+    {
+      padrao: `dia\\s+(\\d{1,2})(?!${DE_MES}${FIM})`,
       data: (m) => {
         const d = Number(m[2]);
         for (let i = 0; i < 12; i++) {
@@ -541,14 +654,10 @@ export function interpretarRapido(texto: string, hoje = inicioDoDia()): TextoInt
       },
     },
     {
-      padrao: `(pr[oó]xim[ao]\\s+)?${DIA_SEMANA}`,
+      padrao: `(pr[oó]xim[ao]\\s+)?${DIA_SEMANA}(\\s+que\\s+vem)?`,
       data: (m) => {
-        const nome = (m[3] ?? "").toLowerCase();
-        const alvo = DIAS_SEMANA_RE.findIndex((re) => new RegExp(`^${re}$`, "i").test(nome));
-        if (alvo < 0) return null;
-        let diff = (alvo - hoje.getDay() + 7) % 7;
-        if (diff === 0 && m[2]) diff = 7;
-        return somarDias(hoje, diff);
+        const diff = (qual(DIAS_SEMANA_RE, m[3]) - hoje.getDay() + 7) % 7;
+        return somarDias(hoje, diff === 0 && (m[2] || m[4]) ? 7 : diff);
       },
     },
   ];
@@ -569,7 +678,7 @@ export function interpretarRapido(texto: string, hoje = inicioDoDia()): TextoInt
     for (const r of regras) {
       const m = achar(titulo, antes + r.padrao);
       const lida = m && r.data(m);
-      if (!m || !lida) continue;
+      if (!m || !lida || ENDERECO.test(antesDe(titulo, m))) continue;
       titulo = trocar(titulo, m, "");
       return lida;
     }
@@ -586,23 +695,26 @@ export function interpretarRapido(texto: string, hoje = inicioDoDia()): TextoInt
     data = primeiroDia(repeticao, data ?? hoje);
   }
 
-  let hora: string | null;
+  let hora: string | null = null;
   let horaFim: string | null = null;
-  const intervalo =
-    achar(titulo, `(?:(?:das|de|[àa]s)\\s+)?${HORA}${ATE}${HORA}`) ?? achar(titulo, `das\\s+(\\d{1,2})()()${ATE}${HORA}`);
-  const inicio = intervalo && horaValida(intervalo[2], intervalo[3] || intervalo[4] || undefined);
-  const termino = intervalo && horaValida(intervalo[5], intervalo[6] || intervalo[7] || undefined);
-  if (intervalo && inicio && termino) {
-    hora = inicio;
+  for (const padrao of INTERVALOS) {
+    const m = achar(titulo, padrao);
+    const lido = m && lerIntervalo(m);
+    if (!m || !lido) continue;
+    hora = lido.inicio;
     // "das 22h às 2h" passa da meia-noite: o término continua escrito no título
-    if (termino > inicio) {
-      horaFim = termino;
-      titulo = trocar(titulo, intervalo, "");
+    if (lido.fim > lido.inicio) {
+      horaFim = lido.fim;
+      titulo = trocar(titulo, m, "");
     }
-  } else {
-    const m = achar(titulo, `(?:(?:[àa]s|a\\s+partir\\s+das)\\s+)?${HORA}`);
-    hora = m && horaValida(m[2], m[3] ?? m[4]);
-    if (m && hora) titulo = trocar(titulo, m, "");
+    break;
+  }
+  for (const h of hora ? [] : HORARIOS) {
+    const m = achar(titulo, h.padrao);
+    hora = m && h.hora(m, antesDe(titulo, m));
+    if (!m || !hora) continue;
+    titulo = trocar(titulo, m, "");
+    break;
   }
 
   return { titulo: titulo.replace(/\s+/g, " ").trim(), data, hora, horaFim, repeticao };

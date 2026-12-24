@@ -1,5 +1,5 @@
 import type { Categoria, Tarefa } from "../../lib/types";
-import { CORES_CATEGORIA, useSoltarEmDia } from "../../lib/agenda";
+import { CORES_CATEGORIA, ehPrevista, naOrdemDoDia, useSoltarEmDia } from "../../lib/agenda";
 import { isoDia, mesmoDia, MESES, somarDias } from "../../lib/format";
 import { diasDaSemana, inicioDaSemana, posicaoNaSemana, type ComecoSemana } from "../../lib/prefsAgenda";
 import { ChipTarefa } from "./ChipTarefa";
@@ -62,15 +62,14 @@ export function CalendarioMes({
       <div className="grid grid-cols-7 @min-[540px]:overflow-hidden @min-[540px]:rounded-xl @min-[540px]:border @min-[540px]:border-line">
         {celulas.map((dia) => {
           const k = isoDia(dia);
-          const lista = [...(porDia.get(k) ?? [])].sort((a, b) => Number(a.concluida) - Number(b.concluida));
+          const lista = [...(porDia.get(k) ?? [])].sort(naOrdemDoDia);
           const repeticoes = previstas.get(k) ?? [];
           const total = lista.length + repeticoes.length;
           const cabem = total > MAX_CHIPS ? MAX_CHIPS - 1 : MAX_CHIPS;
-          const visiveis = lista.slice(0, cabem);
-          const repeticoesVisiveis = repeticoes.slice(0, cabem - visiveis.length);
-          const escondidos = total - visiveis.length - repeticoesVisiveis.length;
+          const visiveis = [...lista, ...repeticoes].slice(0, cabem).sort(naOrdemDoDia);
+          const escondidos = total - visiveis.length;
           const tamanho = total <= 2 ? "bloco" : "linha";
-          const pontos = [...lista.filter((t) => !t.concluida), ...repeticoes].slice(0, MAX_PONTOS);
+          const pontos = [...lista.filter((t) => !t.concluida), ...repeticoes].slice(0, MAX_PONTOS).sort(naOrdemDoDia);
           const foraDoMes = dia.getMonth() !== mesVisivel.getMonth();
           const ehHoje = mesmoDia(dia, hoje);
           const sel = mesmoDia(dia, diaSel);
@@ -127,17 +126,7 @@ export function CalendarioMes({
                     aoAbrir={aoAbrir}
                     categoria={catPorId.get(t.categoria_id ?? -1)}
                     tamanho={tamanho}
-                  />
-                ))}
-                {repeticoesVisiveis.map((t) => (
-                  <ChipTarefa
-                    key={t.id}
-                    tarefa={t}
-                    hoje={hoje}
-                    aoAbrir={aoAbrir}
-                    categoria={catPorId.get(t.categoria_id ?? -1)}
-                    tamanho={tamanho}
-                    prevista
+                    prevista={ehPrevista(t)}
                   />
                 ))}
                 {escondidos > 0 && <span className="px-1.5 text-micro font-medium text-ink-2">mais {escondidos}</span>}

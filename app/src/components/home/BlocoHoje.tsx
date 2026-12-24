@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { CalendarClock, ChevronDown } from "lucide-react";
 import { AvisoErro, Botao } from "../ui";
@@ -8,8 +8,28 @@ import { TarefaItem } from "../TarefaItem";
 import { porHorario, type useAgenda } from "../../lib/agenda";
 import { isoDia } from "../../lib/format";
 import type { Categoria, Tarefa } from "../../lib/types";
+import { chaveDe, duracao, momentosDoDia, useMinutoDoDia, type Momento } from "./compromissos";
 
 const MAX_ATRASADAS = 3;
+
+function NoTempo({ momento, destaque, children }: { momento: Momento; destaque: boolean; children: ReactNode }) {
+  if (momento.tipo === "passou") {
+    return (
+      <li className="[&_p]:text-ink-3!">
+        <span className="sr-only">Já passou do horário</span>
+        <ul>{children}</ul>
+      </li>
+    );
+  }
+  return (
+    <li className={destaque ? "-mx-2.5 rounded-xl bg-accent-soft px-2.5" : ""}>
+      <p className="-mb-1.5 pl-9 pt-2 text-xs font-semibold text-accent-text tabular">
+        {momento.tipo === "agora" ? "Agora" : `Próximo, em ${duracao(momento.faltam)}`}
+      </p>
+      <ul>{children}</ul>
+    </li>
+  );
+}
 
 export function BlocoHoje({
   hoje,
@@ -24,7 +44,7 @@ export function BlocoHoje({
   hoje: Date;
   agenda: ReturnType<typeof useAgenda>;
   categoriaDe: (t: Tarefa) => Categoria | null;
-  feitasAgora: ReadonlySet<number>;
+  feitasAgora: ReadonlySet<string>;
   aoAlternar: (t: Tarefa) => void;
   aoEditar: (t: Tarefa) => void;
   aoApagar: (t: Tarefa) => void;
@@ -34,9 +54,11 @@ export function BlocoHoje({
   const tituloRef = useRef<HTMLHeadingElement>(null);
 
   const dia = isoDia(hoje);
-  const naLista = (t: Tarefa) => !t.concluida || feitasAgora.has(t.id);
+  const naLista = (t: Tarefa) => !t.concluida || feitasAgora.has(chaveDe(t));
   const deHoje = agenda.tarefas.filter((t) => t.data_tarefa.slice(0, 10) === dia).sort(porHorario);
   const visiveis = deHoje.filter(naLista);
+  const momentos = momentosDoDia(visiveis, useMinutoDoDia());
+  const temAgora = [...momentos.values()].some((m) => m.tipo === "agora");
   const guardadas = deHoje.filter((t) => !naLista(t));
   const feitas = deHoje.filter((t) => t.concluida).length;
   const atrasadas = agenda.tarefas
@@ -57,7 +79,7 @@ export function BlocoHoje({
 
   const item = (t: Tarefa, mostrarData = false) => (
     <TarefaItem
-      key={`${dia}-${t.id}`}
+      key={`${dia}-${chaveDe(t)}`}
       tarefa={t}
       mostrarData={mostrarData}
       categoria={categoriaDe(t)}
@@ -67,6 +89,17 @@ export function BlocoHoje({
       aoVerDetalhes={aoVerDetalhes}
     />
   );
+
+  const itemDeHoje = (t: Tarefa) => {
+    const momento = momentos.get(chaveDe(t));
+    return momento ? (
+      <NoTempo key={`${dia}-${chaveDe(t)}`} momento={momento} destaque={momento.tipo === "agora" || !temAgora}>
+        {item(t)}
+      </NoTempo>
+    ) : (
+      item(t)
+    );
+  };
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -143,11 +176,13 @@ export function BlocoHoje({
             <h3 className="border-t border-line pb-1 pt-4 text-sm font-semibold text-ink-2">Para hoje</h3>
           )}
           {visiveis.length > 0 ? (
-            <ul className="divide-y divide-line">{visiveis.map((t) => item(t))}</ul>
+            <ul className="divide-y divide-line">{visiveis.map(itemDeHoje)}</ul>
           ) : (
-            <p className="py-2 text-sm text-ink-3">
-              {deHoje.length > 0 ? "Tudo de hoje está feito." : "Nada marcado para hoje."}
-            </p>
+            !agenda.erro && (
+              <p className="py-2 text-sm text-ink-3">
+                {deHoje.length > 0 ? "Tudo de hoje está feito." : "Nada marcado para hoje."}
+              </p>
+            )
           )}
 
           {guardadas.length > 0 && (

@@ -58,7 +58,7 @@ enum Alcance {
 
 #[derive(Deserialize, Clone, Copy, Default)]
 #[serde(rename_all = "lowercase")]
-enum Cor {
+pub enum Cor {
     #[default]
     Azul,
     Verde,
@@ -71,7 +71,7 @@ enum Cor {
 }
 
 impl Cor {
-    fn como_texto(self) -> &'static str {
+    pub fn como_texto(self) -> &'static str {
         match self {
             Self::Azul => "azul",
             Self::Verde => "verde",

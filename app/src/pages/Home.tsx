@@ -8,6 +8,7 @@ import { TarefaDetalhes } from "../components/TarefaDetalhes";
 import { ApagarCompromisso } from "../components/agenda/ApagarCompromisso";
 import { proporcaoNaTela } from "../components/anotacoes/enquadre";
 import { AjustarBloco } from "../components/home/AjustarBloco";
+import { chaveDe, juntar } from "../components/home/compromissos";
 import { Grade } from "../components/home/Grade";
 import { Verso } from "../components/home/Verso";
 import { BlocoAtalho, BlocoImagem, BlocoNota, BlocoTexto, BlocoVazio } from "../components/home/Blocos";
@@ -19,7 +20,7 @@ import { BlocoSemana } from "../components/home/BlocoSemana";
 import { EditarBloco } from "../components/home/EditarBloco";
 import { EscolherConteudo } from "../components/home/EscolherConteudo";
 import { ModelosTela } from "../components/home/ModelosTela";
-import { alteradosDepois, useAgenda, useCategorias } from "../lib/agenda";
+import { alteradosDepois, ehPrevista, useAgenda, useCategorias, usePrevistas } from "../lib/agenda";
 import { useSalvo } from "../lib/armazenamento";
 import { useEnviarFotos } from "../lib/fotosDaHome";
 import { useAgora } from "../lib/hooks";
@@ -36,7 +37,7 @@ import {
   type CaixaLayout,
   type Conteudo,
 } from "../lib/layout";
-import { capitalizar, dataLonga, inicioDoDia, isoDia, lerData, saudacao } from "../lib/format";
+import { capitalizar, dataLonga, inicioDoDia, isoDia, lerData, saudacao, somarDias } from "../lib/format";
 import type { Tarefa } from "../lib/types";
 
 const NOVA_CAIXA = "nova";
@@ -48,14 +49,23 @@ export function Home() {
   const toast = useToast();
   const agora = useAgora();
   const hoje = inicioDoDia(agora);
+  const dia = isoDia(hoje);
   const agenda = useAgenda();
+  const repeticoes = usePrevistas(dia, isoDia(somarDias(hoje, 7)), dia);
+  const [marcando, setMarcando] = useState<Tarefa[]>([]);
+  const compromissos = juntar(agenda.tarefas, marcando, repeticoes.previstas);
+  const pronto = agenda.pronto && (repeticoes.pronto || !!repeticoes.erro);
   const categorias = useCategorias();
   const [editando, setEditando] = useState(false);
   const [editTarefa, setEditTarefa] = useState<Tarefa | null>(null);
   const [detalhe, setDetalhe] = useState<Tarefa | null>(null);
   const [paraApagar, setParaApagar] = useState<Tarefa | null>(null);
-  const detalheAtual = detalhe ? (agenda.tarefas.find((t) => t.id === detalhe.id) ?? null) : null;
-  const [feitas, setFeitas] = useState<{ dia: string; ids: ReadonlySet<number> }>({ dia: "", ids: new Set() });
+  const detalheAtual =
+    detalhe &&
+    (compromissos.find((t) => t.id === detalhe.id) ??
+      compromissos.find((t) => chaveDe(t) === chaveDe(detalhe)) ??
+      null);
+  const [feitas, setFeitas] = useState<{ dia: string; chaves: ReadonlySet<string> }>({ dia: "", chaves: new Set() });
   const [escolhendoId, setEscolhendoId] = useState<string | null>(null);
   const [depoisDe, setDepoisDe] = useState<string | null>(null);
   const [ajustando, setAjustando] = useState<string | null>(null);
@@ -66,9 +76,9 @@ export function Home() {
 
   useEnviarFotos(layout.flatMap((c) => (c.imagem ? [c.imagem.src] : [])));
 
-  const pendentes = agenda.tarefas.filter((t) => !t.concluida);
+  const pendentes = compromissos.filter((t) => !t.concluida);
   const atrasadas = pendentes.filter((t) => lerData(t.data_tarefa) < hoje);
-  const deHoje = agenda.tarefas.filter((t) => lerData(t.data_tarefa).getTime() === hoje.getTime());
+  const deHoje = compromissos.filter((t) => lerData(t.data_tarefa).getTime() === hoje.getTime());
   const categoriaDe = (t: Tarefa) => categorias.lista.find((c) => c.id === t.categoria_id) ?? null;
 
   const pendentesHoje = deHoje.filter((t) => !t.concluida).length;
@@ -77,9 +87,11 @@ export function Home() {
       ? `${pendentesHoje} ${pendentesHoje === 1 ? "compromisso" : "compromissos"} para hoje`
       : deHoje.length > 0
         ? "Tudo de hoje está feito"
-        : "Nada marcado para hoje",
+        : repeticoes.erro
+          ? "Não consegui carregar as repetições"
+          : "Nada marcado para hoje",
   ];
-  const resumo = !agenda.pronto ? (
+  const resumo = !pronto ? (
     agenda.erro ? "Não consegui carregar seus compromissos." : "Carregando seu dia…"
   ) : (
     <>
@@ -93,11 +105,18 @@ export function Home() {
     </>
   );
 
-  const dia = isoDia(hoje);
-  const feitasAgora = feitas.dia === dia ? feitas.ids : new Set<number>();
-  const alternar = (t: Tarefa) => {
-    if (!t.concluida) setFeitas({ dia, ids: new Set(feitasAgora).add(t.id) });
-    agenda.alternar(t);
+  const feitasAgora = feitas.dia === dia ? feitas.chaves : new Set<string>();
+  const alternar = async (t: Tarefa) => {
+    const chave = chaveDe(t);
+    if (marcando.some((m) => chaveDe(m) === chave)) return;
+    if (!t.concluida) setFeitas({ dia, chaves: new Set(feitasAgora).add(chave) });
+    if (!ehPrevista(t)) {
+      agenda.alternar(t);
+      return;
+    }
+    setMarcando((l) => [...l, { ...t, concluida: true }]);
+    await agenda.alternar(t);
+    setMarcando((l) => l.filter((m) => chaveDe(m) !== chave));
   };
 
   const salvarLayout = (mudar: (atual: CaixaLayout[]) => CaixaLayout[]) => {
@@ -179,7 +198,15 @@ export function Home() {
 
   const blocoAgenda = {
     hoje,
-    agenda,
+    agenda: {
+      ...agenda,
+      tarefas: compromissos,
+      pronto,
+      erro: agenda.erro ?? (repeticoes.erro && "Não consegui carregar as repetições."),
+      recarregar: async () => {
+        await Promise.all([agenda.erro && agenda.recarregar(), repeticoes.erro && repeticoes.recarregar()]);
+      },
+    },
     categoriaDe,
     feitasAgora,
     aoAlternar: alternar,

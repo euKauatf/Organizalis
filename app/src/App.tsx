@@ -3,7 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AppShell } from "./components/layout/AppShell";
 import { PrefsSync } from "./components/layout/PrefsSync";
 import { Protecao } from "./components/layout/Protecao";
-import { MoldePasta, PaginaMoldeAnotacoes, PaginaMoldeConfiguracoes, PaginaMoldeFinancas } from "./components/layout/Moldes";
+import { MoldePasta, PaginaMoldeAnotacoes, PaginaMoldeConfiguracoes, PaginaMoldeFinancas, PaginaMoldeHabitos } from "./components/layout/Moldes";
 import { PortaConexao } from "./components/conexao/PortaConexao";
 import { PortaConta } from "./components/conta/PortaConta";
 import { Splash } from "./components/layout/Splash";
@@ -14,6 +14,7 @@ import { ESTUDOS_ATIVO } from "./lib/areas";
 import { NO_SITE } from "./lib/conta";
 
 const Financeiro = lazy(() => import("./pages/Financeiro").then((m) => ({ default: m.Financeiro })));
+const Habitos = lazy(() => import("./pages/Habitos").then((m) => ({ default: m.Habitos })));
 const Estudos = lazy(() => import("./pages/Estudos").then((m) => ({ default: m.Estudos })));
 const Alemao = lazy(() => import("./pages/Alemao").then((m) => ({ default: m.Alemao })));
 const Anotacao = lazy(() => import("./pages/Anotacao").then((m) => ({ default: m.Anotacao })));
@@ -54,6 +55,7 @@ export default function App() {
               <Route path="/" element={<Home />} />
               <Route path="/agenda" element={<Agenda />} />
               <Route path="/financeiro" element={<Suspense fallback={<PaginaMoldeFinancas />}><Financeiro /></Suspense>} />
+              <Route path="/habitos" element={<Suspense fallback={<PaginaMoldeHabitos />}><Habitos /></Suspense>} />
               <Route path="/anotacao" element={<Suspense fallback={<PaginaMoldeAnotacoes />}><Anotacao /></Suspense>} />
               <Route path="/anotacao/:parentId" element={<Suspense fallback={<MoldePasta />}><Anotacao /></Suspense>} />
               {ESTUDOS_ATIVO && (

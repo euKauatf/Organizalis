@@ -16,7 +16,6 @@ import {
   PanelTop,
   RotateCcw,
   Sun,
-  SwatchBook,
   UserRound,
   Users,
   Wallet,
@@ -38,6 +37,7 @@ import { GravarAtalho } from "../components/configuracoes/GravarAtalho";
 import { SecaoApp } from "../components/configuracoes/SecaoApp";
 import { SecaoConta } from "../components/configuracoes/SecaoConta";
 import { SecaoPessoas } from "../components/configuracoes/SecaoPessoas";
+import { escolherComSetas } from "../components/configuracoes/setas";
 import { SecaoTemas } from "../components/configuracoes/SecaoTemas";
 import { definirAtalhoGlobal, estaNoDesktop } from "../components/notas-rapidas/desktop";
 import { ler, useSalvo } from "../lib/armazenamento";
@@ -70,7 +70,6 @@ const SECOES = [
   ...(COM_CONTA ? [{ id: "conta", rotulo: "Conta", icone: UserRound }] : []),
   ...(contaAberta?.dono ? [{ id: "pessoas", rotulo: "Pessoas", icone: Users }] : []),
   { id: "aparencia", rotulo: "Aparência", icone: Palette },
-  { id: "temas", rotulo: "Temas", icone: SwatchBook },
   { id: "tela-inicial", rotulo: "Tela inicial", icone: House },
   { id: "agenda", rotulo: "Agenda", icone: CalendarDays },
   { id: "financas", rotulo: "Finanças", icone: Wallet },
@@ -114,12 +113,13 @@ export function Configuracoes() {
   const [modoFinancas, setModoFinancas] = useSalvo<ModoFinancas>(MODO_FINANCAS_CHAVE, "basico");
   const [prefsAgenda, setPrefsAgenda] = usePrefsAgenda();
   const [confirmarRestaurar, setConfirmarRestaurar] = useState(false);
-  const { ativa, irPara } = useSecaoAtiva(IDS);
+  const { ativa, irPara, navRef } = useSecaoAtiva(IDS);
   const [temas] = useSalvo<TemaPersonalizado[]>(TEMAS_CHAVE, TEMAS_PADRAO);
   const { tema: modo } = useTema();
   const temaDoUsuario = temaAtivo(prefs, temas);
   const destaqueDoTema = !!paletaDoModo(temaDoUsuario, modo).destaque;
   const fonteDoTema = !!temaDoUsuario?.fonte;
+  const corPropria = !CORES_SUGERIDAS.some((c) => c.hex === prefs.acento.toLowerCase());
   const posicao = posicaoMenu(prefs);
   const lateral = posicao === "esquerda" || posicao === "direita";
 
@@ -132,6 +132,19 @@ export function Configuracoes() {
   };
 
   const mudar = (parcial: Partial<Prefs>) => salvar(() => setPrefs((p) => ({ ...p, ...parcial })));
+
+  const definidoPeloTema = (
+    <>
+      Definida pelo tema "{temaDoUsuario?.nome}".{" "}
+      <button
+        type="button"
+        onClick={() => mudar({ temaId: null })}
+        className="font-semibold text-accent-text underline underline-offset-2"
+      >
+        Voltar ao tema Padrão
+      </button>
+    </>
+  );
 
   const gravarAtalho = async (atalho: Atalho) => {
     if (estaNoDesktop()) await definirAtalhoGlobal(paraAcelerador(atalho));
@@ -162,8 +175,9 @@ export function Configuracoes() {
 
       <div className="lg:grid lg:grid-cols-[176px_minmax(0,1fr)] lg:items-start lg:gap-12">
         <nav
+          ref={navRef}
           aria-label="Seções das configurações"
-          className="-mx-5 mb-8 flex gap-1.5 sem-barra overflow-x-auto px-5 pb-1 sm:-mx-8 sm:px-8 lg:sticky lg:top-[calc(var(--folga-topo,0px)+3rem)] lg:mx-0 lg:mb-0 lg:flex-col lg:overflow-visible lg:px-0"
+          className="sticky top-[calc(3rem+max(0.75rem,env(safe-area-inset-top)))] z-20 -mx-5 mb-6 flex gap-1.5 sem-barra overflow-x-auto bg-bg px-5 py-2 sm:-mx-8 sm:px-8 md:top-(--folga-topo) lg:top-[calc(var(--folga-topo,0px)+3rem)] lg:mx-0 lg:mb-0 lg:flex-col lg:overflow-visible lg:bg-transparent lg:p-0"
         >
           {SECOES.map(({ id, rotulo, icone: Icone }) => {
             const atual = ativa === id;
@@ -206,9 +220,9 @@ export function Configuracoes() {
           )}
 
           <Secao id="aparencia" titulo="Aparência">
-            <Linha rotulo="Tema">
+            <Linha rotulo="Modo">
               <Seletor
-                rotulo="Tema"
+                rotulo="Modo"
                 atual={prefs.tema}
                 aoMudar={(tema) => mudar({ tema })}
                 opcoes={[
@@ -219,11 +233,13 @@ export function Configuracoes() {
               />
             </Linha>
 
+            <SecaoTemas prefs={prefs} mudar={mudar} />
+
             <Linha
               rotulo="Cor de destaque"
               dica={
                 destaqueDoTema
-                  ? `Definida pelo tema "${temaDoUsuario?.nome}" neste modo.`
+                  ? definidoPeloTema
                   : "Usada em botões, links e no item selecionado do menu."
               }
             >
@@ -239,7 +255,7 @@ export function Configuracoes() {
                       aria-pressed={ativa}
                       title={c.nome}
                       style={{ background: c.hex }}
-                      className={`grid h-9 w-9 place-items-center rounded-full ring-offset-2 ring-offset-surface transition-transform hover:scale-105 ${
+                      className={`grid h-10 w-10 place-items-center rounded-full ring-offset-2 ring-offset-surface transition-transform hover:scale-105 ${
                         ativa ? "ring-2 ring-ink" : ""
                       }`}
                     >
@@ -252,7 +268,9 @@ export function Configuracoes() {
                     type="color"
                     value={prefs.acento}
                     onChange={(e) => mudar({ acento: e.target.value })}
-                    className="h-9 w-9 cursor-pointer rounded-full border border-line bg-transparent p-0.5"
+                    className={`h-10 w-10 cursor-pointer rounded-full bg-transparent ring-offset-2 ring-offset-surface [&::-moz-color-swatch]:rounded-full [&::-moz-color-swatch]:border-line [&::-webkit-color-swatch]:rounded-full [&::-webkit-color-swatch]:border-line [&::-webkit-color-swatch-wrapper]:p-0 ${
+                      corPropria ? "ring-2 ring-ink" : ""
+                    }`}
                   />
                   <span className="@xl:sr-only">Outra cor</span>
                 </label>
@@ -261,7 +279,7 @@ export function Configuracoes() {
 
             <Linha
               rotulo="Fonte dos títulos"
-              dica={fonteDoTema ? `Definida pelo tema "${temaDoUsuario?.nome}".` : undefined}
+              dica={fonteDoTema ? definidoPeloTema : undefined}
               largo
             >
               <fieldset
@@ -269,6 +287,7 @@ export function Configuracoes() {
                 className="grid grid-cols-1 gap-2 disabled:opacity-45 @lg:grid-cols-2"
                 role="radiogroup"
                 aria-label="Fonte dos títulos"
+                onKeyDown={escolherComSetas}
               >
                 {FONTES.map((f) => {
                   const ativa = prefs.fonte === f.id;
@@ -278,6 +297,7 @@ export function Configuracoes() {
                       type="button"
                       role="radio"
                       aria-checked={ativa}
+                      tabIndex={ativa ? 0 : -1}
                       onClick={() => mudar({ fonte: f.id })}
                       className={`flex items-center justify-between gap-4 rounded-xl border px-4 py-3 text-left transition-colors ${
                         ativa ? "border-accent bg-accent-soft" : "border-line hover:bg-surface-2"
@@ -319,10 +339,6 @@ export function Configuracoes() {
             </div>
           </Secao>
 
-          <Secao id="temas" titulo="Temas" descricao="Importe temas feitos por você ou por outras pessoas.">
-            <SecaoTemas prefs={prefs} mudar={mudar} />
-          </Secao>
-
           <Secao id="tela-inicial" titulo="Tela inicial">
             <Linha
               rotulo="Blocos"
@@ -353,9 +369,7 @@ export function Configuracoes() {
               />
             </Linha>
 
-            <Linha rotulo="Verso" dica="Foto, frase e referência do cartão da tela inicial." largo>
-              <EditorVerso />
-            </Linha>
+            <EditorVerso />
           </Secao>
 
           <Secao id="agenda" titulo="Agenda">

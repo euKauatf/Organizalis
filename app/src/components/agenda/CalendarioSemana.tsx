@@ -1,6 +1,6 @@
 import { Plus } from "lucide-react";
 import type { Categoria, Tarefa } from "../../lib/types";
-import { useSoltarEmDia } from "../../lib/agenda";
+import { ehPrevista, naOrdemDoDia, useSoltarEmDia } from "../../lib/agenda";
 import { DIAS_SEMANA_CURTO, isoDia, mesmoDia, MESES, somarDias } from "../../lib/format";
 import { inicioDaSemana, type ComecoSemana } from "../../lib/prefsAgenda";
 import { ChipTarefa } from "./ChipTarefa";
@@ -36,7 +36,7 @@ export function CalendarioSemana({
     <div className="grid grid-cols-1 divide-y divide-line overflow-hidden rounded-xl border border-line @min-[660px]:grid-cols-7 @min-[660px]:divide-x @min-[660px]:divide-y-0">
       {dias.map((dia) => {
         const k = isoDia(dia);
-        const lista = [...(porDia.get(k) ?? [])].sort((a, b) => Number(a.concluida) - Number(b.concluida));
+        const lista = [...(porDia.get(k) ?? []), ...(previstas.get(k) ?? [])].sort(naOrdemDoDia);
         const ehHoje = mesmoDia(dia, hoje);
         const sel = mesmoDia(dia, diaSel);
         return (
@@ -79,17 +79,7 @@ export function CalendarioSemana({
                   aoAbrir={aoAbrir}
                   categoria={catPorId.get(t.categoria_id ?? -1)}
                   tamanho="semana"
-                />
-              ))}
-              {(previstas.get(k) ?? []).map((t) => (
-                <ChipTarefa
-                  key={t.id}
-                  tarefa={t}
-                  hoje={hoje}
-                  aoAbrir={aoAbrir}
-                  categoria={catPorId.get(t.categoria_id ?? -1)}
-                  tamanho="semana"
-                  prevista
+                  prevista={ehPrevista(t)}
                 />
               ))}
             </div>

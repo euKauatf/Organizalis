@@ -7,6 +7,7 @@ pub mod conexao;
 mod envio;
 pub mod estrutura;
 mod financas;
+mod habitos;
 pub mod hoje;
 mod imagens_home;
 
@@ -45,6 +46,7 @@ impl Ligada {
             .merge(ajustes::rotas())
             .merge(anotacoes::rotas(conexoes))
             .merge(financas::rotas())
+            .merge(habitos::rotas())
             .merge(imagens_home::rotas())
             .merge(extras)
             .with_state(pool.clone());

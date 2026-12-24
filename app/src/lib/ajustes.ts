@@ -322,7 +322,7 @@ export async function lerArquivoAjustes(conteudo: string): Promise<ArquivoAjuste
     throw new Error("Esse arquivo não é de ajustes do Organizalis.");
   }
   if (ehObjeto(d) && d.organizalis === "tema") {
-    throw new Error("Esse arquivo é de um tema. Importe pela seção Temas.");
+    throw new Error("Esse arquivo é de um tema. Em Aparência, use Importar tema.");
   }
   if (!ehObjeto(d) || d.organizalis !== "ajustes") {
     throw new Error("Esse arquivo não é de ajustes do Organizalis.");
