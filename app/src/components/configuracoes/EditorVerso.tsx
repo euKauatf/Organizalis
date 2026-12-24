@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ImagePlus, Link2 } from "lucide-react";
 import { Botao, Campo } from "../ui";
 import { useToast } from "../ui/Toast";
@@ -10,11 +10,22 @@ import { guardarFoto } from "../../lib/fotos";
 import { enviarFotosDaHome } from "../../lib/fotosDaHome";
 import { FotoVerso } from "../home/FotoVerso";
 
+interface Guardado {
+  rascunho: Verso;
+  base: Verso;
+}
+
+// O que ainda não foi salvo, para continuar aqui depois de passar por outra página.
+let guardado: Guardado | null = null;
+const guardar = (novo: Guardado | null) => {
+  guardado = novo;
+};
+
 export function EditorVerso() {
   const toast = useToast();
   const [versoSalvo, setVerso] = useSalvo<Verso>(VERSO_CHAVE, VERSO_PADRAO);
-  const [rascunho, setRascunho] = useState<Verso>(versoSalvo);
-  const [base, setBase] = useState<Verso>(versoSalvo);
+  const [rascunho, setRascunho] = useState<Verso>(() => guardado?.rascunho ?? versoSalvo);
+  const [base, setBase] = useState<Verso>(() => guardado?.base ?? versoSalvo);
   if (base !== versoSalvo) {
     setBase(versoSalvo);
     setRascunho({
@@ -35,6 +46,7 @@ export function EditorVerso() {
       const imagem = rascunho.imagem && trocou ? await guardarFoto(rascunho.imagem) : rascunho.imagem;
       setRascunho((r) => (r.imagem === rascunho.imagem ? { ...r, imagem } : r));
       setVerso({ ...rascunho, imagem });
+      guardar(null);
       toast("Verso atualizado.");
       enviarFotosDaHome();
     } catch (e) {
@@ -77,6 +89,10 @@ export function EditorVerso() {
     rascunho.texto !== versoSalvo.texto ||
     rascunho.referencia !== versoSalvo.referencia ||
     rascunho.imagem !== versoSalvo.imagem;
+
+  useEffect(() => {
+    guardar(mudou ? { rascunho, base } : null);
+  }, [mudou, rascunho, base]);
 
   return (
     <div className="space-y-4">
@@ -145,7 +161,10 @@ export function EditorVerso() {
         />
       </Campo>
 
-      <div className="flex justify-end gap-2">
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <p aria-live="polite" className="mr-auto text-sm text-ink-3 max-sm:w-full">
+          {mudou && "Mudanças ainda não salvas."}
+        </p>
         <Botao variante="secundario" disabled={!mudou || salvando} onClick={() => setRascunho(versoSalvo)}>
           Desfazer
         </Botao>

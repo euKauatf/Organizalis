@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useLocation } from "react-router-dom";
 
 const ROLAGEM_PAROU_MS = 180;
 const FOLGA = 24;
@@ -40,6 +41,17 @@ export function useSecaoAtiva(ids: string[]) {
       if (indo.current) clearTimeout(indo.current);
     };
   }, []);
+
+  // Endereço com a seção, como /configuracoes#dados. A chave muda a cada visita, mesmo com o mesmo endereço.
+  const { hash, key: visita } = useLocation();
+  useEffect(() => {
+    const id = hash.slice(1);
+    const secao = idsRef.current.includes(id) ? document.getElementById(id) : null;
+    if (!secao || secao.offsetHeight === 0) return;
+    secao.scrollIntoView({ block: "start" });
+    setAtiva(id);
+    segurar();
+  }, [hash, visita]);
 
   const irPara = (id: string) => {
     const reduzir = window.matchMedia("(prefers-reduced-motion: reduce)").matches;

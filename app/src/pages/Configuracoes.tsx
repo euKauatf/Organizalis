@@ -32,6 +32,7 @@ import { LinhaInstalar } from "../components/configuracoes/LinhaInstalar";
 import { LinhaOndeFicam } from "../components/configuracoes/LinhaOndeFicam";
 import { LinhaConexao } from "../components/configuracoes/LinhaConexao";
 import { LinhaSemLogin } from "../components/configuracoes/LinhaSemLogin";
+import { LinhaSemBackup } from "../components/configuracoes/LinhaSemBackup";
 import { Interruptor, Linha, Secao, Tecla } from "../components/configuracoes/Pecas";
 import { GravarAtalho } from "../components/configuracoes/GravarAtalho";
 import { SecaoApp } from "../components/configuracoes/SecaoApp";
@@ -39,7 +40,7 @@ import { SecaoConta } from "../components/configuracoes/SecaoConta";
 import { SecaoPessoas } from "../components/configuracoes/SecaoPessoas";
 import { SecaoTemas } from "../components/configuracoes/SecaoTemas";
 import { definirAtalhoGlobal, estaNoDesktop } from "../components/notas-rapidas/desktop";
-import { useSalvo } from "../lib/armazenamento";
+import { ler, useSalvo } from "../lib/armazenamento";
 import { useTema } from "../lib/hooks";
 import {
   atalhoNotas,
@@ -108,7 +109,7 @@ export function Configuracoes() {
   const toast = useToast();
   const [prefs, setPrefs] = useSalvo<Prefs>(PREFS_CHAVE, PREFS_PADRAO);
   const [recolhido, setRecolhido] = useSalvo<boolean>(MENU_RECOLHIDO_CHAVE, false);
-  const [, setLayout] = useSalvo<CaixaLayout[]>(LAYOUT_CHAVE, CAIXAS_PADRAO);
+  const [layout, setLayout] = useSalvo<CaixaLayout[]>(LAYOUT_CHAVE, CAIXAS_PADRAO);
   const [orientacao, setOrientacao] = useSalvo<OrientacaoVerso>(ORIENTACAO_VERSO_CHAVE, "vertical");
   const [modoFinancas, setModoFinancas] = useSalvo<ModoFinancas>(MODO_FINANCAS_CHAVE, "basico");
   const [prefsAgenda, setPrefsAgenda] = usePrefsAgenda();
@@ -138,11 +139,20 @@ export function Configuracoes() {
     toast(`Notas rápidas agora abrem com ${textoAtalho(atalho)}.`);
   };
 
+  const devolverLayout = (antes: CaixaLayout[]) =>
+    salvar(() => {
+      const mudou = JSON.stringify(ler(LAYOUT_CHAVE, CAIXAS_PADRAO)) !== JSON.stringify(CAIXAS_PADRAO);
+      if (mudou) throw new Error("A tela inicial já mudou depois disso, então ficou como está.");
+      setLayout(antes);
+      toast("Seus blocos voltaram.");
+    });
+
   const restaurarLayout = () => {
     setConfirmarRestaurar(false);
+    const antes = layout;
     salvar(() => {
       setLayout(CAIXAS_PADRAO);
-      toast("Tela inicial voltou ao padrão.");
+      toast("Tela inicial voltou ao padrão.", "sucesso", { rotulo: "Desfazer", aoClicar: () => devolverLayout(antes) });
     });
   };
 
@@ -432,7 +442,9 @@ export function Configuracoes() {
           )}
 
           <Secao id="dados" titulo="Dados">
-            {!COM_CONTA && (
+            {COM_CONTA ? (
+              <LinhaSemBackup />
+            ) : (
               <>
                 <LinhaConexao />
                 <LinhaBackup />
@@ -448,7 +460,7 @@ export function Configuracoes() {
       <Confirmar
         aberto={confirmarRestaurar}
         titulo="Restaurar a tela inicial?"
-        texto="Os blocos voltam ao modelo padrão. O que você montou em Personalizar se perde."
+        texto="Os blocos voltam ao modelo padrão. Dá para desfazer logo em seguida."
         acao="Restaurar"
         aoConfirmar={restaurarLayout}
         aoCancelar={() => setConfirmarRestaurar(false)}

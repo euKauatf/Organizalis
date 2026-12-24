@@ -4,6 +4,7 @@ import { Botao, BotaoIcone, Confirmar } from "../ui";
 import { useToast } from "../ui/Toast";
 import { useSalvo } from "../../lib/armazenamento";
 import { mensagemDeErro } from "../../lib/api";
+import { useTema } from "../../lib/hooks";
 import { FONTES, temaAtivo, type Prefs } from "../../lib/prefs";
 import {
   arquivoDoTema,
@@ -44,6 +45,12 @@ function modosDoTema(t: Pick<TemaPersonalizado, "claro" | "escuro">): string {
   if (t.claro && t.escuro) return "Claro e escuro";
   return t.claro ? "Só modo claro" : "Só modo escuro";
 }
+
+const NOME_DO_MODO: Record<Modo, string> = { light: "claro", dark: "escuro" };
+
+const outroModo = (modo: Modo): Modo => (modo === "dark" ? "light" : "dark");
+
+const temCores = (t: Pick<TemaPersonalizado, "claro" | "escuro">, modo: Modo) => !!(modo === "dark" ? t.escuro : t.claro);
 
 function Cartao({
   nome,
@@ -99,6 +106,8 @@ export function SecaoTemas({ prefs, mudar }: { prefs: Prefs; mudar: (parcial: Pa
   const [avisos, setAvisos] = useState<{ nome: string; itens: string[] } | null>(null);
   const entrada = useRef<HTMLInputElement>(null);
   const ativo = temaAtivo(prefs, temas);
+  const { tema: modo } = useTema();
+  const soNoOutro = ativo && !temCores(ativo, modo) ? NOME_DO_MODO[outroModo(modo)] : null;
 
   const importar = async (arquivo?: File) => {
     if (!arquivo) return;
@@ -110,7 +119,7 @@ export function SecaoTemas({ prefs, mudar }: { prefs: Prefs; mudar: (parcial: Pa
       setTemas((atuais) => [...atuais, novo]);
       mudar({ temaId: novo.id });
       setAvisos(lista.length ? { nome: novo.nome, itens: lista } : null);
-      toast(`Tema "${novo.nome}" importado e aplicado.`);
+      toast(temCores(novo, modo) ? `Tema "${novo.nome}" importado e aplicado.` : `Tema "${novo.nome}" importado.`);
     } catch (e) {
       toast(mensagemDeErro(e), "erro");
     }
@@ -191,6 +200,20 @@ export function SecaoTemas({ prefs, mudar }: { prefs: Prefs; mudar: (parcial: Pa
             />
           ))}
         </div>
+
+        {ativo && soNoOutro && (
+          <div
+            role="status"
+            className="mt-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-xl bg-surface-2 px-4 py-3 text-sm text-ink"
+          >
+            <p className="min-w-0">
+              O tema "{ativo.nome}" só tem cores para o modo {soNoOutro}. No {NOME_DO_MODO[modo]}, ficam as cores padrão.
+            </p>
+            <Botao variante="secundario" tamanho="sm" onClick={() => mudar({ tema: outroModo(modo) })}>
+              Usar o modo {soNoOutro}
+            </Botao>
+          </div>
+        )}
 
         {avisos && (
           <div role="status" className="mt-3 flex items-start gap-2.5 rounded-xl bg-gold-soft px-4 py-3 text-sm text-ink">
