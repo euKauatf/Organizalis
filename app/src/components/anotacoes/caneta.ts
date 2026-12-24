@@ -30,12 +30,20 @@ export interface Caneta {
   vez: () => number;
   /** Se o último texto ficou guardado neste aparelho. */
   guardou: () => boolean;
+  /** Espera o que ainda está sendo gravado. */
+  terminar: () => Promise<unknown>;
   /** Marca o editor como aberto. Devolve o que chamar quando ele fechar. */
   segurar: () => () => void;
 }
 
 const emAndamento = new Set<Promise<unknown>>();
 const naFila = new Set<() => void>();
+
+/** Quem for ler as notas espera este pedido também. */
+export function acompanharGravacao(pedido: Promise<unknown>) {
+  emAndamento.add(pedido);
+  void pedido.finally(() => emAndamento.delete(pedido));
+}
 
 window.addEventListener("pagehide", () => naFila.forEach((enviarJa) => enviarJa()));
 
@@ -124,6 +132,7 @@ export function criarCaneta(item: ItemAnotacao): Caneta {
     separada: () => alvo.id !== item.id,
     vez: () => ultima,
     guardou: () => guardou,
+    terminar: () => fila,
     segurar: () => {
       naTela = true;
       return () => {

@@ -567,6 +567,18 @@ html.janela-solta body {
   background: color-mix(in srgb, var(--surface) 86%, transparent);
 }
 
+@media (max-width: 767.98px) {
+  .barra-arquivo {
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    padding-right: 1.75rem;
+    background:
+      linear-gradient(to left, var(--color-surface) 40%, transparent) right / 3rem 100% no-repeat local,
+      linear-gradient(to left, color-mix(in srgb, var(--color-ink) 16%, transparent), transparent) right / 1.25rem 100% no-repeat scroll,
+      var(--color-surface);
+  }
+}
+
 .barra-compacta button[aria-pressed] {
   width: 2rem;
   height: 2rem;

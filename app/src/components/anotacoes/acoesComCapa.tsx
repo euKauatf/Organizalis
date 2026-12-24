@@ -9,7 +9,9 @@ function personalizacao(item: ItemAnotacao): Pick<Acao, "rotulo" | "icone"> {
 }
 
 export function acoesComCapa(item: ItemAnotacao, acoes: AcoesItem): Acao[] {
-  const lista: Acao[] = [{ ...personalizacao(item), aoClicar: () => acoes.personalizar(item) }];
+  const lista: Acao[] = [];
+  const { personalizar } = acoes;
+  if (personalizar) lista.push({ ...personalizacao(item), aoClicar: () => personalizar(item) });
   lista.push({
     rotulo: item.fixado_em ? "Desafixar" : "Fixar no início",
     icone: item.fixado_em ? <PinOff size={16} /> : <Pin size={16} />,

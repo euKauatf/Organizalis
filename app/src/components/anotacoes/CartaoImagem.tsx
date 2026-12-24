@@ -1,13 +1,17 @@
 import { useState } from "react";
 import { ExternalLink, FolderInput } from "lucide-react";
 import { Botao, Modal } from "../ui";
+import { useToast } from "../ui/Toast";
 import { AcoesCartao } from "./AcoesCartao";
 import { posicaoDaImagem } from "./enquadre";
 import { enderecoImagem } from "./extensoes";
+import { abrirEndereco } from "../../lib/abrirEndereco";
+import { mensagemDeErro } from "../../lib/api";
 import type { AcoesItem } from "./acoesItem";
 import type { ItemAnotacao } from "../../lib/types";
 
 export function CartaoImagem({ item, acoes }: { item: ItemAnotacao; acoes: AcoesItem }) {
+  const toast = useToast();
   const [ampliada, setAmpliada] = useState(false);
   const src = enderecoImagem(item.conteudo) ?? "";
 
@@ -41,6 +45,10 @@ export function CartaoImagem({ item, acoes }: { item: ItemAnotacao; acoes: Acoes
               href={src}
               target="_blank"
               rel="noreferrer"
+              onClick={(e) => {
+                e.preventDefault();
+                abrirEndereco(e.currentTarget.href).catch((erro) => toast(mensagemDeErro(erro), "erro"));
+              }}
               className="inline-flex items-center gap-1.5 text-sm font-semibold text-accent-text hover:underline"
             >
               <ExternalLink size={15} />

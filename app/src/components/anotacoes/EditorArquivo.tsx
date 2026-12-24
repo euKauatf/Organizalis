@@ -4,13 +4,18 @@ import { ArrowLeft, Maximize2, Minimize2, Search } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { Botao, BotaoIcone } from "../ui";
 import { useToast } from "../ui/Toast";
+import { AcoesCartao } from "./AcoesCartao";
 import { Caminho } from "./Caminho";
 import { BarraFerramentas } from "./BarraFerramentas";
 import { SeletorAparencia } from "./SeletorAparencia";
 import { criarCaneta, type Gravacao } from "./caneta";
 import { quandoEditou } from "./datas";
+import { descartarVazio } from "./descartarVazio";
+import { posicaoDaImagem } from "./enquadre";
+import { enderecoImagem } from "./extensoes";
 import { useAvisosDaNota, vaiDepois } from "./useAvisosDaNota";
 import { useEditorRico } from "./useEditorRico";
+import type { AcoesItem } from "./acoesItem";
 import { mensagemDeErro } from "../../lib/api";
 import { definirModoFoco, useModoFoco } from "../../lib/foco";
 import type { CaminhoAnotacao, ItemAnotacao } from "../../lib/types";
@@ -34,12 +39,20 @@ export function EditorArquivo({
   item,
   caminho,
   agora,
+  recemCriado,
+  enviandoCapa,
+  acoes,
+  aoMudar,
   aoBuscar,
   aoAbrirOutra,
 }: {
   item: ItemAnotacao;
   caminho: CaminhoAnotacao[];
   agora: Date;
+  recemCriado: boolean;
+  enviandoCapa: boolean;
+  acoes: AcoesItem;
+  aoMudar: (mudanca: Partial<ItemAnotacao>) => void;
   aoBuscar: () => void;
   aoAbrirOutra: () => void;
 }) {
@@ -57,6 +70,8 @@ export function EditorArquivo({
   const naTela = useRef(true);
   const [caneta] = useState(() => criarCaneta(item));
   const [copia, setCopia] = useState<string | null>(null);
+  const [criado] = useState(recemCriado && novo ? item : null);
+  const capa = enderecoImagem(item.capa ?? null);
 
   const avisarCopia = (gravacao: Gravacao) =>
     toast("Essa nota mudou em outro lugar. O que você escreveu ficou numa cópia ao lado dela.", "erro", {
@@ -143,6 +158,7 @@ export function EditorArquivo({
   const salvarCampos = async (campos: { titulo?: string; emoji?: string; cor?: string }) => {
     try {
       await caneta.gravar(campos);
+      if (naTela.current && !caneta.separada()) aoMudar(campos);
       return true;
     } catch (erro) {
       toast(mensagemDeErro(erro), "erro");
@@ -173,15 +189,6 @@ export function EditorArquivo({
   });
 
   useEffect(() => {
-    naTela.current = true;
-    return () => {
-      naTela.current = false;
-      clearTimeout(temporizador.current);
-      if (alterado.current && editor) gravarRef.current(editor.getHTML());
-    };
-  }, [editor]);
-
-  useEffect(() => {
     if (!foco) return;
     const aoTeclar = (e: KeyboardEvent) => {
       if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector("[role=dialog]")) {
@@ -194,13 +201,15 @@ export function EditorArquivo({
 
   useEffect(() => () => definirModoFoco(false), []);
 
+  const ficouEmBranco = () => criado !== null && !titulo.trim() && !item.capa && !item.fixado_em && !!editor?.isEmpty;
+
   const voltar = async () => {
     if (alterado.current && editor) {
       const gravacao = await gravar(editor.getHTML());
       if (gravacao === false) return;
       if (gravacao?.separou) avisarCopia(gravacao);
     }
-    navigate(item.parent_id ? `/anotacao/${item.parent_id}` : "/anotacao");
+    navigate(item.parent_id ? `/anotacao/${item.parent_id}` : "/anotacao", { replace: ficouEmBranco() });
   };
 
   const buscar = async () => {
@@ -223,10 +232,34 @@ export function EditorArquivo({
     if (await salvarCampos({ titulo: limpo })) tituloSalvo.current = limpo;
   };
 
+  const confirmarTituloRef = useRef(confirmarTitulo);
+  useEffect(() => {
+    confirmarTituloRef.current = confirmarTitulo;
+  });
+
+  useEffect(() => {
+    naTela.current = true;
+    return () => {
+      naTela.current = false;
+      clearTimeout(temporizador.current);
+      if (alterado.current && editor) gravarRef.current(editor.getHTML());
+      void confirmarTituloRef.current();
+      if (criado) descartarVazio(criado, caneta, () => naTela.current);
+    };
+  }, [editor, criado, caneta]);
+
   const mudarAparencia = async (mudanca: { emoji?: string; cor?: string }) => {
     const anterior = aparencia;
     setAparencia({ ...aparencia, ...mudanca });
     if (!(await salvarCampos(mudanca))) setAparencia(anterior);
+  };
+
+  const acoesDaqui: AcoesItem = {
+    ...acoes,
+    alternarMenu: (...pedido) => {
+      salvarAgora();
+      acoes.alternarMenu(...pedido);
+    },
   };
 
   return (
@@ -247,8 +280,8 @@ export function EditorArquivo({
         <div className={`min-w-0 flex-1 [&>nav]:mb-0 ${estado === "erro" ? "max-sm:hidden" : ""}`}>
           <Caminho passos={caminho} />
         </div>
-        <span aria-live="polite" className={`text-sm ${estado === "erro" ? "min-w-0 text-right max-sm:flex-1" : "shrink-0"}`}>
-          {rico.enviandoImagens > 0 ? (
+        <span aria-live="polite" className={`text-sm ${estado === "erro" || estado === "guardado" ? "min-w-0 text-right max-sm:flex-1" : "shrink-0"}`}>
+          {rico.enviandoImagens > 0 || enviandoCapa ? (
             <span className="text-ink-3">Enviando imagem…</span>
           ) : estado === "erro" ? (
             <button type="button" onClick={salvarAgora} className="text-right font-medium text-bad underline underline-offset-2">
@@ -266,6 +299,7 @@ export function EditorArquivo({
         <BotaoIcone rotulo="Buscar nas anotações" onClick={buscar} className="shrink-0">
           <Search size={18} />
         </BotaoIcone>
+        {!copia && <AcoesCartao item={item} acoes={acoesDaqui} className="shrink-0" />}
         <BotaoIcone
           rotulo={foco ? "Sair do modo foco (Esc)" : "Maximizar"}
           aria-pressed={foco}
@@ -294,6 +328,7 @@ export function EditorArquivo({
       {editor && (
         <BarraFerramentas
           editor={editor}
+          foco={foco}
           aoImagem={rico.pedirImagem}
           aoFormula={rico.pedirFormula}
           aoLink={rico.abrirLink}
@@ -303,13 +338,22 @@ export function EditorArquivo({
       <article
         className={`overflow-hidden rounded-2xl border border-line bg-surface shadow-soft ${foco ? "min-h-[calc(100vh-9rem)]" : ""}`}
       >
-        <div
-          aria-hidden="true"
-          className={`dark:opacity-30 ${foco ? "h-16 md:h-20" : "h-24 md:h-32"}`}
-          style={{ backgroundColor: aparencia.cor }}
-        />
+        {capa ? (
+          <img
+            src={capa}
+            alt=""
+            style={posicaoDaImagem(item)}
+            className={`block w-full object-cover ${foco ? "h-28 md:h-40" : "h-36 md:h-56"}`}
+          />
+        ) : (
+          <div
+            aria-hidden="true"
+            className={`dark:opacity-30 ${foco ? "h-16 md:h-20" : "h-24 md:h-32"}`}
+            style={{ backgroundColor: aparencia.cor }}
+          />
+        )}
         <div className={`pb-16 ${foco ? "px-5 sm:px-12 md:px-24" : "px-5 sm:px-10 md:px-16"}`}>
-          <div className="-mt-10 mb-4">
+          <div className="relative -mt-10 mb-4">
             <SeletorAparencia emoji={aparencia.emoji} cor={aparencia.cor} aoMudar={mudarAparencia} />
           </div>
           <textarea

@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 import { posicaoDaImagem } from "./enquadre";
-import { enderecoImagem } from "./extensoes";
+import { enderecoImagem } from "./endereco";
 import type { ItemAnotacao } from "../../lib/types";
 
 export function SeloItem({ item }: { item: ItemAnotacao }) {

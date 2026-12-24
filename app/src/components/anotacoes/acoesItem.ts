@@ -17,7 +17,7 @@ export interface PontoMenu {
 export interface AcoesItem {
   menuAberto: number | null;
   alternarMenu: (item: ItemAnotacao, ponto: PontoMenu, origem: HTMLElement | null) => void;
-  personalizar: (item: ItemAnotacao) => void;
+  personalizar?: (item: ItemAnotacao) => void;
   fixar: (item: ItemAnotacao) => void;
   apagar: (item: ItemAnotacao) => void;
   levar: (item: ItemAnotacao) => void;

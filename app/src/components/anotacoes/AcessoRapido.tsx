@@ -5,6 +5,7 @@ import { BotaoIcone, Esqueleto } from "../ui";
 import { SeloItem } from "./SeloItem";
 import { destinoDe } from "./achar";
 import { nomeCurto } from "./acoesItem";
+import { esperarGravacoes } from "./caneta";
 import { quandoEditou } from "./datas";
 import { api } from "../../lib/api";
 import { useCarregar } from "../../lib/hooks";
@@ -62,7 +63,7 @@ export function AcessoRapido({
   aoDesafixar: (item: ItemAnotacao) => void;
 }) {
   const inicio = useCarregar<InicioAnotacoes | null>(
-    () => api<InicioAnotacoes>("/api/anotacoes/inicio"),
+    () => esperarGravacoes().then(() => api<InicioAnotacoes>("/api/anotacoes/inicio")),
     [versao],
     null,
   );

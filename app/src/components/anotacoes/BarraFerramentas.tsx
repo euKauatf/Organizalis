@@ -81,9 +81,11 @@ export function BarraFerramentas({
   aoFormula,
   aoLink,
   compacta = false,
+  foco = false,
 }: {
   editor: Editor;
   compacta?: boolean;
+  foco?: boolean;
   aoImagem: () => void;
   aoFormula: () => void;
   aoLink: () => void;
@@ -117,13 +119,19 @@ export function BarraFerramentas({
 
   return (
     <div
-      className={compacta ? "border-b border-line/60" : "sticky top-0 z-20 -mx-1 mb-4 bg-bg/90 px-1 py-2 backdrop-blur"}
+      className={
+        compacta
+          ? "border-b border-line/60"
+          : `sticky z-20 -mx-1 mb-4 bg-bg/90 px-1 py-2 backdrop-blur md:top-[var(--folga-topo,0px)] ${
+              foco ? "top-0" : "top-[calc(max(0.75rem,env(safe-area-inset-top))+3rem)]"
+            }`
+      }
     >
       <div
         className={`flex items-center gap-0.5 ${
           compacta
             ? "barra-compacta flex-wrap px-1.5 py-1"
-            : "flex-wrap rounded-xl border border-line bg-surface p-1.5 shadow-soft"
+            : "barra-arquivo sem-barra rounded-xl border border-line bg-surface p-1.5 shadow-soft md:flex-wrap"
         }`}
       >
         {!compacta && (

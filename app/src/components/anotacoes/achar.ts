@@ -3,6 +3,7 @@ import type { ItemAnotacao } from "../../lib/types";
 export interface Destaque {
   destacar: number;
   enquadrar?: boolean;
+  recemCriado?: boolean;
 }
 
 export function destinoDe(item: ItemAnotacao): { to: string; state: Destaque | null } {

@@ -2,12 +2,14 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useEditor, type Editor } from "@tiptap/react";
 import "katex/dist/katex.min.css";
 import { useToast } from "../ui/Toast";
+import { BalaoLink } from "./BalaoLink";
 import { MenuComandos } from "./MenuComandos";
 import { ModalFormula, type PedidoFormula } from "./ModalFormula";
 import { ModalLink } from "./ModalLink";
 import { criarExtensoes } from "./extensoes";
 import { trocarConteudo } from "./trocarConteudo";
 import type { EstadoMenu } from "./menuBarra";
+import { abrirEndereco } from "../../lib/abrirEndereco";
 import { API_AGENDA_URL, mensagemDeErro } from "../../lib/api";
 import { enviarImagem, imagensDe, nomeSemExtensao } from "./imagens";
 
@@ -33,8 +35,12 @@ export function useEditorRico({
   const [menu, setMenu] = useState<EstadoMenu | null>(null);
   const [formula, setFormula] = useState<PedidoFormula | null>(null);
   const [link, setLink] = useState<string | null>(null);
+  const [linkClicado, setLinkClicado] = useState<{ ancora: HTMLAnchorElement; pos: number } | null>(null);
   const [enviandoImagens, setEnviandoImagens] = useState(0);
   const idArquivo = useId();
+  const abrir = (endereco: string) =>
+    abrirEndereco(endereco).catch((erro) => toast(mensagemDeErro(erro), "erro"));
+  const abrirRef = useRef(abrir);
   const enviarRef = useRef<(arquivos: File[], pos?: number) => void>(() => {});
   const atualizarRef = useRef(aoAtualizar);
   const acompanharRef = useRef(acompanhar);
@@ -57,6 +63,17 @@ export function useEditorRico({
     content: conteudo,
     editorProps: {
       attributes: { class: "focus:outline-none", "aria-label": rotulo },
+      handleClick: (view, _pos, evento) => {
+        const ancora = (evento.target as HTMLElement).closest<HTMLAnchorElement>("a[href]");
+        if (!ancora || evento.button !== 0) return false;
+        if (evento.ctrlKey || evento.metaKey) {
+          evento.preventDefault();
+          void abrirRef.current(ancora.href);
+          return true;
+        }
+        setLinkClicado({ ancora, pos: view.posAtDOM(ancora, 0) });
+        return false;
+      },
       handlePaste: (_view, evento) => {
         const dados = evento.clipboardData;
         const arquivos = imagensDe(dados?.files);
@@ -74,7 +91,10 @@ export function useEditorRico({
         return true;
       },
     },
-    onUpdate: ({ editor: atualizado }) => atualizarRef.current(atualizado),
+    onUpdate: ({ editor: atualizado }) => {
+      setLinkClicado(null);
+      atualizarRef.current(atualizado);
+    },
   });
 
   const enviarImagens = async (arquivos: File[], pos?: number) => {
@@ -96,6 +116,7 @@ export function useEditorRico({
 
   useEffect(() => {
     enviarRef.current = enviarImagens;
+    abrirRef.current = abrir;
     atualizarRef.current = aoAtualizar;
     acompanharRef.current = acompanhar;
   });
@@ -107,6 +128,13 @@ export function useEditorRico({
 
   const abrirLink = () => {
     if (editor) setLink(String(editor.getAttributes("link").href ?? ""));
+  };
+
+  const editarLinkClicado = () => {
+    if (!editor || !linkClicado) return;
+    editor.chain().focus().setTextSelection(linkClicado.pos + 1).run();
+    setLinkClicado(null);
+    abrirLink();
   };
 
   const salvarFormula = (latex: string) => {
@@ -157,6 +185,18 @@ export function useEditorRico({
         }}
       />
       <MenuComandos estado={menu} />
+      {linkClicado && (
+        <BalaoLink
+          key={linkClicado.pos}
+          ancora={linkClicado.ancora}
+          aoAbrir={() => {
+            setLinkClicado(null);
+            void abrir(linkClicado.ancora.href);
+          }}
+          aoEditar={editarLinkClicado}
+          aoFechar={() => setLinkClicado(null)}
+        />
+      )}
       {formula && (
         <ModalFormula
           key={`${formula.tipo}-${formula.pos ?? "novo"}`}
@@ -169,6 +209,7 @@ export function useEditorRico({
       {link !== null && (
         <ModalLink
           inicial={link}
+          aoAbrir={abrir}
           aoSalvar={salvarLink}
           aoRemover={() => {
             editor?.chain().focus().extendMarkRange("link").unsetLink().run();

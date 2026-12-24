@@ -94,11 +94,11 @@ export function Anotacao() {
   const { parentId } = useParams();
   const navigate = useNavigate();
   const toast = useToast();
-  const pastaId = parentId ? Number(parentId) : null;
+  const pastaId = Number(parentId) || null;
   const idEntrada = useId();
   const agora = useAgora();
   const { state, key: visita, pathname } = useLocation();
-  const { destacar, enquadrar: enquadrarAoChegar = false } = (state as Partial<Destaque> | null) ?? {};
+  const { destacar, enquadrar: enquadrarAoChegar = false, recemCriado = false } = (state as Partial<Destaque> | null) ?? {};
 
   const [criandoPasta, setCriandoPasta] = useState(false);
   const [criandoArquivo, setCriandoArquivo] = useState(false);
@@ -250,7 +250,7 @@ export function Anotacao() {
     setCriandoArquivo(true);
     try {
       const { id } = await criar({ titulo: "Sem título", tipo: "arquivo", emoji: "📝" });
-      navigate(`/anotacao/${id}`);
+      navigate(`/anotacao/${id}`, { state: { recemCriado: true } satisfies Partial<Destaque> });
     } catch (erro) {
       toast(mensagemDeErro(erro), "erro");
     } finally {
@@ -316,6 +316,8 @@ export function Anotacao() {
       return false;
     }
   };
+
+  const lista = ordenar(itens.dados);
 
   const tirarDaLista = (id: number, destino?: number | null) => {
     setArrumando((atual) => (atual?.id === id ? null : atual));
@@ -489,6 +491,13 @@ export function Anotacao() {
     return <MoldePasta />;
   }
 
+  const acoesDoMenu = (item: ItemAnotacao): AcoesItem => {
+    if (item.id !== pastaId) {
+      return { ...acoes, arrumar: () => setArrumando((antes) => ({ id: item.id, vez: (antes?.vez ?? 0) + 1 })) };
+    }
+    return item.tipo === "arquivo" ? { ...acoes, personalizar: undefined } : acoes;
+  };
+
   const busca = buscaAberta && <BuscaAnotacoes agora={agora} aoFechar={() => setBuscaAberta(false)} />;
 
   const ajusteDeCapa = paraEnquadrar && (
@@ -513,7 +522,61 @@ export function Anotacao() {
     );
   }
 
-  const pasta = atual.dados;
+  const pasta = atual.dados?.id === pastaId ? atual.dados : null;
+
+  const itemDoMenu = menu && (pasta && menu.item.id === pasta.id ? pasta : menu.item);
+
+  const janelas = (
+    <>
+      <input
+        id={idCapa}
+        type="file"
+        accept="image/png,image/jpeg,image/webp,image/gif"
+        hidden
+        onChange={(e) => {
+          escolherCapa(e.target.files?.[0]);
+          e.target.value = "";
+        }}
+      />
+
+      {paraLevar && (
+        <LevarItem
+          item={paraLevar}
+          aoFechar={() => setParaLevar(null)}
+          aoLevar={(destino, pastaDestino) => {
+            const levado = paraLevar;
+            const seguintes = seguintesDe(levado.id);
+            setParaLevar(null);
+            if (levado.id === pastaId) {
+              if (pastaDestino !== undefined) mudarItem(levado.id, { parent_id: pastaDestino });
+              caminho.recarregar();
+            } else {
+              const vizinho = focoVizinho(levado.id);
+              tirarDaLista(levado.id, pastaDestino);
+              setTimeout(() => vizinho?.focus({ preventScroll: true }));
+            }
+            setVersaoInicio((v) => v + 1);
+            if (pastaDestino === undefined) toast(`"${nomeCurto(levado)}" foi para ${destino}.`);
+            else avisarMudanca(levado, destino, seguintes);
+          }}
+        />
+      )}
+
+      {ajusteDeCapa}
+
+      {busca}
+
+      {menu && itemDoMenu && (
+        <MenuAcoes
+          rotulo={`Ações de ${itemDoMenu.titulo}`}
+          ponto={menu.ponto}
+          origem={menu.origem}
+          acoes={acoesComCapa(itemDoMenu, acoesDoMenu(itemDoMenu))}
+          aoFechar={() => setMenu(null)}
+        />
+      )}
+    </>
+  );
 
   if (pasta && pasta.tipo === "arquivo") {
     return (
@@ -524,12 +587,15 @@ export function Anotacao() {
             item={pasta}
             caminho={caminho.dados.slice(0, -1)}
             agora={agora}
+            recemCriado={recemCriado}
+            enviandoCapa={enviandoImagens > 0}
+            acoes={acoes}
+            aoMudar={(mudanca) => mudarItem(pasta.id, mudanca)}
             aoBuscar={() => setBuscaAberta(true)}
             aoAbrirOutra={() => mostrarAsDuas(pasta.id)}
           />
         </Suspense>
-        {ajusteDeCapa}
-        {busca}
+        {janelas}
       </>
     );
   }
@@ -538,7 +604,6 @@ export function Anotacao() {
     return <Navigate to={pasta.parent_id ? `/anotacao/${pasta.parent_id}` : "/anotacao"} replace />;
   }
 
-  const lista = ordenar(itens.dados);
   const porId = new Map(lista.map((i) => [String(i.id), i]));
   const caixas = lista.map((item) => {
     const [cs, rs] = tamanho(item);
@@ -644,17 +709,6 @@ export function Anotacao() {
         hidden
         onChange={(e) => {
           adicionarImagens(imagensDe(e.target.files));
-          e.target.value = "";
-        }}
-      />
-
-      <input
-        id={idCapa}
-        type="file"
-        accept="image/png,image/jpeg,image/webp,image/gif"
-        hidden
-        onChange={(e) => {
-          escolherCapa(e.target.files?.[0]);
           e.target.value = "";
         }}
       />
@@ -768,29 +822,6 @@ export function Anotacao() {
         </div>
       )}
 
-      {paraLevar && (
-        <LevarItem
-          item={paraLevar}
-          aoFechar={() => setParaLevar(null)}
-          aoLevar={(destino, pastaDestino) => {
-            const levado = paraLevar;
-            const seguintes = seguintesDe(levado.id);
-            setParaLevar(null);
-            if (levado.id === pastaId) {
-              atual.recarregar();
-              caminho.recarregar();
-            } else {
-              const vizinho = focoVizinho(levado.id);
-              tirarDaLista(levado.id, pastaDestino);
-              setTimeout(() => vizinho?.focus({ preventScroll: true }));
-            }
-            setVersaoInicio((v) => v + 1);
-            if (pastaDestino === undefined) toast(`"${nomeCurto(levado)}" foi para ${destino}.`);
-            else avisarMudanca(levado, destino, seguintes);
-          }}
-        />
-      )}
-
       {paraPersonalizar && (
         <PersonalizarItem
           item={paraPersonalizar}
@@ -803,24 +834,9 @@ export function Anotacao() {
         />
       )}
 
-      {ajusteDeCapa}
-
-      {busca}
+      {janelas}
 
       {lixeiraAberta && <Lixeira aoFechar={() => setLixeiraAberta(false)} aoRestaurar={restaurar} />}
-
-      {menu && (
-        <MenuAcoes
-          rotulo={`Ações de ${menu.item.titulo}`}
-          ponto={menu.ponto}
-          origem={menu.origem}
-          acoes={acoesComCapa(
-            menu.item,
-            menu.item.id === pastaId ? acoes : { ...acoes, arrumar: (item) => setArrumando((atual) => ({ id: item.id, vez: (atual?.vez ?? 0) + 1 })) },
-          )}
-          aoFechar={() => setMenu(null)}
-        />
-      )}
     </div>
   );
 }

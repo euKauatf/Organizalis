@@ -1,13 +1,16 @@
 import { useState, type FormEvent } from "react";
+import { ExternalLink } from "lucide-react";
 import { Botao, Modal } from "../ui";
 
 export function ModalLink({
   inicial,
+  aoAbrir,
   aoSalvar,
   aoRemover,
   aoFechar,
 }: {
   inicial: string;
+  aoAbrir: (url: string) => void;
   aoSalvar: (url: string) => void;
   aoRemover: () => void;
   aoFechar: () => void;
@@ -36,6 +39,16 @@ export function ModalLink({
             className="h-11 w-full rounded-xl border border-line bg-surface px-3.5 text-ink focus:border-accent focus:outline-none"
           />
         </label>
+        {inicial && (
+          <button
+            type="button"
+            onClick={() => aoAbrir(inicial)}
+            className="flex min-h-10 max-w-full items-center gap-2 text-sm font-semibold text-accent-text hover:underline"
+          >
+            <ExternalLink size={15} className="shrink-0" />
+            <span className="truncate">Abrir {inicial}</span>
+          </button>
+        )}
         <div className="flex justify-end gap-2">
           {inicial && (
             <Botao type="button" variante="fantasma" onClick={aoRemover}>
