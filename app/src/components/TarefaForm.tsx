@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Plus } from "lucide-react";
-import { Modal, Campo, Botao, RodapeModal } from "./ui";
+import { Modal, Campo, Botao, Confirmar, RodapeModal } from "./ui";
 import type { Categoria, CorCategoria, RepeticaoPedida, Tarefa } from "../lib/types";
 import { CORES_CATEGORIA, type Alcance } from "../lib/agenda";
 import { dataLonga, isoDia, lerData } from "../lib/format";
@@ -43,20 +43,48 @@ type Props = {
 
 /** Modal para criar ou editar um compromisso. */
 export function TarefaForm(props: Props) {
+  const [mudou, setMudou] = useState(false);
+  const [descartando, setDescartando] = useState(false);
+
   return (
-    <Modal
-      aberto={props.aberto}
-      aoFechar={props.aoFechar}
-      titulo={props.tarefa ? "Editar compromisso" : "Novo compromisso"}
-      largura="max-w-lg"
-    >
-      {/* key: o formulário começa do zero a cada abertura, sem efeito para "resetar" o estado */}
-      {props.aberto && <Formulario key={props.tarefa?.id ?? `novo-${props.dataPadrao}`} {...props} />}
-    </Modal>
+    <>
+      <Modal
+        aberto={props.aberto}
+        aoFechar={() => (mudou ? setDescartando(true) : props.aoFechar())}
+        titulo={props.tarefa ? "Editar compromisso" : "Novo compromisso"}
+        largura="max-w-lg"
+      >
+        {/* key: o formulário começa do zero a cada abertura, sem efeito para "resetar" o estado */}
+        {props.aberto && (
+          <Formulario key={props.tarefa?.id ?? `novo-${props.dataPadrao}`} {...props} aoMudar={setMudou} />
+        )}
+      </Modal>
+      <Confirmar
+        aberto={props.aberto && descartando}
+        titulo={props.tarefa ? "Descartar as mudanças?" : "Descartar o compromisso?"}
+        texto="O que você escreveu ainda não foi salvo."
+        acao="Descartar"
+        aoCancelar={() => setDescartando(false)}
+        aoConfirmar={() => {
+          setDescartando(false);
+          props.aoFechar();
+        }}
+      />
+    </>
   );
 }
 
-function Formulario({ tarefa, dataPadrao, categoriaPadrao = null, aoFechar, aoSalvar, alterados = 0, categorias, aoCriarCategoria }: Props) {
+function Formulario({
+  tarefa,
+  dataPadrao,
+  categoriaPadrao = null,
+  aoFechar,
+  aoSalvar,
+  alterados = 0,
+  categorias,
+  aoCriarCategoria,
+  aoMudar,
+}: Props & { aoMudar: (mudou: boolean) => void }) {
   const [titulo, setTitulo] = useState(tarefa?.titulo ?? "");
   const [descricao, setDescricao] = useState(tarefa?.descricao ?? "");
   const [data, setData] = useState(tarefa ? tarefa.data_tarefa.slice(0, 10) : dataPadrao);
@@ -97,6 +125,22 @@ function Formulario({ tarefa, dataPadrao, categoriaPadrao = null, aoFechar, aoSa
     else if (novo === "uteis") escolher(repetir("semanal", DIAS_UTEIS));
     else escolher(repetir(novo, novo === "semanal" ? [diaDaData] : []));
   };
+
+  const horaAntes = tarefa?.hora_inicio?.slice(0, 5) ?? null;
+  const mudou = tarefa
+    ? titulo !== tarefa.titulo ||
+      descricao !== (tarefa.descricao ?? "") ||
+      data !== tarefa.data_tarefa.slice(0, 10) ||
+      (diaInteiro ? null : inicio) !== horaAntes ||
+      (!diaInteiro && fim !== (tarefa.hora_fim?.slice(0, 5) ?? "")) ||
+      mudanca !== "nada" ||
+      categoriaId !== tarefa.categoria_id
+    : !!(titulo.trim() || descricao.trim());
+
+  useEffect(() => {
+    aoMudar(mudou);
+    return () => aoMudar(false);
+  }, [aoMudar, mudou]);
 
   const erroHorario = !diaInteiro && fim && inicio && fim <= inicio ? "O término precisa ser depois do início." : null;
 

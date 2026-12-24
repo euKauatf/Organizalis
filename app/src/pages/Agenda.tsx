@@ -25,8 +25,11 @@ import { GerenciarCategorias } from "../components/agenda/GerenciarCategorias";
 import {
   alteradosDepois,
   CORES_CATEGORIA,
+  ehPrevista,
   mesmaOcorrencia,
+  naOrdemDoDia,
   normalizarBusca,
+  porDataEHorario,
   useAgenda,
   useCategorias,
   usePrevistas,
@@ -142,18 +145,15 @@ export function Agenda() {
   const fimGrade = somarDias(inicioGrade, 41);
   const semanaSel = inicioDaSemana(diaSel, comecoSemana);
   const perto = semanaSel > somarDias(inicioGrade, -MAX_DIAS_LONGE) && semanaSel < somarDias(fimGrade, MAX_DIAS_LONGE);
-  const previstasTodas = usePrevistas(
+  const repeticoes = usePrevistas(
     isoDia(perto && semanaSel < inicioGrade ? semanaSel : inicioGrade),
     isoDia(perto && somarDias(semanaSel, 6) > fimGrade ? somarDias(semanaSel, 6) : fimGrade),
     isoHoje,
   );
+  // uma previsão que acabou de entrar na agenda não aparece duas vezes
+  const previstasTodas = repeticoes.previstas.filter((p) => !agenda.tarefas.some((t) => mesmaOcorrencia(t, p)));
   const previstas = agruparPorDia(
-    // uma previsão que acabou de entrar na agenda não aparece duas vezes
-    previstasTodas.filter(
-      (p) =>
-        (filtroCatValido === null || p.categoria_id === filtroCatValido) &&
-        !agenda.tarefas.some((t) => mesmaOcorrencia(t, p)),
-    ),
+    filtroCatValido === null ? previstasTodas : previstasTodas.filter((p) => p.categoria_id === filtroCatValido),
   );
   const porDia = agruparPorDia(tarefasBase);
 
@@ -198,25 +198,51 @@ export function Agenda() {
   };
 
   // Dia selecionado
-  const tarefasDoDia = [...(porDia.get(isoDia(diaSel)) ?? [])].sort(
-    (a, b) => Number(a.concluida) - Number(b.concluida),
-  );
+  const tarefasDoDia = porDia.get(isoDia(diaSel)) ?? [];
   const feitasDoDia = tarefasDoDia.filter((t) => t.concluida).length;
 
   const previstasDoDia = previstas.get(isoDia(diaSel)) ?? [];
+  const itensDoDia = [...tarefasDoDia, ...previstasDoDia].sort(naOrdemDoDia);
+
+  const nomeFiltro = filtroCatValido === null ? null : (catPorId.get(filtroCatValido)?.nome ?? null);
+  const deOutras =
+    [...agenda.tarefas, ...previstasTodas].filter((t) => t.data_tarefa.slice(0, 10) === isoDia(diaSel)).length -
+    itensDoDia.length;
+  const textoDiaVazio =
+    deOutras === 0
+      ? "Nada marcado para este dia."
+      : deOutras === 1
+        ? "Há 1 compromisso fora desse filtro."
+        : `Há ${deOutras} compromissos fora desse filtro.`;
+
+  const semRepeticoes = !!repeticoes.erro;
+  const semCategorias = !!categorias.erro;
+  const faltando =
+    semRepeticoes && semCategorias
+      ? "as repetições nem as categorias"
+      : semRepeticoes
+        ? "as repetições"
+        : semCategorias
+          ? "as categorias"
+          : null;
+  const tentarDeNovo = () => {
+    if (agenda.erro) agenda.recarregar();
+    if (semRepeticoes) repeticoes.recarregar();
+    if (semCategorias) categorias.recarregar();
+  };
 
   // Atrasadas e próximas
   const pendentes = tarefasBase.filter((t) => !t.concluida);
   const atrasadas = pendentes
     .filter((t) => lerData(t.data_tarefa) < hoje)
-    .sort((a, b) => a.data_tarefa.localeCompare(b.data_tarefa));
+    .sort(porDataEHorario);
   const em30 = somarDias(hoje, 30);
   const proximas = pendentes
     .filter((t) => {
       const d = lerData(t.data_tarefa);
       return d > hoje && d <= em30;
     })
-    .sort((a, b) => a.data_tarefa.localeCompare(b.data_tarefa));
+    .sort(porDataEHorario);
 
   const diasAtraso = filtroAtraso === "tudo" ? null : Number(filtroAtraso);
   const atrasadasFiltradas =
@@ -315,9 +341,12 @@ export function Agenda() {
         }
       />
 
-      {agenda.erro && (
+      {(agenda.erro || faltando) && (
         <div className="mb-6">
-          <AvisoErro texto={agenda.erro} aoTentar={agenda.recarregar} />
+          <AvisoErro
+            texto={agenda.erro ?? `Não consegui carregar ${faltando}. O calendário pode estar incompleto.`}
+            aoTentar={tentarDeNovo}
+          />
         </div>
       )}
 
@@ -487,36 +516,38 @@ export function Agenda() {
             <div className="mt-3">
               <MoldeLinhas quantas={3} parado={!!agenda.erro} />
             </div>
-          ) : tarefasDoDia.length === 0 && previstasDoDia.length === 0 ? (
-            <Vazio icone={<CalendarCheck2 size={28} />} titulo="Dia livre" texto="Nada marcado para este dia." />
+          ) : itensDoDia.length === 0 ? (
+            <Vazio
+              icone={<CalendarCheck2 size={28} />}
+              titulo={nomeFiltro ? `Nada em ${nomeFiltro}` : "Dia livre"}
+              texto={textoDiaVazio}
+            />
           ) : (
             <ul className="divide-y divide-line mt-3">
-              {tarefasDoDia.map((t) => (
-                <TarefaItem key={`${isoHoje}-${t.id}`} tarefa={t} {...itemProps} categoria={catDe(t)} />
-              ))}
-            </ul>
-          )}
-
-          {previstasDoDia.length > 0 && (
-            <div className="mt-3">
-              <p className="text-xs font-medium text-ink-3 mb-1.5">Repetições previstas</p>
-              <ul className="space-y-1">
-                {previstasDoDia.map((t) => (
-                  <li key={t.id}>
+              {itensDoDia.map((t) =>
+                ehPrevista(t) ? (
+                  <li key={t.id} className="py-2">
                     <button
                       type="button"
                       onClick={() => setDetalhe(t)}
-                      className="flex w-full items-center gap-2 rounded-lg border border-dashed border-line px-2.5 py-1.5 text-left text-sm text-ink-2 hover:bg-surface-2"
+                      className="flex min-h-10 w-full items-center gap-2 rounded-lg border border-dashed border-line px-2.5 py-1.5 text-left text-sm text-ink-2 hover:bg-surface-2 md:min-h-0"
                     >
                       <Repeat size={14} className="shrink-0 text-ink-3" />
                       {t.hora_inicio && <span className="tabular font-semibold">{t.hora_inicio.slice(0, 5)}</span>}
                       <span className="truncate">{t.titulo}</span>
                     </button>
                   </li>
-                ))}
-              </ul>
-              <p className="mt-1.5 text-xs text-ink-3">Abra uma delas para concluir, mover ou apagar só aquele dia.</p>
-            </div>
+                ) : (
+                  <TarefaItem key={`${isoHoje}-${t.id}`} tarefa={t} {...itemProps} categoria={catDe(t)} />
+                ),
+              )}
+            </ul>
+          )}
+
+          {previstasDoDia.length > 0 && (
+            <p className="mt-2 text-xs text-ink-3">
+              Os tracejados são repetições previstas. Abra um deles para concluir, mover ou apagar só aquele dia.
+            </p>
           )}
         </Painel>
       </div>
@@ -557,7 +588,9 @@ export function Agenda() {
           {!agenda.pronto ? (
             <MoldeLinhas quantas={3} parado={!!agenda.erro} />
           ) : atrasadas.length === 0 ? (
-            <p className="text-sm text-ink-3 mt-3">Nada atrasado. Bom trabalho.</p>
+            <p className="text-sm text-ink-3 mt-3">
+              {nomeFiltro ? `Nada atrasado em ${nomeFiltro}.` : "Nada atrasado. Bom trabalho."}
+            </p>
           ) : atrasadasFiltradas.length === 0 ? (
             <p className="text-sm text-ink-3 mt-3">Nenhum compromisso atrasado nesse período.</p>
           ) : (
@@ -580,7 +613,11 @@ export function Agenda() {
           {!agenda.pronto ? (
             <MoldeLinhas quantas={3} parado={!!agenda.erro} />
           ) : proximas.length === 0 ? (
-            <p className="text-sm text-ink-3 mt-3">Nada marcado nos próximos 30 dias.</p>
+            <p className="text-sm text-ink-3 mt-3">
+              {nomeFiltro
+                ? `Nada em ${nomeFiltro} nos próximos 30 dias.`
+                : "Nada marcado nos próximos 30 dias."}
+            </p>
           ) : (
             <ul className="divide-y divide-line mt-2">
               {pagP.itens.map((t) => (
