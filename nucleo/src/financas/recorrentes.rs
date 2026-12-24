@@ -143,6 +143,7 @@ async fn validar(
             observacao: None,
             repetir: false,
         },
+        None,
     )
     .await?;
     Ok(RecorrenteValidado {
@@ -240,7 +241,7 @@ async fn gerar_um(
     hoje: NaiveDate,
 ) -> Result<(), ErroApi> {
     let cartao = match r.cartao_id {
-        Some(id) => Some(cartao_para_compra(conexao, id).await?),
+        Some(id) => Some(cartao_para_compra(conexao, id, None).await?),
         None => None,
     };
     let data = no_dia(mes, r.dia as u32);

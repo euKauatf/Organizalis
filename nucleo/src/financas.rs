@@ -365,9 +365,11 @@ async fn conta_existe(conexao: &mut PgConnection, id: i32) -> Result<(), ErroApi
     Ok(())
 }
 
+/// `cartao_atual` é o cartão que a compra já usa: ele continua valendo mesmo arquivado.
 async fn validar_lancamento(
     conexao: &mut PgConnection,
     dados: LancamentoDados,
+    cartao_atual: Option<i32>,
 ) -> Result<LancamentoValidado, ErroApi> {
     let valor = valor_positivo(dados.valor)?;
     let parcelas = dados.parcelas.unwrap_or(1);
@@ -379,7 +381,7 @@ async fn validar_lancamento(
             if dados.tipo != "saida" {
                 return Err(ErroApi::ruim("No cartão só dá para lançar gastos."));
             }
-            Some(cartao_para_compra(conexao, id).await?)
+            Some(cartao_para_compra(conexao, id, cartao_atual).await?)
         }
         None => None,
     };
@@ -470,7 +472,11 @@ async fn validar_lancamento(
     })
 }
 
-async fn cartao_para_compra(conexao: &mut PgConnection, id: i32) -> Result<CartaoUsado, ErroApi> {
+async fn cartao_para_compra(
+    conexao: &mut PgConnection,
+    id: i32,
+    cartao_atual: Option<i32>,
+) -> Result<CartaoUsado, ErroApi> {
     let linha: Option<(i16, i16, bool)> = sqlx::query_as(
         "SELECT dia_fechamento, dia_vencimento, arquivado FROM fin_cartoes WHERE id = $1",
     )
@@ -479,7 +485,7 @@ async fn cartao_para_compra(conexao: &mut PgConnection, id: i32) -> Result<Carta
     .await?;
     let (fechamento, vencimento, arquivado) =
         linha.ok_or_else(|| ErroApi::ruim(NAO_EXISTE_CARTAO))?;
-    if arquivado {
+    if arquivado && cartao_atual != Some(id) {
         return Err(ErroApi::ruim("Esse cartão está arquivado."));
     }
     Ok(CartaoUsado {
@@ -835,7 +841,7 @@ async fn criar_lancamento(
         return Ok(resposta);
     }
     let repetir = dados.repetir;
-    let l = validar_lancamento(&mut transacao, dados).await?;
+    let l = validar_lancamento(&mut transacao, dados, None).await?;
     let mut novo = inserir_lancamento(&mut transacao, l, &[]).await?;
     if repetir {
         recorrentes::repetir_lancamento(&mut transacao, &mut novo).await?;
@@ -861,7 +867,8 @@ async fn atualizar_lancamento(
         ));
     }
     let repetir = dados.repetir && atual.recorrente_id.is_none();
-    let l = validar_lancamento(&mut transacao, dados).await?;
+    let cartao_atual = if repetir { None } else { atual.cartao_id };
+    let l = validar_lancamento(&mut transacao, dados, cartao_atual).await?;
     if atual.recorrente_id.is_some() && l.parcelas > 1 {
         return Err(ErroApi::ruim(
             "Esse gasto se repete todo mês, então não dá para parcelar.",
@@ -917,6 +924,11 @@ async fn pagar_lancamento(
             "Compras no cartão se confirmam sozinhas na data. Pague pela fatura.",
         ));
     }
+    if atual.meta_id.is_some() && !dados.pago {
+        return Err(ErroApi::ruim(
+            "Esse lançamento veio de uma meta. Para desfazer, apague o movimento.",
+        ));
+    }
     let sql = format!(
         "UPDATE fin_lancamentos SET pago = $1, valor = COALESCE($2, valor), data = COALESCE($3, data) \
          WHERE id = $4 RETURNING {COLUNAS_LANCAMENTO}"
@@ -937,6 +949,7 @@ async fn deletar_lancamento(
     Path(lancamento_id): Path<i32>,
 ) -> Result<Json<Value>, ErroApi> {
     let mut transacao = escrever(&pool).await?;
+    conferir_metas(&mut transacao, &[lancamento_id]).await?;
     let metas: Vec<Option<i32>> = sqlx::query_scalar(
         "DELETE FROM fin_lancamentos WHERE id = $1 OR (grupo_parcela IS NOT NULL AND \
          grupo_parcela = (SELECT grupo_parcela FROM fin_lancamentos WHERE id = $1)) \
@@ -1361,6 +1374,7 @@ async fn resumo(
 
 const NAO_EXISTE_META: &str = "Essa meta não existe mais.";
 const NAO_EXISTE_MOVIMENTO: &str = "Esse movimento não existe mais.";
+const META_NEGATIVA: &str = "Sem esse valor a meta ficaria negativa. Apague antes as retiradas.";
 
 fn brl(centavos: i64) -> String {
     let inteiro = (centavos.abs() / 100).to_string();
@@ -1470,6 +1484,23 @@ async fn buscar_meta(conexao: &mut PgConnection, id: i32) -> Result<Meta, ErroAp
         .fetch_optional(conexao)
         .await?
         .ok_or_else(|| ErroApi::nao_encontrado(NAO_EXISTE_META))
+}
+
+/// Apagar um lançamento que veio de uma meta apaga também o movimento dela. Recusa se o que
+/// restar não cobrir as retiradas.
+async fn conferir_metas(conexao: &mut PgConnection, apagados: &[i32]) -> Result<(), ErroApi> {
+    let ficaria_negativa: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM fin_metas_movimentos GROUP BY meta_id \
+         HAVING SUM(valor) FILTER (WHERE lancamento_id = ANY($1)) > 0 \
+         AND SUM(valor) FILTER (WHERE lancamento_id IS NULL OR lancamento_id <> ALL($1)) < 0)",
+    )
+    .bind(apagados)
+    .fetch_one(conexao)
+    .await?;
+    if ficaria_negativa {
+        return Err(ErroApi::ruim(META_NEGATIVA));
+    }
+    Ok(())
 }
 
 // A meta fica cumprida quando o guardado alcança o alvo, e volta a aberta se cair abaixo.
@@ -1718,10 +1749,8 @@ async fn deletar_movimento(
     .await?
     .ok_or_else(|| ErroApi::nao_encontrado(NAO_EXISTE_MOVIMENTO))?;
     let meta = buscar_meta(&mut transacao, mov.meta_id).await?;
-    if meta.guardado - mov.valor < 0 {
-        return Err(ErroApi::ruim(
-            "Sem esse valor a meta ficaria negativa. Apague antes as retiradas.",
-        ));
+    if mov.valor > 0 && meta.guardado < mov.valor {
+        return Err(ErroApi::ruim(META_NEGATIVA));
     }
     match mov.lancamento_id {
         Some(id) => {
@@ -2675,6 +2704,7 @@ async fn lancamentos_em_lote(
     let mut transacao = escrever(&pool).await?;
     let alterados = match dados.acao.as_str() {
         "apagar" => {
+            conferir_metas(&mut transacao, &dados.ids).await?;
             let metas: Vec<Option<i32>> = sqlx::query_scalar(&format!(
                 "DELETE FROM fin_lancamentos WHERE {IDS_COM_PARCELAS} RETURNING meta_id"
             ))

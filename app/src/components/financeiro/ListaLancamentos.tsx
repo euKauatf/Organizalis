@@ -1,6 +1,6 @@
 import { Check, Pencil, Repeat, Trash2 } from "lucide-react";
 import { dinheiro, lerData, MESES, relativo } from "../../lib/format";
-import { detalheLancamento, type Cartao, type CategoriaFin, type Conta, type Lancamento } from "../../lib/financas";
+import { detalheLancamento, ligadoAOutraArea, type Cartao, type CategoriaFin, type Conta, type Lancamento } from "../../lib/financas";
 import { SeloLancamento, ValorLancamento } from "./Pecas";
 
 export function LinhaLancamento({
@@ -25,7 +25,7 @@ export function LinhaLancamento({
     <li className="group flex items-center gap-3 py-2.5">
       <SeloLancamento l={l} categoria={categoria} />
       {aoEditar ? (
-        <button onClick={() => aoEditar(l)} className="flex-1 min-w-0 text-left rounded-md" aria-label={`Editar ${l.descricao}`}>
+        <button onClick={() => aoEditar(l)} className="flex-1 min-w-0 text-left rounded-md" aria-label={`${ligadoAOutraArea(l) ? "Ver" : "Editar"} ${l.descricao}`}>
           <InfoLancamento l={l} detalhe={detalheLancamento(l, contas, categorias, cartoes)} />
         </button>
       ) : (
@@ -45,7 +45,7 @@ export function LinhaLancamento({
       <ValorLancamento l={l} />
       {aoApagar && (
         <span className="hidden md:flex shrink-0 pointer-fine:md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 transition-opacity">
-          {aoEditar && (
+          {aoEditar && !ligadoAOutraArea(l) && (
             <button
               onClick={() => aoEditar(l)}
               aria-hidden

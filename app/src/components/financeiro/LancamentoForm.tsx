@@ -110,7 +110,7 @@ export function LancamentoForm({
   const noCartao = tipo === "saida" && cartaoId !== null;
   const cartao = noCartao ? cartoes.find((c) => c.id === cartaoId) : undefined;
   const recorrenteId = lancamento?.recorrente_id ?? null;
-  const podeRepetir = !recorrenteId && tipo !== "transferencia" && !(noCartao && parcelas > 1) && !lancamento?.parcela_total;
+  const podeRepetir = !recorrenteId && !cartao?.arquivado && tipo !== "transferencia" && !(noCartao && parcelas > 1) && !lancamento?.parcela_total;
   const valorLido = lerValor(valor);
   const daVez = categorias.filter((c) => c.tipo === tipo && (!c.arquivada || c.id === categoriaId));
 

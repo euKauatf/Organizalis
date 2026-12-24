@@ -9,6 +9,7 @@ import {
   detalheLancamento,
   lancamentosEmCsv,
   lerValor,
+  ligadoAOutraArea,
   origemLancamento,
   rotuloTipo,
   valorParaCampo,
@@ -48,7 +49,7 @@ const chaveOrdem = (o: { coluna: Coluna; desc: boolean }) => `${o.coluna}:${o.de
 const diaMes = (data: string) => data.slice(8, 10) + "/" + data.slice(5, 7);
 
 function editavel(l: Lancamento): boolean {
-  return !l.cartao_id && !l.meta_id && l.tipo !== "pagamento_fatura";
+  return !l.cartao_id && !ligadoAOutraArea(l);
 }
 
 function valorComSinal(l: Lancamento): number {
@@ -74,8 +75,8 @@ function CaixaTodos({ marcados, total, aoMudar }: { marcados: number; total: num
 }
 
 function Situacao({ l, aoAlternar }: { l: Lancamento; aoAlternar: (l: Lancamento) => void }) {
-  if (l.cartao_id || l.tipo === "pagamento_fatura") {
-    return <span className="text-xs text-ink-3">{l.tipo === "pagamento_fatura" ? "Pago" : l.pago ? "Na fatura" : "Previsto"}</span>;
+  if (l.cartao_id || (ligadoAOutraArea(l) && l.pago)) {
+    return <span className="text-xs text-ink-3">{ligadoAOutraArea(l) ? "Pago" : l.pago ? "Na fatura" : "Previsto"}</span>;
   }
   return (
     <button
@@ -190,10 +191,7 @@ export function TabelaLancamentos({
   const alternarTodos = () => setSelecionados(todosMarcados ? new Set() : new Set(idsVisiveis));
 
   const abrirCelula = (l: Lancamento, campo: Campo) => {
-    if (!editavel(l)) {
-      if (l.cartao_id && l.tipo === "saida") aoEditar(l);
-      return;
-    }
+    if (!editavel(l)) return aoEditar(l);
     if (campo === "categoria" && l.tipo === "transferencia") return;
     const inicial =
       campo === "descricao"
@@ -471,17 +469,13 @@ export function TabelaLancamentos({
                         aria-label={`Selecionar ${l.descricao}`}
                       />
                     </label>
-                    {editavel(l) || (l.cartao_id && l.tipo === "saida") ? (
-                      <button
-                        onClick={() => aoEditar(l)}
-                        aria-label={`Editar ${l.descricao}`}
-                        className="min-h-14 min-w-0 flex-1 rounded-md pt-2 text-left"
-                      >
-                        {info}
-                      </button>
-                    ) : (
-                      <div className="min-h-14 min-w-0 flex-1 pt-2">{info}</div>
-                    )}
+                    <button
+                      onClick={() => aoEditar(l)}
+                      aria-label={`${ligadoAOutraArea(l) ? "Ver" : "Editar"} ${l.descricao}`}
+                      className="min-h-14 min-w-0 flex-1 rounded-md pt-2 text-left"
+                    >
+                      {info}
+                    </button>
                     <div className="flex shrink-0 flex-col items-end pt-2 pl-2">
                       <ValorLancamento l={l} />
                       <Situacao l={l} aoAlternar={alternarPago} />
@@ -520,7 +514,7 @@ export function TabelaLancamentos({
                   const marcado = selecionados.has(l.id);
                   const pode = editavel(l);
                   const sinal = valorComSinal(l);
-                  const celulaClasse = `px-2 py-2 border-b border-line ${pode ? "cursor-text hover:bg-surface-2/70" : ""}`;
+                  const celulaClasse = `px-2 py-2 border-b border-line ${pode ? "cursor-text" : "cursor-pointer"} hover:bg-surface-2/70`;
                   const daVez = ativasCat.filter((c) => c.tipo === l.tipo || c.id === l.categoria_id);
                   return (
                     <tr key={l.id} className={marcado ? "bg-accent-soft" : ""}>
@@ -639,7 +633,7 @@ export function TabelaLancamentos({
             </span>
           </div>
           <p className="mt-2 hidden text-xs text-ink-3 @3xl:block">
-            Clique numa célula para editar. Compras no cartão abrem o formulário, porque mudar uma parcela refaz a compra toda.
+            Clique numa célula para editar. Compras no cartão abrem o formulário, porque mudar uma parcela refaz a compra toda. Pagamentos de fatura e movimentos de metas só dá para ver ou apagar.
           </p>
           <p className="mt-2 text-xs text-ink-3 @3xl:hidden">
             Toque num lançamento para editar e em Pago ou Previsto para trocar a situação.

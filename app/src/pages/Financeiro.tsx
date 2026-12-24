@@ -12,6 +12,7 @@ import { AbaMetas } from "../components/financeiro/metas/AbaMetas";
 import { AbaCartoes } from "../components/financeiro/cartoes/AbaCartoes";
 import { PagarFaturaForm, type FaturaParaPagar } from "../components/financeiro/cartoes/PagarFaturaForm";
 import { LancamentoForm } from "../components/financeiro/LancamentoForm";
+import { LancamentoLigado } from "../components/financeiro/LancamentoLigado";
 import { AbaOrcamento } from "../components/financeiro/avancado/AbaOrcamento";
 import { TabelaLancamentos } from "../components/financeiro/avancado/TabelaLancamentos";
 import { useSalvo } from "../lib/armazenamento";
@@ -20,6 +21,7 @@ import { useCarregar } from "../lib/hooks";
 import { capitalizar, hojeISO, mesReferencia, MESES } from "../lib/format";
 import {
   lerValor,
+  ligadoAOutraArea,
   valorParaCampo,
   type Cartao,
   type CategoriaFin,
@@ -70,6 +72,7 @@ export function Financeiro() {
   const avancado = modo === "avancado";
   const aba: Aba = !avancado && ABAS_AVANCADAS.includes(abaEscolhida) ? "geral" : abaEscolhida;
   const [form, setForm] = useState<{ aberto: boolean; l: Lancamento | null; compra?: Compra | null }>({ aberto: false, l: null });
+  const [ligado, setLigado] = useState<Lancamento | null>(null);
   const [versao, setVersao] = useState(0);
   const [focoCartao, setFocoCartao] = useState<{ id: number; mes: string | null; n: number } | null>(null);
   const [pagarFatura, setPagarFatura] = useState<FaturaParaPagar | null>(null);
@@ -135,6 +138,7 @@ export function Financeiro() {
   };
 
   const abrirEdicao = async (l: Lancamento) => {
+    if (ligadoAOutraArea(l)) return setLigado(l);
     if (l.tipo === "saida" && l.cartao_id) {
       try {
         const compra = await api<Compra>(`/api/financas/lancamentos/${l.id}/compra`);
@@ -147,10 +151,12 @@ export function Financeiro() {
     setForm({ aberto: true, l });
   };
 
-  const verFatura = (c: ResumoCartao, f: Fatura) => {
-    setFocoCartao((foco) => ({ id: c.id, mes: f.mes, n: (foco?.n ?? 0) + 1 }));
+  const abrirFatura = (id: number, mesDela: string | null) => {
+    setFocoCartao((foco) => ({ id, mes: mesDela, n: (foco?.n ?? 0) + 1 }));
     setAba("cartoes");
   };
+
+  const verFatura = (c: ResumoCartao, f: Fatura) => abrirFatura(c.id, f.mes);
 
   const pagarFaturaDoResumo = (c: ResumoCartao, f: Fatura) =>
     setPagarFatura({ cartaoId: c.id, nome: c.nome, mes: f.mes, restante: f.restante, contaPadrao: c.conta_pagamento_id });
@@ -212,7 +218,7 @@ export function Financeiro() {
   const apagarLancamento = async (l: Lancamento) => {
     try {
       await api(`/api/financas/lancamentos/${l.id}`, { method: "DELETE" });
-      toast(l.parcela_total ? "Compra apagada." : l.tipo === "pagamento_fatura" ? "Pagamento apagado." : "Lançamento apagado.");
+      toast(l.parcela_total ? "Compra apagada." : l.meta_id ? "Movimento apagado." : l.tipo === "pagamento_fatura" ? "Pagamento apagado." : "Lançamento apagado.");
       mudouLancamentos();
       if (l.meta_id) metas.recarregar();
     } catch (e) {
@@ -465,6 +471,28 @@ export function Financeiro() {
           }}
         />
       )}
+      {ligado && (
+        <LancamentoLigado
+          l={ligado}
+          contas={base.dados.contas}
+          categorias={base.dados.categorias}
+          cartoes={base.dados.cartoes}
+          metas={metas.dados}
+          aoFechar={() => setLigado(null)}
+          aoApagar={() => {
+            setParaApagar(ligado);
+            setLigado(null);
+          }}
+          aoVerFatura={() => {
+            if (ligado.cartao_id) abrirFatura(ligado.cartao_id, ligado.fatura_mes);
+            setLigado(null);
+          }}
+          aoVerMetas={() => {
+            setAba("metas");
+            setLigado(null);
+          }}
+        />
+      )}
       {pagarFatura && (
         <PagarFaturaForm
           fatura={pagarFatura}
@@ -478,12 +506,14 @@ export function Financeiro() {
       )}
       <Confirmar
         aberto={!!paraApagar}
-        titulo={paraApagar?.parcela_total ? "Apagar compra parcelada?" : paraApagar?.tipo === "pagamento_fatura" ? "Apagar pagamento?" : "Apagar lançamento?"}
+        titulo={paraApagar?.parcela_total ? "Apagar compra parcelada?" : paraApagar?.meta_id ? "Apagar movimento da meta?" : paraApagar?.tipo === "pagamento_fatura" ? "Apagar pagamento?" : "Apagar lançamento?"}
         texto={
           !paraApagar
             ? undefined
             : paraApagar.parcela_total
               ? `As ${paraApagar.parcela_total} parcelas de "${paraApagar.descricao}" saem de todas as faturas.`
+              : paraApagar.meta_id
+                ? "Ele sai também da meta, e o dinheiro volta para a conta de onde saiu."
               : paraApagar.tipo === "pagamento_fatura"
                 ? "A fatura volta a ficar em aberto nesse valor, e o dinheiro volta para a conta."
                 : paraApagar.recorrente_id

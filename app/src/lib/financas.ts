@@ -66,6 +66,11 @@ export interface Lancamento {
   observacao: string | null;
 }
 
+/** Nasce ao pagar uma fatura ou mexer numa meta, então só se apaga: não dá para editar. */
+export function ligadoAOutraArea(l: Lancamento): boolean {
+  return l.tipo === "pagamento_fatura" || l.meta_id !== null;
+}
+
 export interface LancamentoDados {
   tipo: "entrada" | "saida" | "transferencia";
   descricao: string;
