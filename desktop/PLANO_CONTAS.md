@@ -108,28 +108,48 @@ Feito em 2026-12-23, só neste computador:
 - Pronto em 2026-12-24: `render.yaml`, `.dockerignore`, `servidor/Dockerfile` e `servidor/Convidar-Dono.ps1`. Testado neste computador com um usuário de banco sem poderes de administrador: convite, login em dois aparelhos, a mesma nota nos dois e a página de espera da hospedagem no lugar da API. No ar desde 2026-12-24 em `https://organizalis.onrender.com`; cada resposta simples leva perto de 0,2 s. Publicar de novo: Manual Deploy, no painel do Render.
 - O usuário cria a conta no Render e o projeto no Neon, e digita o endereço do banco no painel. O Render lê o código do GitHub, então ele precisa estar lá.
 - Medir a velocidade, a memória e o tempo para acordar, inclusive com o site instalado na tela inicial.
-- Testar no celular de verdade com dados fictícios.
+- Testar no celular de verdade com dados fictícios. O usuário entrou com a conta de teste em 2026-12-24; ele usa iPhone.
 - Medir envio lento: um GIF de 8 MB não termina em 60 segundos abaixo de 1,4 Mbit/s.
 - A busca lê o texto de todas as notas de uma vez. Só pesa em conta com dezenas de MB de texto.
 
 Pronto quando: o celular do usuário entra na conta de teste, cria e edita coisas, e o computador vê o mesmo.
 
-### Etapa 4: os dados do usuário
+### Etapa 4: os dados do usuário (parte 1 pronta em 2026-12-24)
 
-- Backup. O banco que já está no Neon passa a ser o da conta dele, sem copiar nada.
-- O app do computador passa a pedir login, e a tela de conexão com o banco sai.
-- Trocar a senha do banco, para nenhum app antigo entrar sem login.
-- Instalador novo.
+Medido em 2026-12-24, com um banco de teste e a distância simulada:
 
-Pronto quando: celular e computador mostram os mesmos dados, conferidos com o backup.
+| Caminho | Listas | Resumo das Finanças |
+|---|---|---|
+| Computador direto no banco em São Paulo, como hoje | perto de 0,06 s | perto de 0,2 s |
+| Computador direto no banco na Virgínia | perto de 0,5 s | perto de 1,5 s |
+| Servidor na Virgínia com o banco em São Paulo | perto de 0,6 s | perto de 1,6 s |
+| Tudo pelo servidor, com o banco ao lado dele | perto de 0,2 s | perto de 0,25 s (estimado) |
 
-Antes de começar, decidir onde ficam os dados: com o servidor na Virgínia e o banco em São Paulo, cada consulta atravessa o continente.
+Decisão recomendada: os dados vão para a Virgínia, num banco da conta do usuário, e o computador também entra pelo servidor, com login. Os outros caminhos deixam o computador ou o celular lento.
+
+Ordem, cada parte com o ok do usuário:
+
+1. **Login no app do computador, só com a conta de teste.** A API local vira um repassador: guarda a sessão no Gerenciador de Credenciais, confere `Host` e `Origin` e leva os pedidos ao servidor. Precisa de um pacote novo para falar HTTPS. As chaves do aparelho passam a levar o prefixo da conta, como no site, sem perder rascunhos nem temas. Enquanto está aberto ou na bandeja, o app chama `/saude` de 10 em 10 minutos, para o servidor não dormir; 750 horas por mês cobrem um serviço ligado o mês inteiro.
+   - Feito e testado em 2026-12-24 numa cópia do app, com servidor e bancos locais: entrar, sair, trocar de conta, sessão encerrada de longe, servidor fora do ar, imagem de 7 MB, nota solta e a ida e volta entre os dois modos.
+   - O HTTPS usa `hyper-rustls` e `tokio-rustls`, com o `ring`, o mesmo da conexão com o banco. Contra o servidor de verdade, um login inexistente voltou como senha errada em 1,4 s, e um certificado de outro endereço foi recusado.
+   - Falta entrar com a conta de teste no servidor de verdade, o que só o usuário pode fazer, e recompilar o `app.exe` do atalho. O instalador é da parte 4.
+   - Os rascunhos e temas de hoje ficam no modo sem login. Levá-los para a conta é da parte 3, junto com os dados.
+   - No modo conta, o app não faz backup nenhum até a parte 2.
+2. **Backup de todas as contas**, feito pelo computador do usuário com um usuário do banco que só lê. Sem isso, o backup semanal de hoje pararia, porque o app deixa de conhecer a senha do banco. Testar restaurando num banco local.
+3. **Mudança dos dados.** Backup, gravações paradas em São Paulo, cópia para o banco da conta, comparação linha a linha (o mesmo método de `nuvem.rs`) e só então a troca. Conferir antes se tudo cabe na cota de 150 MB. O banco de São Paulo fica 30 dias só para leitura.
+4. **Fecho.** Instalador novo, senha do banco antigo trocada e a conta de teste apagada.
+
+Pronto quando: iPhone e computador mostram os mesmos dados, conferidos com o backup, e um backup foi restaurado com sucesso.
+
+Para voltar atrás: até a troca, basta não trocar. Depois dela, o banco de São Paulo tem tudo até aquele dia, e os backups têm o resto.
 
 ### Etapa 5: as outras pessoas
 
-- Backup de todas as contas, testado com restauração, antes do primeiro convite. O histórico grátis do Neon é de 6 horas.
+A primeira é o pai do usuário, no Android. Só depois da etapa 4, porque depende do backup de todas as contas.
+
 - "Baixar meus dados" e "Apagar minha conta".
 - Página curta dizendo o que é guardado, onde e quem consegue ver.
+- Testar num Android de verdade antes do convite.
 - Convidar uma pessoa, esperar alguns dias e depois as outras.
 
 ## Depois
@@ -149,4 +169,6 @@ Antes de começar, decidir onde ficam os dados: com o servidor na Virgínia e o 
 
 ## Falta saber
 
-- Quais pessoas usam iPhone e em qual versão.
+- Versão do iOS do iPhone do usuário. Para notificações, precisa ser 16.4 ou mais nova.
+- Se o pai do usuário usaria só o Android ou também um computador.
+- Quanto o servidor leva para acordar. Na medição de 2026-12-24, depois de 17 minutos parado, ele respondeu em 0,5 s: não tinha dormido.
