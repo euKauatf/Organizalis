@@ -41,6 +41,7 @@ Cada área costuma ser uma sessão separada. Quando uma mudança atravessar áre
 |---|---|---|
 | Home | `app/src/pages/Home.tsx`, `app/src/components/home/` | — |
 | Agenda | `app/src/pages/Agenda.tsx`, `app/src/components/agenda/`, `app/src/components/TarefaForm.tsx`, `TarefaItem.tsx`, `TarefaDetalhes.tsx`, `app/src/lib/agenda.ts` | `nucleo/src/agenda.rs` e `agenda/` |
+| Hábitos | `app/src/pages/Habitos.tsx`, `app/src/components/habitos/`, `app/src/lib/habitos.ts` | `nucleo/src/habitos.rs` |
 | Financeiro | `app/src/pages/Financeiro.tsx`, `app/src/components/financeiro/` | `nucleo/src/financas.rs` e `financas/` |
 | Anotações | `app/src/pages/Anotacao.tsx` | `nucleo/src/anotacoes.rs` e `anotacoes/` |
 | Estudos e Alemão | `app/src/pages/Estudos.tsx`, `app/src/pages/Alemao.tsx` | `api/routers/estudos.py`, `api/ia.py` |
@@ -87,7 +88,7 @@ Cada área costuma ser uma sessão separada. Quando uma mudança atravessar áre
 - O botão das notas rápidas (`notas-rapidas/BotaoNotas.tsx`) fica no menu, e no celular no topo, ao lado do tema. O botão flutuante só aparece no modo foco, quando o menu some.
 - O modo foco (`app/src/lib/foco.ts`) esconde o menu lateral do `AppShell`; o editor de anotação desliga o modo ao sair da página.
 
-- A API em Rust (`nucleo/src/`, porta 8001; o backup fica em `desktop/src-tauri/src/api/`) serve Agenda, Finanças, Anotações, fotos da Home e backup. O front manda essas rotas para `VITE_API_AGENDA_URL` (padrão `http://localhost:8001`) pela lista `ROTAS_RUST`, em `app/src/lib/api.ts`. Para elas funcionarem, o app desktop precisa estar rodando (`npx tauri dev` em `desktop\`), porque é ele que sobe a API Rust. Só Estudos, desligado, continua na API Python (8000), e o atalho não a sobe mais. `api/routers/anotacoes.py` não é mais usado: mudanças vão no Rust. Plano completo em `desktop/PLANO_MIGRACAO.md`.
+- A API em Rust (`nucleo/src/`, porta 8001; o backup fica em `desktop/src-tauri/src/api/`) serve Agenda, Hábitos, Finanças, Anotações, fotos da Home e backup. O front manda essas rotas para `VITE_API_AGENDA_URL` (padrão `http://localhost:8001`) pela lista `ROTAS_RUST`, em `app/src/lib/api.ts`. Para elas funcionarem, o app desktop precisa estar rodando (`npx tauri dev` em `desktop\`), porque é ele que sobe a API Rust. Só Estudos, desligado, continua na API Python (8000), e o atalho não a sobe mais. `api/routers/anotacoes.py` não é mais usado: mudanças vão no Rust. Plano completo em `desktop/PLANO_MIGRACAO.md`.
 
 - Vários PCs no mesmo banco (`nucleo/src/`):
   - Migrações: o app aplica sozinho as de `api/migracoes/` no primeiro pedido, uma vez cada, e registra na tabela `migracoes`. Arquivo novo precisa entrar em `MIGRACOES`, em `estrutura.rs` (um teste confere). Banco com migração que o app não conhece responde 426, e o front mostra `AvisoAppAntigo.tsx`. O backup fica fora dessa barreira.
@@ -134,6 +135,11 @@ Cada área costuma ser uma sessão separada. Quando uma mudança atravessar áre
   - `PUT` e `DELETE` recebem `alcance`: `este` (padrão) ou `proximos`. Concluído só muda sozinho. Toda gravação trava a série antes do compromisso (`travar_tarefa`).
   - No front, texto, modo e comparação da repetição ficam em `app/src/lib/repeticao.ts`. Dias úteis é uma semanal com os dias 1 a 5. O intervalo de semanas conta de domingo a sábado. Quando só o `fim` muda, a API não mexe nas datas (`mudar_modelo`).
   - Atraso: diária e semanal pulam as datas perdidas; mensal e anual vêm uma a uma. As colunas `recorrencia` e `recorrencia_gerada` não são mais usadas.
+- Hábitos (migração `014_habitos.sql`, página `/habitos`): `habitos` guarda nome, cor, `dias_semana` (domingo é 0), `inicio` e `arquivado_em`; `habitos_feitos` guarda só os dias feitos. Dia sem linha é falta apenas se cair num dia da semana do hábito, de `inicio` em diante. Essa conta fica em `situacaoDoDia` (`app/src/lib/habitos.ts`), não na API.
+  - `GET /api/habitos?de=&ate=` traz também os arquivados, com `feitos` só do período. `PUT /api/habitos/{id}/dias/{data}` recebe `feito: true/false`, o estado final, então repetir o pedido não muda nada. A API aceita o dia vizinho de hoje, por causa dos fusos do Brasil.
+  - Mudar os dias da semana vale também para os dias passados que aparecem na tela, porque a regra antiga não é guardada. O que foi marcado continua marcado.
+  - Etapa 1 de 3 pronta (2026-12-24): banco, rotas e página, sem nada que leve a ela. Faltam o bloco da Home e o botão na Agenda (etapa 2), e a entrega com instalador (etapa 3). Não entra no menu, que no celular já tem 5 itens.
+- `DiasDaSemana` (`app/src/components/`) é o seletor de dias usado pelos Hábitos e pela repetição da Agenda.
 - Opções da Agenda (`app/src/lib/prefsAgenda.ts`, chave `agenda:preferencias`): visão inicial e começo da semana. Conta com semana na Agenda usa `inicioDaSemana`/`posicaoNaSemana`, não `getDay()` direto.
 - Exportar e importar ajustes: `app/src/lib/ajustes.ts` (formato, validação, comparação e Desfazer) e `LinhaAjustes.tsx`, em Configurações > Dados. Ajuste novo guardado com `useSalvo` que deva acompanhar o usuário precisa entrar em `ajustes.ts` e nos lugares citados em Ajustes no banco. Para gravar várias chaves juntas, use `gravarTextos` (`armazenamento.ts`), que volta tudo se faltar espaço.
 - Há dois PostgreSQL instalados (13 e 18). O que roda na porta 5432 e tem o `brain_db` é o 18.
