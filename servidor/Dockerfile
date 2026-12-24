@@ -4,6 +4,8 @@ WORKDIR /fonte/app
 COPY app/package.json app/package-lock.json ./
 RUN npm ci
 COPY app ./
+# A versão do site muda junto com as regras de segurança, que ficam neste arquivo.
+COPY servidor/src/site.rs /fonte/servidor/src/site.rs
 RUN npm run build:site
 
 FROM rust:1.100-slim-trixie AS programa
