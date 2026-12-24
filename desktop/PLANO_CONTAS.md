@@ -1,6 +1,6 @@
 # Plano: contas com login e uso no celular
 
-Status: etapas 1 e 2 feitas em 2026-12-23. As outras esperam aprovação. Nada está na internet.
+Status: etapas 1 e 2 feitas em 2026-12-23. Etapa 3 aprovada e em andamento. As outras esperam aprovação. Nada está na internet.
 
 ## O que foi decidido
 
@@ -25,14 +25,15 @@ Computador (app Organizalis) ────┘
 
 | Serviço | Para quê | Custo esperado |
 |---|---|---|
-| Fly.io, São Paulo, 1 máquina de 256 MB que dorme sem uso | servidor | US$ 0, dentro dos US$ 5 mensais do plano grátis. Exige cartão |
-| Neon, São Paulo (já existe) | banco | US$ 0 |
+| Render, Virgínia (EUA), plano grátis, que dorme após 15 minutos sem uso | servidor | US$ 0, sem cartão |
+| Neon, projeto novo na Virgínia, só para as contas | banco | US$ 0, sem cartão |
 
-- No Fly.io, se o uso passar de US$ 5 no mês, a conta muda sozinha para o plano pago e o mês inteiro é cobrado. Uma máquina de 256 MB sempre ligada em São Paulo fica perto de US$ 3,50, então cabe.
-- Preços conferidos nas páginas oficiais em 2026-12-23. Conferir de novo ao criar a conta.
-- Reserva: Google Cloud Run em São Paulo, com a mesma imagem. Para trocar ser simples, o servidor não guarda nada em disco.
-- Descartados: Render e Railway (sem região no Brasil), Koyeb (conta nova só paga) e Oracle (recupera máquina ociosa e exige cuidar do servidor).
-- No Neon grátis, todas as contas dividem 1 GB, 100 CU-horas e 5 GB de tráfego por mês. O primeiro limite a apertar deve ser o 1 GB, por causa das imagens. Cada conta terá uma cota. Se faltar, o plano pago do Neon não tem mínimo mensal e deve custar poucos dólares.
+- Decidido em 2026-12-24: nada de cartão nem de gasto por enquanto. Por isso o Fly.io saiu. Ele fica em São Paulo e acorda mais rápido, mas exige cartão e, se o uso passar de US$ 5 no mês, cobra o mês inteiro.
+- Sem cartão cadastrado, o Render suspende o serviço em vez de cobrar. Limites por mês: 750 horas ligado e 5 GB de saída. Leva perto de 1 minuto para acordar. Ele também pode suspender um serviço grátis que use muito um banco de fora.
+- O Render não tem São Paulo. O banco das contas fica na mesma região do servidor, porque cada pedido faz várias consultas. O projeto do Neon que já existe, com os dados do usuário, fica em São Paulo e não entra na etapa 3.
+- Descartados: Cloudflare Workers (exige reescrever o servidor, e 10 ms de processador por pedido não bastam para conferir a senha; o Containers é pago), Koyeb (pede cartão), Railway (só um crédito inicial) e Oracle (recupera máquina ociosa e exige cuidar do servidor).
+- Preços e limites conferidos nas páginas oficiais em 2026-12-24. O servidor não guarda nada em disco e roda de um `Dockerfile`, então dá para trocar de hospedagem.
+- No Neon grátis, todas as contas do projeto dividem 1 GB, 100 CU-horas e 5 GB de tráfego por mês. O primeiro limite a apertar deve ser o 1 GB, por causa das imagens. Cada conta terá uma cota. Se faltar, o plano pago do Neon não tem mínimo mensal e deve custar poucos dólares.
 - O banco só dorme sem consultas. Verificação de saúde do servidor não pode tocar no banco.
 
 ## Segurança
@@ -104,8 +105,9 @@ Feito em 2026-12-23, só neste computador:
 
 ### Etapa 3: no ar, com uma conta de teste
 
-- O usuário cria a conta no Fly.io e digita as senhas dos serviços.
-- Publicar, com endereço HTTPS `.fly.dev`, e medir a velocidade e o tempo para acordar.
+- Pronto em 2026-12-24, sem publicar: `render.yaml`, `.dockerignore`, `servidor/Dockerfile` e `servidor/Convidar-Dono.ps1`. Testado neste computador com um usuário de banco sem poderes de administrador: convite, login em dois aparelhos, a mesma nota nos dois e a página de espera da hospedagem no lugar da API. O `Dockerfile` ainda não foi montado, porque não há Docker aqui.
+- O usuário cria a conta no Render e o projeto no Neon, e digita o endereço do banco no painel. O Render lê o código do GitHub, então ele precisa estar lá.
+- Medir a velocidade, a memória e o tempo para acordar, inclusive com o site instalado na tela inicial.
 - Testar no celular de verdade com dados fictícios.
 - Medir envio lento: um GIF de 8 MB não termina em 60 segundos abaixo de 1,4 Mbit/s.
 - A busca lê o texto de todas as notas de uma vez. Só pesa em conta com dezenas de MB de texto.
@@ -120,6 +122,8 @@ Pronto quando: o celular do usuário entra na conta de teste, cria e edita coisa
 - Instalador novo.
 
 Pronto quando: celular e computador mostram os mesmos dados, conferidos com o backup.
+
+Antes de começar, decidir onde ficam os dados: com o servidor na Virgínia e o banco em São Paulo, cada consulta atravessa o continente.
 
 ### Etapa 5: as outras pessoas
 
@@ -140,7 +144,7 @@ Pronto quando: celular e computador mostram os mesmos dados, conferidos com o ba
 - Se o servidor cair, o app para para todos, no celular e no computador.
 - Sem internet, continua sem funcionar, como hoje.
 - A primeira abertura do dia soma o servidor e o banco acordando. Medir na etapa 3.
-- Duas etapas de verificação no Fly.io, no Neon e no e-mail do dono: quem entrar neles alcança os dados de todos.
+- Duas etapas de verificação no Render, no GitHub, no Neon e no e-mail do dono: quem entrar neles alcança os dados de todos.
 - LGPD: uso particular entre pessoas próximas pode ficar fora da lei, mas isso não é garantido. O plano já segue o básico: avisar, exportar e apagar. Se um dia houver cobrança ou abertura ao público, procurar orientação jurídica antes.
 
 ## Falta saber

@@ -33,6 +33,7 @@ Para qualquer mudança visual ou de movimento, use a skill `referencias-front` (
 ## Base visual
 
 - Escolha entre opções: `Seletor` (vale na hora ou no formulário) ou `Abas` (troca o que aparece embaixo), de `components/ui`. Não monte outro seletor à mão. Os dois rolam para o lado quando não cabem e aceitam as setas do teclado.
+- Resumo no topo de uma aba de Finanças: `FaixaNumeros` (`components/financeiro/Numeros.tsx`), em colunas no computador e em linhas no celular. O botão da aba vai em `acao`, com `variante="secundario"`, porque o principal é o de lançar. No celular, `AbasFinancas` mostra as duas primeiras abas e põe o resto em "Mais".
 - Janela com formulário: `Modal` com os botões dentro de `RodapeModal`, que fica preso embaixo. O `Modal` já segura o Tab, responde ao Esc e trava a página atrás.
 - Tamanho de texto: use os degraus do Tailwind, mais `text-micro` (11 px, o menor permitido) e `text-corpo` (15 px). Não use `text-[13px]` e parecidos.
 - Texto sobre fundo de cor cheia: `text-accent-ink`, `text-good-ink`, `text-bad-ink`, `text-gold-ink`. Branco fixo some no modo escuro. Vermelho sobre o cartão escuro (`leaf`): `text-leaf-bad`.
