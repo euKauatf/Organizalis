@@ -151,7 +151,7 @@ Cada área costuma ser uma sessão separada. Quando uma mudança atravessar áre
   - Mudar os dias da semana vale também para os dias passados que aparecem na tela, porque a regra antiga não é guardada. O que foi marcado continua marcado.
   - Bloco da Home (`home/BlocoHabitos.tsx`, tipo `habitos` no layout): só os hábitos de hoje, para marcar. Usa o mesmo `useHabitos` da página e entra pelo Personalizar; não está em nenhum modelo.
   - Chega-se à página pelo botão "Hábitos" no topo da Agenda, pelo "Ver todos" do bloco ou por um botão da Home (`DESTINOS`, em `lib/layout.ts`). Não entra no menu, que no celular já tem 5 itens.
-  - Etapas 1 e 2 de 3 prontas (2026-12-24). Falta a etapa 3: conferir no app do computador e gerar o instalador, que leva a migração 014 à nuvem quando abrir.
+  - Pronto em 2026-12-25, com instalador gerado (migrações 014 e 015). Ficou de fora, para depois: "3 vezes por semana" sem dia fixo, quantidades, gráficos, lembretes, reordenar e marcar sem conexão para enviar depois.
 - `DiasDaSemana` (`app/src/components/`) é o seletor de dias usado pelos Hábitos e pela repetição da Agenda.
 - Opções da Agenda (`app/src/lib/prefsAgenda.ts`, chave `agenda:preferencias`): visão inicial e começo da semana. Conta com semana na Agenda usa `inicioDaSemana`/`posicaoNaSemana`, não `getDay()` direto.
 - Exportar e importar ajustes: `app/src/lib/ajustes.ts` (formato, validação, comparação e Desfazer) e `LinhaAjustes.tsx`, em Configurações > Dados. Ajuste novo guardado com `useSalvo` que deva acompanhar o usuário precisa entrar em `ajustes.ts` e nos lugares citados em Ajustes no banco. Para gravar várias chaves juntas, use `gravarTextos` (`armazenamento.ts`), que volta tudo se faltar espaço.
