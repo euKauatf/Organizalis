@@ -68,7 +68,7 @@ export function BalaoLink({
         type="button"
         title={`Abrir ${ancora.href}`}
         onClick={aoAbrir}
-        className="flex min-h-11 min-w-0 items-center gap-2 rounded-lg px-3 text-sm font-semibold text-accent-text transition-colors hover:bg-surface-2 md:min-h-9"
+        className="flex min-h-11 min-w-0 items-center gap-2 rounded-lg px-3 text-sm font-semibold text-accent-text transition-colors hover:bg-surface-2 mouse:min-h-9"
       >
         <ExternalLink size={15} className="shrink-0" />
         <span className="sr-only">Abrir </span>
@@ -79,7 +79,7 @@ export function BalaoLink({
         aria-label="Editar o link"
         title="Editar o link"
         onClick={aoEditar}
-        className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-ink-3 transition-colors hover:bg-surface-2 hover:text-ink md:h-9 md:w-9"
+        className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-ink-3 transition-colors hover:bg-surface-2 hover:text-ink mouse:h-9 mouse:w-9"
       >
         <PenLine size={15} />
       </button>

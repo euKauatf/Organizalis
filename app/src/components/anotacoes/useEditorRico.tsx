@@ -11,7 +11,7 @@ import { trocarConteudo } from "./trocarConteudo";
 import type { EstadoMenu } from "./menuBarra";
 import { abrirEndereco } from "../../lib/abrirEndereco";
 import { API_AGENDA_URL, mensagemDeErro } from "../../lib/api";
-import { enviarImagem, imagensDe, nomeSemExtensao } from "./imagens";
+import { enviarImagem, imagensDe, nomeSemExtensao, outrosArquivos } from "./imagens";
 
 export function useEditorRico({
   conteudo,
@@ -21,6 +21,7 @@ export function useEditorRico({
   rotulo,
   textoVazio,
   aoAtualizar,
+  aoRecusar,
 }: {
   conteudo: string;
   versao?: number;
@@ -30,6 +31,7 @@ export function useEditorRico({
   rotulo: string;
   textoVazio?: string;
   aoAtualizar: (editor: Editor) => void;
+  aoRecusar?: (arquivos: File[]) => void;
 }) {
   const toast = useToast();
   const [menu, setMenu] = useState<EstadoMenu | null>(null);
@@ -44,6 +46,14 @@ export function useEditorRico({
   const enviarRef = useRef<(arquivos: File[], pos?: number) => void>(() => {});
   const atualizarRef = useRef(aoAtualizar);
   const acompanharRef = useRef(acompanhar);
+  const recusarRef = useRef(aoRecusar);
+
+  const recusar = (lista: FileList | null | undefined): boolean => {
+    const outros = outrosArquivos(lista);
+    if (outros.length === 0 || !recusarRef.current) return false;
+    recusarRef.current(outros);
+    return true;
+  };
 
   const pedirImagem = () => document.getElementById(idArquivo)?.click();
   const pedirFormula = () => setFormula({ tipo: "bloco", latex: "" });
@@ -78,14 +88,19 @@ export function useEditorRico({
         const dados = evento.clipboardData;
         const arquivos = imagensDe(dados?.files);
         const temTexto = Boolean(dados?.getData("text/plain").trim() || dados?.getData("text/html").trim());
-        if (arquivos.length === 0 || temTexto) return false;
+        if (temTexto) return false;
+        const recusou = recusar(dados?.files);
+        if (arquivos.length === 0) return recusou;
         enviarRef.current(arquivos);
         return true;
       },
       handleDrop: (view, evento, _fatia, movido) => {
         const arquivos = imagensDe(evento.dataTransfer?.files);
-        if (movido || arquivos.length === 0) return false;
+        if (movido) return false;
+        const recusou = recusar(evento.dataTransfer?.files);
+        if (arquivos.length === 0 && !recusou) return false;
         evento.preventDefault();
+        if (arquivos.length === 0) return true;
         const pos = view.posAtCoords({ left: evento.clientX, top: evento.clientY })?.pos;
         enviarRef.current(arquivos, pos);
         return true;
@@ -119,6 +134,7 @@ export function useEditorRico({
     abrirRef.current = abrir;
     atualizarRef.current = aoAtualizar;
     acompanharRef.current = acompanhar;
+    recusarRef.current = aoRecusar;
   });
 
   useEffect(() => {
@@ -180,6 +196,7 @@ export function useEditorRico({
         hidden
         onChange={(e) => {
           const arquivos = imagensDe(e.target.files);
+          recusar(e.target.files);
           e.target.value = "";
           if (arquivos.length) enviarImagens(arquivos);
         }}

@@ -4,9 +4,19 @@ export interface Destaque {
   destacar: number;
   enquadrar?: boolean;
   recemCriado?: boolean;
+  procurar?: string;
 }
 
-export function destinoDe(item: ItemAnotacao): { to: string; state: Destaque | null } {
+export function termosDe(busca: string): string[] {
+  return semAcento(busca.normalize("NFC")).split(/\s+/).filter(Boolean);
+}
+
+export function destinoDe(item: ItemAnotacao, busca = ""): { to: string; state: Partial<Destaque> | null } {
+  if (item.tipo === "arquivo" && busca) {
+    const titulo = semAcento(item.titulo.normalize("NFC"));
+    const soNoTitulo = termosDe(busca).every((termo) => titulo.includes(termo));
+    return { to: `/anotacao/${item.id}`, state: soNoTitulo ? null : { procurar: busca } };
+  }
   if (item.tipo === "pasta" || item.tipo === "arquivo") return { to: `/anotacao/${item.id}`, state: null };
   return { to: pastaDe(item), state: { destacar: item.id } };
 }
@@ -19,7 +29,7 @@ export function ondeFica(item: ItemAnotacao): string {
   return ["Anotações", ...(item.caminho ?? [])].join(" › ");
 }
 
-function semAcento(texto: string): string {
+export function semAcento(texto: string): string {
   return Array.from(texto, (letra) => {
     if (letra.length > 1) return letra;
     const partes = letra.normalize("NFD");
@@ -30,7 +40,7 @@ function semAcento(texto: string): string {
 export function separarAchados(texto: string, busca: string): { texto: string; achado: boolean }[] {
   const original = texto.normalize("NFC");
   const base = semAcento(original);
-  const termos = semAcento(busca.normalize("NFC")).split(/\s+/).filter(Boolean);
+  const termos = termosDe(busca);
   const marcado = new Array<boolean>(original.length).fill(false);
   for (const termo of termos) {
     for (let i = base.indexOf(termo); i >= 0; i = base.indexOf(termo, i + termo.length)) {

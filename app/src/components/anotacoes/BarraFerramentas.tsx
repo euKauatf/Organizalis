@@ -47,7 +47,7 @@ function Ferramenta({
       disabled={desativado}
       onMouseDown={(e) => e.preventDefault()}
       onClick={aoClicar}
-      className={`inline-grid h-11 w-11 shrink-0 place-items-center rounded-lg transition-colors md:h-9 md:w-9 disabled:opacity-35 ${
+      className={`inline-grid h-11 w-11 shrink-0 place-items-center rounded-lg transition-colors mouse:h-9 mouse:w-9 disabled:opacity-35 ${
         ativo ? "bg-accent-soft text-accent-text" : "text-ink-3 hover:bg-surface-2 hover:text-ink"
       }`}
     >

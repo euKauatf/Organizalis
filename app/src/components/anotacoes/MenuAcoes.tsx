@@ -99,7 +99,7 @@ export function MenuAcoes({
             voltarFoco();
             acao.aoClicar();
           }}
-          className={`opcao-menu flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-sm font-medium md:min-h-9 ${
+          className={`opcao-menu flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-sm font-medium mouse:min-h-9 ${
             acao.perigo ? "text-bad focus:bg-bad-soft" : "text-ink focus:bg-surface-2"
           }`}
         >

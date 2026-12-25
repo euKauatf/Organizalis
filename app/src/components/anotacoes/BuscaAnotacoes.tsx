@@ -108,8 +108,8 @@ export function BuscaAnotacoes({ agora, aoFechar }: { agora: Date; aoFechar: () 
 
   const idOpcao = (item: ItemAnotacao) => `${idLista}-${item.id}`;
 
-  const abrir = (item: ItemAnotacao) => {
-    const { to, state } = destinoDe(item);
+  const abrir = (item: ItemAnotacao, procurado = consulta) => {
+    const { to, state } = destinoDe(item, procurado);
     aoFechar();
     navigate(to, { state });
   };
@@ -120,7 +120,7 @@ export function BuscaAnotacoes({ agora, aoFechar }: { agora: Date; aoFechar: () 
       return;
     }
     const { itens: novos } = await buscar(digitado).catch(() => SEM_ACHADOS);
-    if (aberta.current && textoAtual.current.trim() === digitado && novos[0]) abrir(novos[0]);
+    if (aberta.current && textoAtual.current.trim() === digitado && novos[0]) abrir(novos[0], digitado);
   };
 
   const irPara = (indice: number) => {

@@ -4,6 +4,14 @@ import type { EstadoMenu } from "./menuBarra";
 
 const LARGURA = 288;
 const ALTURA_MAXIMA = 340;
+const DISTANCIA = 8;
+const MARGEM = 8;
+
+function areaVisivel() {
+  const vista = window.visualViewport;
+  const topo = vista?.offsetTop ?? 0;
+  return { topo, base: topo + (vista?.height ?? window.innerHeight) };
+}
 
 export function MenuComandos({ estado }: { estado: EstadoMenu | null }) {
   const [, setQuadro] = useState(0);
@@ -19,9 +27,13 @@ export function MenuComandos({ estado }: { estado: EstadoMenu | null }) {
     const redesenhar = () => setQuadro((q) => q + 1);
     window.addEventListener("scroll", redesenhar, true);
     window.addEventListener("resize", redesenhar);
+    window.visualViewport?.addEventListener("resize", redesenhar);
+    window.visualViewport?.addEventListener("scroll", redesenhar);
     return () => {
       window.removeEventListener("scroll", redesenhar, true);
       window.removeEventListener("resize", redesenhar);
+      window.visualViewport?.removeEventListener("resize", redesenhar);
+      window.visualViewport?.removeEventListener("scroll", redesenhar);
     };
   }, [estado]);
 
@@ -29,7 +41,10 @@ export function MenuComandos({ estado }: { estado: EstadoMenu | null }) {
   const r = estado.retangulo();
   if (!r) return null;
 
-  const cabeAbaixo = r.bottom + 8 + ALTURA_MAXIMA < window.innerHeight;
+  const { topo, base } = areaVisivel();
+  const espacoAbaixo = base - r.bottom - DISTANCIA - MARGEM;
+  const espacoAcima = r.top - topo - DISTANCIA - MARGEM;
+  const abaixo = espacoAbaixo >= ALTURA_MAXIMA || espacoAbaixo >= espacoAcima;
   const esquerda = Math.max(8, Math.min(r.left, window.innerWidth - LARGURA - 8));
 
   return createPortal(
@@ -40,10 +55,10 @@ export function MenuComandos({ estado }: { estado: EstadoMenu | null }) {
       className="anim-pop fixed z-50 overflow-y-auto rounded-xl border border-line bg-surface p-1.5 shadow-soft"
       style={{
         width: LARGURA,
-        maxHeight: ALTURA_MAXIMA,
+        maxHeight: Math.min(ALTURA_MAXIMA, abaixo ? espacoAbaixo : espacoAcima),
         left: esquerda,
-        top: cabeAbaixo ? r.bottom + 8 : undefined,
-        bottom: cabeAbaixo ? undefined : window.innerHeight - r.top + 8,
+        top: abaixo ? r.bottom + DISTANCIA : undefined,
+        bottom: abaixo ? undefined : window.innerHeight - r.top + DISTANCIA,
       }}
     >
       {estado.itens.length === 0 ? (

@@ -54,7 +54,7 @@ export function CartaoTexto({
   return (
     <article
       ref={cartao}
-      className={`cartao-texto group relative scroll-mt-20 flex h-full flex-col overflow-hidden rounded-2xl border ${capa ? "com-capa max-[1023px]:min-h-44" : ""}`}
+      className={`cartao-texto group relative scroll-mt-20 flex h-full flex-col overflow-hidden rounded-2xl border -outline-offset-2 outline-accent has-[.ProseMirror:focus-visible]:outline-2 ${capa ? "com-capa max-[1023px]:min-h-44" : ""}`}
       style={{ "--cor": item.cor } as React.CSSProperties}
     >
       {capa && (

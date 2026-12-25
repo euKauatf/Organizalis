@@ -22,7 +22,7 @@ export function AcoesCartao({
         const r = e.currentTarget.getBoundingClientRect();
         acoes.alternarMenu(item, { x: r.right, y: r.bottom + 6, alinharFim: true }, e.currentTarget);
       }}
-      className={`grid h-10 w-10 place-items-center rounded-xl text-ink-2 transition-colors hover:bg-surface-2 hover:text-ink md:h-8 md:w-8 md:rounded-lg ${className}`}
+      className={`grid h-10 w-10 place-items-center rounded-xl text-ink-2 transition-colors hover:bg-surface-2 hover:text-ink mouse:h-8 mouse:w-8 md:rounded-lg ${className}`}
     >
       <MoreHorizontal size={17} />
     </button>

@@ -14,6 +14,16 @@ export function imagensDe(lista: FileList | null | undefined): File[] {
   return Array.from(lista ?? []).filter((f) => f.type.startsWith("image/"));
 }
 
+export function outrosArquivos(lista: FileList | null | undefined): File[] {
+  return Array.from(lista ?? []).filter((f) => !f.type.startsWith("image/"));
+}
+
+export function avisoSoImagens(recusados: File[]): string {
+  return recusados.length === 1
+    ? `Aqui só entram imagens. "${recusados[0].name}" ficou de fora.`
+    : `Aqui só entram imagens. ${recusados.length} arquivos ficaram de fora.`;
+}
+
 export function nomeSemExtensao(nome: string): string {
   return nome.replace(/\.[^.]+$/, "");
 }

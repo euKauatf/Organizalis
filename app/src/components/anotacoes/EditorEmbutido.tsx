@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { EditorContent } from "@tiptap/react";
+import { useToast } from "../ui/Toast";
 import { BarraFerramentas } from "./BarraFerramentas";
+import { avisoSoImagens } from "./imagens";
 import { useEditorRico } from "./useEditorRico";
 
 export function EditorEmbutido({
@@ -30,6 +32,7 @@ export function EditorEmbutido({
   aoEntrarNoTexto?: () => void;
   aoSairDoTexto?: () => void;
 }) {
+  const toast = useToast();
   const [ativo, setAtivo] = useState(false);
   const rico = useEditorRico({
     conteudo,
@@ -39,6 +42,7 @@ export function EditorEmbutido({
     rotulo,
     textoVazio,
     aoAtualizar: (e) => aoMudar(e.isEmpty ? "" : e.getHTML()),
+    aoRecusar: (arquivos) => toast(avisoSoImagens(arquivos), "erro"),
   });
   const { editor } = rico;
 

@@ -13,6 +13,8 @@ import { quandoEditou } from "./datas";
 import { descartarVazio } from "./descartarVazio";
 import { posicaoDaImagem } from "./enquadre";
 import { enderecoImagem } from "./extensoes";
+import { avisoSoImagens } from "./imagens";
+import { irAoTrecho } from "./irAoTrecho";
 import { useAvisosDaNota, vaiDepois } from "./useAvisosDaNota";
 import { useEditorRico } from "./useEditorRico";
 import type { AcoesItem } from "./acoesItem";
@@ -21,6 +23,7 @@ import { definirModoFoco, useModoFoco } from "../../lib/foco";
 import type { CaminhoAnotacao, ItemAnotacao } from "../../lib/types";
 
 const TITULO_NOVO = "Sem título";
+const ESPERA_MS = 1_200;
 const INSISTIR_MS = 20_000;
 const INSISTIR_COM_ERRO_MS = 60_000;
 
@@ -40,8 +43,10 @@ export function EditorArquivo({
   caminho,
   agora,
   recemCriado,
+  procurar,
   enviandoCapa,
   acoes,
+  aoProcurar,
   aoMudar,
   aoBuscar,
   aoAbrirOutra,
@@ -50,8 +55,10 @@ export function EditorArquivo({
   caminho: CaminhoAnotacao[];
   agora: Date;
   recemCriado: boolean;
+  procurar?: string;
   enviandoCapa: boolean;
   acoes: AcoesItem;
+  aoProcurar: () => void;
   aoMudar: (mudanca: Partial<ItemAnotacao>) => void;
   aoBuscar: () => void;
   aoAbrirOutra: () => void;
@@ -66,7 +73,9 @@ export function EditorArquivo({
 
   const alterado = useRef(false);
   const temporizador = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const tituloAtual = useRef(titulo);
   const tituloSalvo = useRef(item.titulo);
+  const esperaDoTitulo = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const naTela = useRef(true);
   const [caneta] = useState(() => criarCaneta(item));
   const [copia, setCopia] = useState<string | null>(null);
@@ -81,6 +90,16 @@ export function EditorArquivo({
 
   const { avisarLixeira, avisarPerda } = useAvisosDaNota(caneta, avisarCopia);
 
+  const mostrarTitulo = (texto: string) => {
+    tituloAtual.current = texto;
+    setTitulo(texto);
+  };
+
+  const tituloPendente = (): string | null => {
+    const limpo = tituloAtual.current.trim();
+    return limpo && limpo !== tituloSalvo.current ? limpo : null;
+  };
+
   const gravar = async (html: string, aoSair = false, insistindo = false): Promise<Gravacao | null | false> => {
     clearTimeout(temporizador.current);
     alterado.current = false;
@@ -94,10 +113,10 @@ export function EditorArquivo({
       if (gravacao.separou && naTela.current) {
         const nome = gravacao.titulo ?? item.titulo;
         setCopia(nome);
-        if (titulo.trim() === tituloSalvo.current) setTitulo(nome);
+        if (tituloAtual.current.trim() === tituloSalvo.current) mostrarTitulo(nome);
         tituloSalvo.current = nome;
       } else if (gravacao.separou) avisarCopia(gravacao);
-      setEstado(alterado.current ? "pendente" : "salvo");
+      setEstado(alterado.current || tituloPendente() ? "pendente" : "salvo");
       return gravacao;
     } catch (erro) {
       if (caneta.vez() !== vez) return null;
@@ -113,9 +132,34 @@ export function EditorArquivo({
       return false;
     }
   };
+
+  const gravarTitulo = async (aoSair = false, insistindo = false) => {
+    clearTimeout(esperaDoTitulo.current);
+    const novoTitulo = tituloPendente();
+    if (!novoTitulo) return;
+    setEstado("salvando");
+    try {
+      if (!(await caneta.gravarTitulo(novoTitulo, tituloSalvo.current, aoSair))) return;
+      tituloSalvo.current = novoTitulo;
+      if (naTela.current && !caneta.separada()) aoMudar({ titulo: novoTitulo });
+      setEstado(alterado.current || tituloPendente() ? "pendente" : "salvo");
+    } catch (erro) {
+      const guardado = vaiDepois(erro, { guardou: caneta.guardouTitulo });
+      if (!naTela.current) {
+        toast(guardado ? "O título ficou guardado neste aparelho. Mando assim que a conexão voltar." : mensagemDeErro(erro), "erro");
+        return;
+      }
+      if (tituloPendente() !== novoTitulo) return;
+      setEstado(guardado ? "guardado" : "erro");
+      if (!guardado && !insistindo) toast(mensagemDeErro(erro), "erro");
+    }
+  };
+
   const gravarRef = useRef(gravar);
+  const gravarTituloRef = useRef(gravarTitulo);
   useEffect(() => {
     gravarRef.current = gravar;
+    gravarTituloRef.current = gravarTitulo;
   });
 
   const rico = useEditorRico({
@@ -124,7 +168,7 @@ export function EditorArquivo({
     leitura: item,
     acompanhar: (versao) => {
       if (alterado.current || !caneta.acompanhar(versao)) return false;
-      if (titulo.trim() === tituloSalvo.current) setTitulo(item.titulo);
+      if (tituloAtual.current.trim() === tituloSalvo.current) mostrarTitulo(item.titulo);
       tituloSalvo.current = item.titulo;
       return true;
     },
@@ -133,19 +177,22 @@ export function EditorArquivo({
       alterado.current = true;
       setEstado("pendente");
       clearTimeout(temporizador.current);
-      temporizador.current = setTimeout(() => gravar(atualizado.getHTML()), 1200);
+      temporizador.current = setTimeout(() => gravar(atualizado.getHTML()), ESPERA_MS);
     },
+    aoRecusar: (arquivos) => toast(avisoSoImagens(arquivos), "erro"),
   });
   const editor = rico.editor;
 
   const salvarAgora = () => {
-    if (editor && (alterado.current || estado === "erro")) gravar(editor.getHTML());
+    if (editor && alterado.current) gravar(editor.getHTML());
+    void gravarTitulo();
   };
 
   useEffect(() => {
-    if ((estado !== "guardado" && estado !== "erro") || !editor) return;
+    if ((estado !== "guardado" && estado !== "erro" && estado !== "pendente") || !editor) return;
     const insistir = () => {
       if (alterado.current) gravarRef.current(editor.getHTML(), false, true);
+      void gravarTituloRef.current(false, true);
     };
     const relogio = setInterval(insistir, estado === "erro" ? INSISTIR_COM_ERRO_MS : INSISTIR_MS);
     window.addEventListener("online", insistir);
@@ -155,7 +202,7 @@ export function EditorArquivo({
     };
   }, [estado, editor]);
 
-  const salvarCampos = async (campos: { titulo?: string; emoji?: string; cor?: string }) => {
+  const salvarCampos = async (campos: { emoji?: string; cor?: string }) => {
     try {
       await caneta.gravar(campos);
       if (naTela.current && !caneta.separada()) aoMudar(campos);
@@ -168,12 +215,16 @@ export function EditorArquivo({
 
   useEffect(() => {
     const aoSair = (evento: BeforeUnloadEvent) => {
+      const faltaTitulo = tituloPendente() !== null;
+      void gravarTitulo(true);
+      if (faltaTitulo && !caneta.guardouTitulo()) evento.preventDefault();
       if (!alterado.current) return;
       if (estado !== "guardado") evento.preventDefault();
       if (editor) gravar(editor.getHTML(), true);
     };
     const aoFechar = () => {
       if (alterado.current && editor) gravar(editor.getHTML(), true);
+      void gravarTitulo(true);
     };
     const aoEsconder = () => {
       if (document.visibilityState === "hidden") aoFechar();
@@ -222,20 +273,21 @@ export function EditorArquivo({
     aoAbrirOutra();
   };
 
-  const confirmarTitulo = async () => {
-    const limpo = titulo.trim();
-    if (!limpo) {
-      setTitulo(tituloSalvo.current === TITULO_NOVO ? "" : tituloSalvo.current);
+  const mudarTitulo = (texto: string) => {
+    mostrarTitulo(texto);
+    clearTimeout(esperaDoTitulo.current);
+    if (!tituloPendente()) {
+      if (estado === "pendente" && !alterado.current) setEstado("salvo");
       return;
     }
-    if (limpo === tituloSalvo.current) return;
-    if (await salvarCampos({ titulo: limpo })) tituloSalvo.current = limpo;
+    setEstado("pendente");
+    esperaDoTitulo.current = setTimeout(() => gravarTituloRef.current(), ESPERA_MS);
   };
 
-  const confirmarTituloRef = useRef(confirmarTitulo);
-  useEffect(() => {
-    confirmarTituloRef.current = confirmarTitulo;
-  });
+  const confirmarTitulo = () => {
+    if (!titulo.trim()) mostrarTitulo(tituloSalvo.current === TITULO_NOVO ? "" : tituloSalvo.current);
+    void gravarTitulo();
+  };
 
   useEffect(() => {
     naTela.current = true;
@@ -243,10 +295,16 @@ export function EditorArquivo({
       naTela.current = false;
       clearTimeout(temporizador.current);
       if (alterado.current && editor) gravarRef.current(editor.getHTML());
-      void confirmarTituloRef.current();
+      void gravarTituloRef.current();
       if (criado) descartarVazio(criado, caneta, () => naTela.current);
     };
   }, [editor, criado, caneta]);
+
+  useEffect(() => {
+    if (!editor || !procurar) return;
+    requestAnimationFrame(() => irAoTrecho(editor, procurar));
+    aoProcurar();
+  }, [editor, procurar, aoProcurar]);
 
   const mudarAparencia = async (mudanca: { emoji?: string; cor?: string }) => {
     const anterior = aparencia;
@@ -363,7 +421,7 @@ export function EditorArquivo({
             aria-label="Título da anotação"
             autoFocus={novo}
             placeholder="Sem título"
-            onChange={(e) => setTitulo(e.target.value.replace(/\n/g, ""))}
+            onChange={(e) => mudarTitulo(e.target.value.replace(/\n/g, ""))}
             onBlur={confirmarTitulo}
             onKeyDown={(e) => {
               if (e.key === "Enter") {

@@ -7,7 +7,7 @@ import { notaMudou, type Caneta, type Gravacao } from "./caneta";
 const SEM_ESPACO = 507;
 
 /** Sem conexão, sem resposta ou sem sessão: o texto que ficou guardado segue sozinho mais tarde. */
-export function vaiDepois(falha: unknown, caneta: Caneta): boolean {
+export function vaiDepois(falha: unknown, caneta: Pick<Caneta, "guardou">): boolean {
   if (!caneta.guardou() || !(falha instanceof ApiError)) return false;
   const { status } = falha;
   return status === undefined || status === 401 || (status >= 500 && status !== SEM_ESPACO);

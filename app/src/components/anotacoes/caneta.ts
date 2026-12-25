@@ -25,11 +25,14 @@ export interface Gravacao extends RespostaDaNota {
 
 export interface Caneta {
   gravar: (campos: Partial<ItemAnotacao>, aoSair?: boolean) => Promise<Gravacao | null>;
+  /** Devolve false se outro título passou na frente deste. */
+  gravarTitulo: (titulo: string, antes: string, aoSair?: boolean) => Promise<boolean>;
   acompanhar: (versao: number | undefined) => boolean;
   separada: () => boolean;
   vez: () => number;
   /** Se o último texto ficou guardado neste aparelho. */
   guardou: () => boolean;
+  guardouTitulo: () => boolean;
   /** Espera o que ainda está sendo gravado. */
   terminar: () => Promise<unknown>;
   /** Marca o editor como aberto. Devolve o que chamar quando ele fechar. */
@@ -68,9 +71,27 @@ export function criarCaneta(item: ItemAnotacao): Caneta {
   let naTela = false;
   let guardou = true;
   let semResposta: string | null = null;
+  const gravadorDoTitulo = crypto.randomUUID();
+  const titulosDaqui = new Set<string>();
+  let vezDoTitulo = 0;
+  let guardouTitulo = true;
 
   const liberar = () => {
-    if (!naTela && abertas === 0) desocupar(gravador);
+    if (naTela || abertas > 0) return;
+    desocupar(gravador);
+    desocupar(gravadorDoTitulo);
+  };
+
+  const registrar = (pedido: Promise<unknown>) => {
+    fila = Promise.allSettled([fila, pedido]);
+    emAndamento.add(pedido);
+    abertas += 1;
+    const terminar = () => {
+      abertas -= 1;
+      emAndamento.delete(pedido);
+      liberar();
+    };
+    pedido.then(terminar, terminar);
   };
 
   const enviar = async (campos: Partial<ItemAnotacao>, vez: number, aoSair: boolean) => {
@@ -89,12 +110,19 @@ export function criarCaneta(item: ItemAnotacao): Caneta {
     return { ...resposta, separou };
   };
 
-  const esperarNaFila = async (campos: Partial<ItemAnotacao>, vez: number) => {
-    const enviarJa = () => void enviar(campos, vez, true).catch(() => {});
+  const enviarTitulo = async (titulo: string, vez: number, aoSair: boolean) => {
+    if (vez !== vezDoTitulo) return false;
+    await api(`/api/anotacoes/${alvo.id}`, { method: "PUT", body: { titulo }, aoSair });
+    soltarTexto(gravadorDoTitulo, vez);
+    return true;
+  };
+
+  const esperarNaFila = async <T>(mandar: (aoSair: boolean) => Promise<T>) => {
+    const enviarJa = () => void mandar(true).catch(() => {});
     naFila.add(enviarJa);
     await fila;
     naFila.delete(enviarJa);
-    return enviar(campos, vez, false);
+    return mandar(false);
   };
 
   return {
@@ -108,20 +136,38 @@ export function criarCaneta(item: ItemAnotacao): Caneta {
         ocupar(gravador);
         guardou = guardarTexto({ ...alvo, gravador, vez, campos });
       }
-      const pedido = aoSair ? enviar(campos, vez, true) : esperarNaFila(campos, vez);
-      fila = Promise.allSettled([fila, pedido]);
-      emAndamento.add(pedido);
-      abertas += 1;
-      const terminar = () => {
-        abertas -= 1;
-        emAndamento.delete(pedido);
-        liberar();
-      };
-      pedido.then((gravacao) => {
-        if (texto !== null && vez === ultima) semResposta = null;
-        terminar();
-        if (gravacao?.mudou_depois) notaMudou();
-      }, terminar);
+      const mandar = (saindo: boolean) => enviar(campos, vez, saindo);
+      const pedido = aoSair ? mandar(true) : esperarNaFila(mandar);
+      pedido.then(
+        () => {
+          if (texto !== null && vez === ultima) semResposta = null;
+        },
+        () => {},
+      );
+      registrar(pedido);
+      pedido.then(
+        (gravacao) => {
+          if (gravacao?.mudou_depois) notaMudou();
+        },
+        () => {},
+      );
+      return pedido;
+    },
+    gravarTitulo: (titulo, antes, aoSair = false) => {
+      const vez = ++vezDoTitulo;
+      titulosDaqui.add(antes);
+      ocupar(gravadorDoTitulo);
+      guardouTitulo = guardarTexto({
+        id: alvo.id,
+        gravador: gravadorDoTitulo,
+        vez,
+        campos: { titulo },
+        titulosDaqui: [...titulosDaqui],
+      });
+      titulosDaqui.add(titulo);
+      const mandar = (saindo: boolean) => enviarTitulo(titulo, vez, saindo);
+      const pedido = aoSair ? mandar(true) : esperarNaFila(mandar);
+      registrar(pedido);
       return pedido;
     },
     acompanhar: (versao) => {
@@ -132,6 +178,7 @@ export function criarCaneta(item: ItemAnotacao): Caneta {
     separada: () => alvo.id !== item.id,
     vez: () => ultima,
     guardou: () => guardou,
+    guardouTitulo: () => guardouTitulo,
     terminar: () => fila,
     segurar: () => {
       naTela = true;

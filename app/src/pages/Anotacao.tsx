@@ -29,7 +29,7 @@ import { nomeCurto, type AcoesItem, type PontoMenu } from "../components/anotaco
 import { Grade } from "../components/home/Grade";
 import { CORES_ANOTACAO, EMOJI_PASTA } from "../components/anotacoes/aparencia";
 import { esperarGravacoes } from "../components/anotacoes/caneta";
-import { enviarImagem, imagensDe, nomeSemExtensao } from "../components/anotacoes/imagens";
+import { avisoSoImagens, enviarImagem, imagensDe, nomeSemExtensao, outrosArquivos } from "../components/anotacoes/imagens";
 import { useAoVoltar } from "../components/anotacoes/useAoVoltar";
 import { api, mensagemDeErro } from "../lib/api";
 import { useAgora, useCarregar } from "../lib/hooks";
@@ -98,7 +98,7 @@ export function Anotacao() {
   const idEntrada = useId();
   const agora = useAgora();
   const { state, key: visita, pathname } = useLocation();
-  const { destacar, enquadrar: enquadrarAoChegar = false, recemCriado = false } = (state as Partial<Destaque> | null) ?? {};
+  const { destacar, enquadrar: enquadrarAoChegar = false, recemCriado = false, procurar } = (state as Partial<Destaque> | null) ?? {};
 
   const [criandoPasta, setCriandoPasta] = useState(false);
   const [criandoArquivo, setCriandoArquivo] = useState(false);
@@ -283,14 +283,19 @@ export function Anotacao() {
     }
   };
 
+  const adicionarArquivos = (arquivos: FileList | null) => {
+    const recusados = outrosArquivos(arquivos);
+    if (recusados.length > 0) toast(avisoSoImagens(recusados), "erro");
+    void adicionarImagens(imagensDe(arquivos));
+  };
+
   useEffect(() => {
     const aoColar = (e: ClipboardEvent) => {
       if (pastaId && (atual.carregando || atual.dados?.tipo !== "pasta")) return;
       if (ehCampoDeTexto(e.target) || ehCampoDeTexto(document.activeElement)) return;
-      const arquivos = imagensDe(e.clipboardData?.files);
-      if (arquivos.length === 0) return;
+      if (!e.clipboardData?.files.length) return;
       e.preventDefault();
-      adicionarImagens(arquivos);
+      adicionarArquivos(e.clipboardData.files);
     };
     window.addEventListener("paste", aoColar);
     return () => window.removeEventListener("paste", aoColar);
@@ -588,8 +593,10 @@ export function Anotacao() {
             caminho={caminho.dados.slice(0, -1)}
             agora={agora}
             recemCriado={recemCriado}
+            procurar={procurar}
             enviandoCapa={enviandoImagens > 0}
             acoes={acoes}
+            aoProcurar={() => navigate(pathname, { replace: true, state: null })}
             aoMudar={(mudanca) => mudarItem(pasta.id, mudanca)}
             aoBuscar={() => setBuscaAberta(true)}
             aoAbrirOutra={() => mostrarAsDuas(pasta.id)}
@@ -638,7 +645,7 @@ export function Anotacao() {
         setArrastando(false);
         if (!temArquivos(e) || !foraDoEditor(e)) return;
         e.preventDefault();
-        adicionarImagens(imagensDe(e.dataTransfer.files));
+        adicionarArquivos(e.dataTransfer.files);
       }}
     >
       <CabecalhoPagina
@@ -708,7 +715,7 @@ export function Anotacao() {
         multiple
         hidden
         onChange={(e) => {
-          adicionarImagens(imagensDe(e.target.files));
+          adicionarArquivos(e.target.files);
           e.target.value = "";
         }}
       />

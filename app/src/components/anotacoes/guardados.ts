@@ -11,6 +11,8 @@ export interface TextoGuardado {
   gravador: string;
   vez: number;
   campos: Partial<ItemAnotacao>;
+  /** Quando só o título ficou guardado: ele só vale se a nota ainda tiver um destes. */
+  titulosDaqui?: string[];
   /** A nota era de outro banco: o texto vira uma nota nova. */
   semNota?: boolean;
 }
@@ -92,7 +94,19 @@ async function ocupadas(): Promise<Set<string | undefined>> {
   return new Set(held.map((trava) => trava.name));
 }
 
-async function mandar({ id, campos, versao, gravador, vez, semNota }: TextoGuardado, envio: Envio) {
+async function mandarTitulo({ id, campos, titulosDaqui = [], semNota }: TextoGuardado) {
+  if (semNota) return;
+  try {
+    const { titulo } = await api<ItemAnotacao>(`/api/anotacoes/${id}`);
+    if (titulosDaqui.includes(titulo)) await api(`/api/anotacoes/${id}`, { method: "PUT", body: campos });
+  } catch (e) {
+    if (!(e instanceof ApiError) || e.status !== NAO_EXISTE) throw e;
+  }
+}
+
+async function mandar(texto: TextoGuardado, envio: Envio) {
+  const { id, campos, versao, gravador, vez, semNota } = texto;
+  if (campos.conteudo === undefined) return mandarTitulo(texto);
   try {
     if (semNota) throw new ApiError("Nota de outro banco.", NAO_EXISTE);
     const resposta = await api<RespostaDaNota>(`/api/anotacoes/${id}`, {
