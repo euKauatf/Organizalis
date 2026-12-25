@@ -15,11 +15,12 @@ import { CartaoTexto } from "../components/anotacoes/CartaoTexto";
 import { Caminho } from "../components/anotacoes/Caminho";
 import { DescricaoPasta } from "../components/anotacoes/DescricaoPasta";
 import { NovaPasta } from "../components/anotacoes/NovaPasta";
+import { HistoricoNota } from "../components/anotacoes/HistoricoNota";
 import { LevarItem } from "../components/anotacoes/LevarItem";
 import { Lixeira } from "../components/anotacoes/Lixeira";
 import { MenuAcoes } from "../components/anotacoes/MenuAcoes";
 import { PersonalizarItem } from "../components/anotacoes/PersonalizarItem";
-import { pastaDe, type Destaque } from "../components/anotacoes/achar";
+import { destinoDe, pastaDe, type Destaque } from "../components/anotacoes/achar";
 import { acoesComCapa } from "../components/anotacoes/acoesComCapa";
 import { ArrumarItem } from "../components/anotacoes/ArrumarItem";
 import { devolverAoLugar, gravarDisposicao, numerar, ordenar, tamanho } from "../components/anotacoes/disposicao";
@@ -31,6 +32,7 @@ import { CORES_ANOTACAO, EMOJI_PASTA } from "../components/anotacoes/aparencia";
 import { esperarGravacoes } from "../components/anotacoes/caneta";
 import { avisoSoImagens, enviarImagem, imagensDe, nomeSemExtensao, outrosArquivos } from "../components/anotacoes/imagens";
 import { useAoVoltar } from "../components/anotacoes/useAoVoltar";
+import { tituloDoCartao, trocarTexto } from "../components/anotacoes/voltarVersao";
 import { api, mensagemDeErro } from "../lib/api";
 import { useAgora, useCarregar } from "../lib/hooks";
 import type { CaminhoAnotacao, ItemAnotacao, TipoAnotacao } from "../lib/types";
@@ -111,6 +113,7 @@ export function Anotacao() {
   const [versaoInicio, setVersaoInicio] = useState(0);
   const [lixeiraAberta, setLixeiraAberta] = useState(false);
   const [paraLevar, setParaLevar] = useState<ItemAnotacao | null>(null);
+  const [paraHistorico, setParaHistorico] = useState<ItemAnotacao | null>(null);
   const idCapa = useId();
   const [paraEnquadrar, setParaEnquadrar] = useState<{ item: ItemAnotacao; proporcao: number | null } | null>(null);
   const [arrumando, setArrumando] = useState<{ id: number; vez: number } | null>(null);
@@ -151,6 +154,7 @@ export function Anotacao() {
     setTextoNovo(null);
     setMenu(null);
     setParaEnquadrar(null);
+    setParaHistorico(null);
     setArrumando(null);
   }
 
@@ -477,6 +481,55 @@ export function Anotacao() {
     }
   };
 
+  const voltarVersao = async (item: ItemAnotacao, conteudo: string, desfazendo = false) => {
+    try {
+      const { antes, igual, separou, depois } = await trocarTexto(item.id, conteudo);
+      setVersaoInicio((v) => v + 1);
+      if (depois) toast("A troca ficou guardada neste aparelho. O texto muda assim que a conexão voltar.", "erro");
+      else if (separou) {
+        toast("A nota mudou em outro lugar agora mesmo. A versão antiga ficou numa cópia ao lado.", "erro");
+        window.dispatchEvent(new Event(ITEM_RESTAURADO));
+      } else if (igual) toast("O texto já está assim.");
+      else if (desfazendo) toast("O texto voltou a ser o de antes.");
+      else {
+        toast("O texto voltou a essa versão.", "sucesso", {
+          rotulo: "Desfazer",
+          aoClicar: () => voltarVersao(item, antes, true),
+        });
+      }
+      return true;
+    } catch (erro) {
+      toast(mensagemDeErro(erro), "erro");
+      return false;
+    }
+  };
+
+  const criarDaVersao = async (item: ItemAnotacao, conteudo: string, quando: string) => {
+    const daPasta = item.tipo === "pasta";
+    const sufixo = ` (${quando.toLowerCase()})`;
+    const corpo = {
+      titulo: item.tipo === "texto" ? tituloDoCartao(conteudo) : item.titulo.slice(0, 255 - sufixo.length) + sufixo,
+      tipo: item.tipo === "texto" ? item.tipo : ("arquivo" as const),
+      emoji: daPasta ? "📝" : item.emoji,
+      cor: item.cor,
+      parent_id: daPasta ? item.id : item.parent_id,
+      conteudo,
+    };
+    try {
+      const { id } = await api<{ id: number }>("/api/anotacoes", { method: "POST", body: corpo });
+      window.dispatchEvent(new Event(ITEM_RESTAURADO));
+      const { to, state } = destinoDe({ ...corpo, id });
+      toast("Nota criada com o texto dessa versão.", "sucesso", {
+        rotulo: "Abrir",
+        aoClicar: () => navigate(to, { state }),
+      });
+      return true;
+    } catch (erro) {
+      toast(mensagemDeErro(erro), "erro");
+      return false;
+    }
+  };
+
   const acoes: AcoesItem = {
     menuAberto: menu?.item.id ?? null,
     alternarMenu: (item, ponto, origem) => setMenu(menu?.item.id === item.id ? null : { item, ponto, origem }),
@@ -490,6 +543,7 @@ export function Anotacao() {
     },
     tirarCapa: (item) => mudarCapa(item, null),
     enquadrar,
+    historico: setParaHistorico,
   };
 
   if (pastaId && atual.carregando) {
@@ -568,6 +622,16 @@ export function Anotacao() {
       )}
 
       {ajusteDeCapa}
+
+      {paraHistorico && (
+        <HistoricoNota
+          item={paraHistorico}
+          agora={agora}
+          aoVoltar={(conteudo) => voltarVersao(paraHistorico, conteudo)}
+          aoCriar={(conteudo, quando) => criarDaVersao(paraHistorico, conteudo, quando)}
+          aoFechar={() => setParaHistorico(null)}
+        />
+      )}
 
       {busca}
 

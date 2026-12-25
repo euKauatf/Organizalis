@@ -4,13 +4,16 @@ import { noAparelho } from "../../lib/conta";
 import type { ItemAnotacao } from "../../lib/types";
 import { CORES_ANOTACAO } from "./aparencia";
 
+/** `guardar_antes` pede que o texto atual vá para o histórico antes de este entrar. */
+export type CamposDaNota = Partial<ItemAnotacao> & { guardar_antes?: boolean };
+
 /** Texto de nota que ainda não teve resposta do servidor. */
 export interface TextoGuardado {
   id: number;
   versao?: number;
   gravador: string;
   vez: number;
-  campos: Partial<ItemAnotacao>;
+  campos: CamposDaNota;
   /** Quando só o título ficou guardado: ele só vale se a nota ainda tiver um destes. */
   titulosDaqui?: string[];
   /** A nota era de outro banco: o texto vira uma nota nova. */

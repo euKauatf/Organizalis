@@ -4,6 +4,7 @@ use sqlx::{Connection, Executor, PgConnection, PgPool};
 use tokio::sync::Mutex;
 
 use super::{
+    anotacoes,
     comum::{ErroApi, codigo_do_banco, esperar_a_vez},
     envio, imagens_home,
 };
@@ -39,6 +40,7 @@ pub const MIGRACOES: Migracoes = migracoes![
     12 "012_ajustes.sql"
     13 "013_agenda_series.sql"
     14 "014_habitos.sql"
+    15 "015_anotacoes_versoes.sql"
 ];
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -98,6 +100,9 @@ impl Estrutura {
                     }
                     if let Err(erro) = imagens_home::apagar_sem_uso(&self.pool).await {
                         log::warn!("não consegui apagar as fotos sem uso: {erro}");
+                    }
+                    if let Err(erro) = anotacoes::limpar_versoes(&self.pool).await {
+                        log::warn!("não consegui apagar as versões antigas das notas: {erro}");
                     }
                 }
                 estado.conferida = Some((Instant::now() + CONFERIR_DE_NOVO, situacao));

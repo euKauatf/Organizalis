@@ -46,8 +46,10 @@ export function resumoDoHtml(html: string | null, maximo = 6): BlocoResumo[] {
   return blocos;
 }
 
+const FIM_DE_BLOCO = /<\/(?:p|h[1-6]|li|pre|td|th)>|<br[^>]*>/g;
+
 function contarPalavras(html: string | null): number {
-  const texto = textoPuro(html);
+  const texto = textoPuro(html?.replace(FIM_DE_BLOCO, "$& ") ?? null);
   return texto ? texto.split(" ").length : 0;
 }
 

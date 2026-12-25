@@ -24,6 +24,7 @@ export interface AcoesItem {
   escolherCapa: (item: ItemAnotacao) => void;
   tirarCapa: (item: ItemAnotacao) => void;
   enquadrar: (item: ItemAnotacao) => void;
+  historico: (item: ItemAnotacao) => void;
   arrumar?: (item: ItemAnotacao) => void;
 }
 

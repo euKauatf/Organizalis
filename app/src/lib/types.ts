@@ -128,6 +128,13 @@ export interface ItemAnotacao {
   caminho?: string[];
 }
 
+export interface VersaoAnotacao {
+  id: number;
+  palavras: number;
+  motivo: "comum" | "corte" | "volta";
+  escrita_em: string;
+}
+
 export interface InicioAnotacoes {
   fixados: ItemAnotacao[];
   recentes: ItemAnotacao[];

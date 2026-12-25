@@ -172,6 +172,8 @@ pub async fn apagar_soltas(
         "DELETE FROM anotacoes_imagens i WHERE i.nome = ANY($1) AND NOT EXISTS (\
              SELECT 1 FROM anotacoes a \
              WHERE strpos(a.conteudo, i.nome) > 0 OR strpos(a.capa, i.nome) > 0\
+         ) AND NOT EXISTS (\
+             SELECT 1 FROM anotacoes_versoes v WHERE strpos(v.conteudo, i.nome) > 0\
          )",
     )
     .bind(nomes)

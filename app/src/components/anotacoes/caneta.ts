@@ -6,6 +6,7 @@ import {
   guardarTexto,
   ocupar,
   soltarTexto,
+  type CamposDaNota,
   type RespostaDaNota,
 } from "./guardados";
 
@@ -24,7 +25,7 @@ export interface Gravacao extends RespostaDaNota {
 }
 
 export interface Caneta {
-  gravar: (campos: Partial<ItemAnotacao>, aoSair?: boolean) => Promise<Gravacao | null>;
+  gravar: (campos: CamposDaNota, aoSair?: boolean) => Promise<Gravacao | null>;
   /** Devolve false se outro título passou na frente deste. */
   gravarTitulo: (titulo: string, antes: string, aoSair?: boolean) => Promise<boolean>;
   acompanhar: (versao: number | undefined) => boolean;
@@ -94,7 +95,7 @@ export function criarCaneta(item: ItemAnotacao): Caneta {
     pedido.then(terminar, terminar);
   };
 
-  const enviar = async (campos: Partial<ItemAnotacao>, vez: number, aoSair: boolean) => {
+  const enviar = async (campos: CamposDaNota, vez: number, aoSair: boolean) => {
     const temTexto = campos.conteudo !== undefined;
     if (temTexto && vez !== ultima) return null;
     const resposta = await api<RespostaDaNota>(`/api/anotacoes/${alvo.id}`, {

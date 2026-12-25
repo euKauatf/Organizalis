@@ -1,4 +1,4 @@
-import { Focus, FolderInput, ImageOff, ImagePlus, Move, Palette, PenLine, Pin, PinOff, Trash2 } from "lucide-react";
+import { Focus, FolderInput, History, ImageOff, ImagePlus, Move, Palette, PenLine, Pin, PinOff, Trash2 } from "lucide-react";
 import type { Acao, AcoesItem } from "./acoesItem";
 import type { ItemAnotacao } from "../../lib/types";
 
@@ -33,6 +33,13 @@ export function acoesComCapa(item: ItemAnotacao, acoes: AcoesItem): Acao[] {
   }
   if (item.capa) {
     lista.push({ rotulo: "Tirar a capa", icone: <ImageOff size={16} />, aoClicar: () => acoes.tirarCapa(item) });
+  }
+  if (item.tipo !== "imagem") {
+    lista.push({
+      rotulo: item.tipo === "pasta" ? "Histórico do texto" : "Histórico",
+      icone: <History size={16} />,
+      aoClicar: () => acoes.historico(item),
+    });
   }
   const { arrumar } = acoes;
   if (arrumar) {

@@ -3,8 +3,8 @@ import { AcoesCartao } from "./AcoesCartao";
 import { EditorEmbutido } from "./EditorEmbutido";
 import { posicaoDaImagem } from "./enquadre";
 import { enderecoImagem } from "./extensoes";
-import { textoPuro } from "../../lib/format";
 import { useTextoDaNota } from "./useTextoDaNota";
+import { tituloDoCartao } from "./voltarVersao";
 import type { AcoesItem } from "./acoesItem";
 import type { ItemAnotacao } from "../../lib/types";
 
@@ -46,7 +46,7 @@ export function CartaoTexto({
 
   const { agendar, acompanhar, aoEntrarNoTexto, aoSairDoTexto } = useTextoDaNota({
     item,
-    camposDe: (conteudo) => ({ conteudo, titulo: textoPuro(conteudo).slice(0, 80) || "Texto" }),
+    camposDe: (conteudo) => ({ conteudo, titulo: tituloDoCartao(conteudo) }),
     aoSalvar: aoMudar,
     aoSeparar,
   });

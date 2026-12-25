@@ -1,5 +1,6 @@
 mod imagens;
 mod texto;
+mod versoes;
 
 use std::collections::BTreeSet;
 
@@ -19,6 +20,8 @@ use super::{
     hoje::{agora, em_brasilia},
 };
 use texto::{achar, normalizar, recortar, sem_acento, texto_do_html};
+use versoes::Motivo;
+pub use versoes::limpar as limpar_versoes;
 
 const NAO_EXISTE: &str = "Essa anotação não existe mais.";
 const NA_LIXEIRA: &str = "Essa anotação está na lixeira.";
@@ -76,6 +79,11 @@ pub fn rotas(conexoes: u32) -> Router<PgPool> {
         .route("/api/anotacoes/{item_id}/lixeira", put(mandar_para_lixeira))
         .route("/api/anotacoes/{item_id}/restaurar", put(restaurar))
         .route("/api/anotacoes/{item_id}/juntar", put(juntar_ao_fim))
+        .route("/api/anotacoes/{item_id}/versoes", get(versoes::listar))
+        .route(
+            "/api/anotacoes/{item_id}/versoes/{versao_id}",
+            get(versoes::ler),
+        )
         .route("/api/arquivos", get(listar_arquivos))
         .route("/arquivos/anotacoes/{nome}", get(imagens::mostrar))
         .layer(DefaultBodyLimit::max(TAMANHO_DO_ENVIO))
@@ -295,6 +303,9 @@ struct Atualizar {
     /// A página está fechando e talvez não veja a resposta.
     #[serde(default)]
     saindo: bool,
+    /// O texto veio do histórico: o de agora fica guardado antes de dar lugar a ele.
+    #[serde(default)]
+    guardar_antes: bool,
 }
 
 #[derive(Deserialize)]
@@ -331,6 +342,8 @@ struct Anterior {
     versao: i32,
     gravada_por: Option<String>,
     gravada_vez: Option<i32>,
+    editado_em: Option<DateTime<Utc>>,
+    versao_guardada_em: Option<DateTime<Utc>>,
 }
 
 fn ate(texto: &str, maximo: usize, mensagem: &str) -> Result<(), ErroApi> {
@@ -692,6 +705,20 @@ async fn ler(State(pool): State<PgPool>, Path(item_id): Path<i32>) -> Result<Jso
     Ok(Json(item))
 }
 
+async fn conferir_se_existe(conexao: &mut PgConnection, item_id: i32) -> Result<(), ErroApi> {
+    let existe: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM anotacoes WHERE id = $1)")
+        .bind(item_id)
+        .fetch_one(&mut *conexao)
+        .await?;
+    if !existe {
+        return Err(ErroApi::nao_encontrado(NAO_EXISTE));
+    }
+    if esta_na_lixeira(conexao, item_id).await? {
+        return Err(ErroApi::nao_encontrado(NA_LIXEIRA));
+    }
+    Ok(())
+}
+
 async fn caminho(
     State(pool): State<PgPool>,
     Path(item_id): Path<i32>,
@@ -874,7 +901,8 @@ async fn atualizar(
     }
     let anterior: Anterior = sqlx::query_as(
         "SELECT titulo, emoji, cor, tipo, parent_id, conteudo, capa, largura, altura, \
-             enquadre_x, enquadre_y, versao, gravada_por, gravada_vez \
+             enquadre_x, enquadre_y, versao, gravada_por, gravada_vez, \
+             editado_em, versao_guardada_em \
          FROM anotacoes WHERE id = $1 FOR UPDATE",
     )
     .bind(item_id)
@@ -953,6 +981,21 @@ async fn atualizar(
         .as_ref()
         .is_some_and(|titulo| *titulo != anterior.titulo);
 
+    let guardar = match (&dados.conteudo, sem_fim_vazio(anterior.conteudo.as_deref())) {
+        (Some(_), antes) if mudou_texto && dados.guardar_antes && !antes.is_empty() => {
+            Some(Motivo::Volta)
+        }
+        (Some(conteudo), antes) if mudou_texto && anterior.tipo.as_deref() != Some("imagem") => {
+            versoes::motivo(
+                antes,
+                sem_fim_vazio(conteudo.as_deref()),
+                mesmo_gravador,
+                anterior.versao_guardada_em,
+            )
+        }
+        _ => None,
+    };
+
     let mut sql = QueryBuilder::new("UPDATE anotacoes SET ");
     let mut campos = sql.separated(", ");
     if let Some(conteudo) = &dados.conteudo {
@@ -993,6 +1036,9 @@ async fn atualizar(
     if mudou_texto {
         campos.push("versao = versao + 1");
     }
+    if guardar.is_some() {
+        campos.push("versao_guardada_em = now()");
+    }
     let assina = veio_texto && dados.gravador.is_some() && !mudou_em_outro_lugar;
     if mudou_texto || assina {
         campos
@@ -1010,6 +1056,9 @@ async fn atualizar(
         .fetch_one(&mut *transacao)
         .await?;
 
+    if let (Some(motivo), Some(antes)) = (guardar, &anterior.conteudo) {
+        versoes::guardar(&mut transacao, item_id, antes, anterior.editado_em, motivo).await?;
+    }
     if dados.capa.is_some() || dados.conteudo.is_some() {
         let antes = imagens::citadas([anterior.conteudo.as_deref(), anterior.capa.as_deref()]);
         let depois = imagens::citadas([
