@@ -4,7 +4,7 @@ import { useAjustesPorEnviar, useDuvida } from "../../lib/sincronia";
 import { Linha } from "./Pecas";
 
 const NO_BANCO =
-  "Compromissos, anotações, finanças, fotos e ajustes, como tema e blocos da tela inicial. Aparecem em todos os aparelhos.";
+  "Compromissos, hábitos, anotações, finanças, fotos e ajustes, como tema e blocos da tela inicial. Aparecem em todos os aparelhos.";
 const SO_AQUI = "Rascunhos das notas rápidas e o menu recolhido.";
 
 const FIM = COM_CONTA

@@ -62,6 +62,16 @@ export function MoldeLista({ parado }: { parado?: boolean }) {
   );
 }
 
+export function MoldeHabitos({ parado }: { parado?: boolean }) {
+  return (
+    <Molde parado={parado}>
+      <Painel className="px-4 py-3 sm:px-6 sm:py-4">
+        <Linhas quantas={4} valor />
+      </Painel>
+    </Molde>
+  );
+}
+
 export function MoldePainelMes({ parado }: { parado?: boolean }) {
   return (
     <Molde parado={parado} className="space-y-6">
@@ -125,7 +135,7 @@ export function MoldeMural() {
 export function MoldeArquivo() {
   return (
     <Molde className="mx-auto max-w-4xl">
-      <div className="mb-2 flex h-11 items-center md:h-9">
+      <div className="mb-2 flex h-11 items-center mouse:h-9">
         <Esqueleto className="h-4 w-40" />
       </div>
       <Esqueleto className="mb-3 h-11 rounded-xl" />
@@ -161,6 +171,15 @@ export function PaginaMoldeFinancas() {
       <CabecalhoPagina titulo="Finanças" subtitulo="Quanto você tem, o que entrou, o que saiu e o que ainda vem." />
       <Esqueleto className="mb-6 h-11 w-full max-w-xl rounded-xl" />
       <MoldePainelMes />
+    </Molde>
+  );
+}
+
+export function PaginaMoldeHabitos() {
+  return (
+    <Molde atrasado>
+      <CabecalhoPagina titulo="Hábitos" subtitulo="O que você quer manter, e como foi nos últimos 7 dias." />
+      <MoldeHabitos parado />
     </Molde>
   );
 }

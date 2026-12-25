@@ -12,7 +12,7 @@ export const API_AGENDA_URL: string =
   import.meta.env.VITE_API_AGENDA_URL ??
   (NO_SITE ? "" : INSTALADO ? "http://127.0.0.1:8011" : "http://localhost:8001");
 
-const ROTAS_RUST = ["/api/agenda", "/api/financas", "/api/backup", "/api/imagens-home", "/api/anotacoes", "/api/arquivos", "/api/ajustes", "/api/conta", "/api/convites"];
+const ROTAS_RUST = ["/api/agenda", "/api/financas", "/api/habitos", "/api/backup", "/api/imagens-home", "/api/anotacoes", "/api/arquivos", "/api/ajustes", "/api/conta", "/api/convites"];
 
 function vaiParaORust(caminho: string): boolean {
   return ROTAS_RUST.some((r) => caminho.startsWith(r));

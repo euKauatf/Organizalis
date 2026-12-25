@@ -52,6 +52,18 @@ export interface Categoria {
   cor: CorCategoria;
 }
 
+export interface Habito {
+  id: number;
+  nome: string;
+  cor: CorCategoria;
+  /** Domingo é 0. */
+  dias_semana: number[];
+  inicio: string;
+  arquivado: boolean;
+  /** Só os dias do período pedido. */
+  feitos: string[];
+}
+
 export interface Transacao {
   id: number;
   tipo: "entrada" | "saida";

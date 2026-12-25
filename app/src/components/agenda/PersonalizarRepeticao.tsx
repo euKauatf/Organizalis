@@ -1,10 +1,7 @@
+import { DiasDaSemana } from "../DiasDaSemana";
 import { Campo } from "../ui";
-import { DIAS_SEMANA_CURTO } from "../../lib/format";
-import { usePrefsAgenda } from "../../lib/prefsAgenda";
 import { textoRepeticao, UNIDADES } from "../../lib/repeticao";
 import type { Frequencia, RepeticaoPedida } from "../../lib/types";
-
-const NOMES = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
 
 /** Intervalo, dias da semana e fim. `fim` vazio ("") é a data que ainda não foi escolhida. */
 export function PersonalizarRepeticao({
@@ -17,19 +14,8 @@ export function PersonalizarRepeticao({
   diaDaData: number;
   aoMudar: (r: RepeticaoPedida) => void;
 }) {
-  const [{ comecoSemana }] = usePrefsAgenda();
-  const ordem = comecoSemana === "segunda" ? [1, 2, 3, 4, 5, 6, 0] : [0, 1, 2, 3, 4, 5, 6];
-
   const trocarUnidade = (frequencia: Frequencia) =>
     aoMudar({ ...valor, frequencia, dias_semana: frequencia === "semanal" ? [diaDaData] : [] });
-
-  const marcar = (dia: number) =>
-    aoMudar({
-      ...valor,
-      dias_semana: valor.dias_semana.includes(dia)
-        ? valor.dias_semana.filter((d) => d !== dia)
-        : [...valor.dias_semana, dia].sort(),
-    });
 
   return (
     <div className="space-y-4 rounded-xl border border-line p-4">
@@ -62,29 +48,7 @@ export function PersonalizarRepeticao({
       </div>
 
       {valor.frequencia === "semanal" && (
-        <div role="group" aria-label="Dias da semana">
-          <span className="mb-1.5 block text-sm font-semibold text-ink-2">Nos dias</span>
-          <div className="grid grid-cols-7 gap-1">
-            {ordem.map((dia) => {
-              const marcado = valor.dias_semana.includes(dia);
-              return (
-                <button
-                  key={dia}
-                  type="button"
-                  aria-pressed={marcado}
-                  aria-label={NOMES[dia]}
-                  onClick={() => marcar(dia)}
-                  className={`min-h-10 rounded-lg border text-sm font-medium transition-colors ${
-                    marcado ? "border-accent bg-accent-soft text-ink" : "border-line text-ink-2 hover:bg-surface-2"
-                  }`}
-                >
-                  {DIAS_SEMANA_CURTO[dia]}
-                </button>
-              );
-            })}
-          </div>
-          {valor.dias_semana.length === 0 && <p className="mt-1.5 text-sm text-bad">Escolha ao menos um dia.</p>}
-        </div>
+        <DiasDaSemana valor={valor.dias_semana} aoMudar={(dias_semana) => aoMudar({ ...valor, dias_semana })} />
       )}
 
       <div className="grid gap-3 sm:grid-cols-2">
