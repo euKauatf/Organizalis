@@ -136,6 +136,10 @@ Ordem, cada parte com o ok do usuário:
    - Os rascunhos e temas de hoje ficam no modo sem login. Levá-los para a conta é da parte 3, junto com os dados.
    - No modo conta, o app não faz backup nenhum até a parte 2.
 2. **Backup de todas as contas**, feito pelo computador do usuário com um usuário do banco que só lê. Sem isso, o backup semanal de hoje pararia, porque o app deixa de conhecer a senha do banco. Testar restaurando num banco local.
+   - Etapa 1 feita em 2026-12-24, só com bancos de teste neste computador: o usuário que só lê (`servidor criar-leitor`) e o backup (`backup_contas.rs`). Duas contas com notas, imagens e compromissos foram copiadas, restauradas e comparadas, sem diferença. Num servidor vazio, seguindo o texto de ajuda, as duas pessoas entraram e viram os dados.
+   - O usuário do backup não consegue gravar, apagar nem criar nada. Se uma conta não puder ser lida, o backup inteiro é recusado e não deixa sobras.
+   - Etapa 2, à espera do ok: guardar o endereço desse usuário no app, backup semanal também no modo conta, aviso se atrasar e quantos guardar.
+   - Etapa 3, à espera do ok: publicar o servidor, criar o usuário no Neon e testar com a conta de teste. Falta confirmar se o Neon aceita o comando.
 3. **Mudança dos dados.** Backup, gravações paradas em São Paulo, cópia para o banco da conta, comparação linha a linha (o mesmo método de `nuvem.rs`) e só então a troca. Conferir antes se tudo cabe na cota de 150 MB. O banco de São Paulo fica 30 dias só para leitura.
 4. **Fecho.** Instalador novo, senha do banco antigo trocada e a conta de teste apagada.
 
