@@ -44,7 +44,7 @@ async fn rodar() -> Result<(), String> {
     let app = || Config::do_ambiente().and_then(App::novo);
     let resposta = match pedido[..] {
         [] => return servir(app()?).await,
-        ["convidar-dono", email] => dono::link_de_convite(&app()?, email, true).await,
+        ["convidar-dono", email] => dono::convidar_dono(&app()?, email).await,
         ["redefinir", email] => dono::link_de_redefinicao(&app()?, email).await,
         ["criar-leitor"] => leitor::criar(&app()?).await,
         _ => return Err(AJUDA.to_string()),

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Copy, Share2, UserPlus } from "lucide-react";
-import { AvisoErro, Botao, Campo, Modal, RodapeModal } from "../ui";
+import { AvisoErro, Botao, Modal, RodapeModal } from "../ui";
 import { useToast } from "../ui/Toast";
 import { CampoSenha } from "../conta/CampoSenha";
 import { api, mensagemDeErro } from "../../lib/api";
@@ -18,6 +18,7 @@ interface Pessoa {
 interface ConviteAberto {
   id: number;
   email: string;
+  criado_em: string;
   vence_em: string;
 }
 
@@ -29,19 +30,39 @@ interface LinkPronto {
 
 const DIA = new Intl.DateTimeFormat("pt-BR", { weekday: "long", day: "numeric", month: "long" });
 
+const CRIADO = new Intl.DateTimeFormat("pt-BR", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
+
+const nomeDoConvite = (c: ConviteAberto) => c.email || `Convite de ${CRIADO.format(new Date(c.criado_em))}`;
+
 export function SecaoPessoas() {
   const toast = useToast();
   const pessoas = useCarregar(() => api<Pessoa[]>("/api/contas"), [], []);
   const convites = useCarregar(() => api<ConviteAberto[]>("/api/convites"), [], []);
-  const [convidando, setConvidando] = useState(false);
+  const [criando, setCriando] = useState(false);
   const [redefinindo, setRedefinindo] = useState<Pessoa | null>(null);
   const [link, setLink] = useState<LinkPronto | null>(null);
   const erro = pessoas.erro ?? convites.erro;
 
+  const convidar = async () => {
+    setCriando(true);
+    try {
+      const { link } = await api<{ link: string }>("/api/convites", { method: "POST", body: {} });
+      setLink({
+        titulo: "Convite pronto",
+        texto: "Mande este link para a pessoa. Ele vale por 30 dias e só cria uma conta. Depois de criada, a conta não vence.",
+        link,
+      });
+      convites.recarregar();
+    } catch (e) {
+      toast(mensagemDeErro(e), "erro");
+    }
+    setCriando(false);
+  };
+
   const cancelar = async (convite: ConviteAberto) => {
     try {
       await api(`/api/convites/${convite.id}`, { method: "DELETE" });
-      toast(`O convite de ${convite.email} não vale mais.`);
+      toast("Esse convite não vale mais.");
     } catch (e) {
       toast(mensagemDeErro(e), "erro");
     }
@@ -50,9 +71,9 @@ export function SecaoPessoas() {
 
   return (
     <>
-      <Linha rotulo="Convidar alguém" dica="A pessoa recebe um link, escolhe a senha dela e ganha um espaço só seu.">
-        <Botao variante="secundario" tamanho="sm" onClick={() => setConvidando(true)}>
-          <UserPlus size={15} /> Convidar
+      <Linha rotulo="Convidar alguém" dica="Você manda um link, e a pessoa cria a conta dela, com um espaço só seu.">
+        <Botao variante="secundario" tamanho="sm" onClick={convidar} carregando={criando}>
+          {!criando && <UserPlus size={15} />} Criar convite
         </Botao>
       </Linha>
 
@@ -69,8 +90,8 @@ export function SecaoPessoas() {
       )}
 
       {convites.dados.map((c) => (
-        <Linha key={`convite-${c.id}`} rotulo={c.email} dica={`Convite aberto até ${DIA.format(new Date(c.vence_em))}.`}>
-          <Botao variante="fantasma" tamanho="sm" aria-label={`Cancelar o convite de ${c.email}`} onClick={() => cancelar(c)}>
+        <Linha key={`convite-${c.id}`} rotulo={nomeDoConvite(c)} dica={`Convite aberto até ${DIA.format(new Date(c.vence_em))}.`}>
+          <Botao variante="fantasma" tamanho="sm" aria-label={`Cancelar: ${nomeDoConvite(c)}`} onClick={() => cancelar(c)}>
             Cancelar convite
           </Botao>
         </Linha>
@@ -91,17 +112,6 @@ export function SecaoPessoas() {
           </Linha>
         ))}
 
-      <Modal aberto={convidando} aoFechar={() => setConvidando(false)} titulo="Convidar alguém">
-        <FormConvidar
-          aoFechar={() => setConvidando(false)}
-          aoCriar={(pronto) => {
-            setConvidando(false);
-            setLink(pronto);
-            convites.recarregar();
-          }}
-        />
-      </Modal>
-
       <Modal aberto={redefinindo !== null} aoFechar={() => setRedefinindo(null)} titulo="Link de senha nova">
         {redefinindo && (
           <FormRedefinir
@@ -119,57 +129,6 @@ export function SecaoPessoas() {
         {link && <MostrarLink {...link} />}
       </Modal>
     </>
-  );
-}
-
-function FormConvidar({ aoFechar, aoCriar }: { aoFechar: () => void; aoCriar: (link: LinkPronto) => void }) {
-  const [email, setEmail] = useState("");
-  const [erro, setErro] = useState<string | null>(null);
-  const [criando, setCriando] = useState(false);
-
-  const enviar = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (criando) return;
-    if (!email.trim()) return setErro("Escreva o e-mail da pessoa.");
-    setCriando(true);
-    setErro(null);
-    try {
-      const { link } = await api<{ link: string }>("/api/convites", { method: "POST", body: { email: email.trim() } });
-      aoCriar({
-        titulo: "Convite pronto",
-        texto: `Mande este link para ${email.trim()}. Ele vale por 3 dias e só pode ser usado uma vez.`,
-        link,
-      });
-    } catch (falha) {
-      setErro(mensagemDeErro(falha));
-      setCriando(false);
-    }
-  };
-
-  return (
-    <form onSubmit={enviar} noValidate className="space-y-5">
-      <Campo rotulo="E-mail da pessoa" dica="É com ele que a pessoa vai entrar. O Organizalis não manda e-mail: você copia o link e envia.">
-        <input
-          className="field"
-          type="email"
-          autoComplete="off"
-          autoCapitalize="none"
-          spellCheck={false}
-          maxLength={254}
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-        />
-      </Campo>
-      <div role="alert">{erro && <AvisoErro texto={erro} />}</div>
-      <RodapeModal>
-        <Botao type="button" variante="secundario" onClick={aoFechar} disabled={criando}>
-          Cancelar
-        </Botao>
-        <Botao type="submit" carregando={criando}>
-          Criar o link
-        </Botao>
-      </RodapeModal>
-    </form>
   );
 }
 

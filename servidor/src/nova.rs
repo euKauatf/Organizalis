@@ -7,27 +7,37 @@ const FALHOU: &str = "Não consegui criar a conta. Tente de novo em alguns minut
 
 pub struct Criada {
     pub id: i32,
-    pub email: String,
     pub dono: bool,
 }
 
 #[derive(FromRow)]
 struct Convite {
     id: i32,
-    email: String,
     dono: bool,
     banco: Option<String>,
 }
 
+struct Pessoa<'a> {
+    email: &'a str,
+    nome: &'a str,
+    senha: &'a str,
+}
+
 /// Usa o convite e cria a conta com um banco só dela.
-pub async fn criar(app: &App, codigo: Resumo, nome: &str, senha: &str) -> Result<Criada, ErroApi> {
+pub async fn criar(
+    app: &App,
+    codigo: Resumo,
+    email: &str,
+    nome: &str,
+    senha: &str,
+) -> Result<Criada, ErroApi> {
     let pool = app.contas().await?;
     let banco = sortear_nome()?;
     // Reservado por 10 minutos, para dois envios ao mesmo tempo não criarem duas contas. Um
     // banco de uma tentativa que caiu no meio fica anotado e é apagado na seguinte.
     let mut transacao = pool.begin().await?;
     let convite: Convite = sqlx::query_as(
-        "SELECT id, email, dono, banco FROM convites \
+        "SELECT id, dono, banco FROM convites \
          WHERE codigo = $1 AND usado_em IS NULL AND vence_em > now() \
              AND (em_uso_desde IS NULL OR em_uso_desde < now() - interval '10 minutes') \
          FOR UPDATE",
@@ -46,10 +56,10 @@ pub async fn criar(app: &App, codigo: Resumo, nome: &str, senha: &str) -> Result
     if let Some(sobra) = &convite.banco {
         apagar_banco(pool, sobra).await;
     }
-    match montar(app, pool, &convite, &banco, nome, senha).await {
+    let pessoa = Pessoa { email, nome, senha };
+    match montar(app, pool, &convite, &banco, pessoa).await {
         Ok(id) => Ok(Criada {
             id,
-            email: convite.email,
             dono: convite.dono,
         }),
         Err(erro) => {
@@ -73,8 +83,7 @@ async fn montar(
     pool: &PgPool,
     convite: &Convite,
     banco: &str,
-    nome: &str,
-    senha: &str,
+    pessoa: Pessoa<'_>,
 ) -> Result<i32, ErroApi> {
     let falhou = |erro: sqlx::Error| {
         log::error!("não consegui criar o banco da conta: {erro}");
@@ -112,9 +121,9 @@ async fn montar(
         "INSERT INTO contas (email, nome, senha, banco, dono) VALUES ($1, $2, $3, $4, $5) \
          ON CONFLICT (email) DO NOTHING RETURNING id",
     )
-    .bind(&convite.email)
-    .bind(nome)
-    .bind(senha)
+    .bind(pessoa.email)
+    .bind(pessoa.nome)
+    .bind(pessoa.senha)
     .bind(banco)
     .bind(convite.dono)
     .fetch_optional(&mut *transacao)

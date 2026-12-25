@@ -14,10 +14,12 @@ use crate::{
     acesso::{Ip, Sessao},
     app::App,
     codigo,
-    contas::{MAXIMO_DO_CORPO, confirmar, ler_email},
+    contas::{MAXIMO_DO_CORPO, confirmar, email_livre},
 };
 
-const DIAS_DO_CONVITE: i32 = 3;
+const DIAS_DO_CONVITE: i32 = 30;
+/// Este dá acesso a cuidar do servidor, então vale menos tempo.
+const DIAS_DO_CONVITE_DO_DONO: i32 = 3;
 const SEM_CONTA: &str = "Essa conta não existe.";
 
 pub fn rotas() -> Router<App> {
@@ -47,17 +49,19 @@ impl FromRequestParts<App> for Dono {
 }
 
 /// O código vai depois do `#`, que o navegador não manda ao servidor nem a outros sites.
-pub async fn link_de_convite(app: &App, email: &str, dono: bool) -> Result<String, ErroApi> {
-    let email = ler_email(email).ok_or_else(|| ErroApi::ruim("Esse e-mail não parece certo."))?;
-    let pool = app.contas().await?;
-    let existe: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM contas WHERE email = $1)")
-        .bind(&email)
-        .fetch_one(pool)
-        .await?;
-    if existe {
-        return Err(ErroApi::conflito("Já existe uma conta com esse e-mail."));
-    }
+pub async fn convidar_dono(app: &App, email: &str) -> Result<String, ErroApi> {
+    let email = email_livre(app.contas().await?, email).await?;
+    criar_convite(app, &email, true).await
+}
+
+/// Sem e-mail, que fica vazio na tabela, quem recebe o link escolhe o seu.
+async fn criar_convite(app: &App, email: &str, dono: bool) -> Result<String, ErroApi> {
     let codigo = codigo::sortear()?;
+    let dias = if dono {
+        DIAS_DO_CONVITE_DO_DONO
+    } else {
+        DIAS_DO_CONVITE
+    };
     sqlx::query(
         "INSERT INTO convites (codigo, email, dono, vence_em) \
          VALUES ($1, $2, $3, now() + make_interval(days => $4))",
@@ -65,8 +69,8 @@ pub async fn link_de_convite(app: &App, email: &str, dono: bool) -> Result<Strin
     .bind(codigo::resumo(&codigo))
     .bind(email)
     .bind(dono)
-    .bind(DIAS_DO_CONVITE)
-    .execute(pool)
+    .bind(dias)
+    .execute(app.contas().await?)
     .await?;
     Ok(format!("{}/convite#{codigo}", app.site()))
 }
@@ -132,7 +136,7 @@ async fn listar_convites(State(app): State<App>, _: Dono) -> Result<Json<Vec<Con
 
 #[derive(Deserialize)]
 struct Convidado {
-    email: String,
+    email: Option<String>,
 }
 
 async fn convidar(
@@ -140,7 +144,11 @@ async fn convidar(
     _: Dono,
     Corpo(convidado): Corpo<Convidado>,
 ) -> Result<Json<Value>, ErroApi> {
-    let link = link_de_convite(&app, &convidado.email, false).await?;
+    let email = match &convidado.email {
+        Some(email) => email_livre(app.contas().await?, email).await?,
+        None => String::new(),
+    };
+    let link = criar_convite(&app, &email, false).await?;
     Ok(Json(json!({ "link": link })))
 }
 

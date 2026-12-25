@@ -58,6 +58,15 @@ export function FormEntrar({ emailFixo, aoEntrar }: { emailFixo?: string; aoEntr
         <summary className="cursor-pointer py-2.5 font-medium hover:text-ink">Esqueci a senha</summary>
         <p>Peça um link novo a quem convidou você. Com ele, você escolhe outra senha, e seus dados continuam como estão.</p>
       </details>
+      {emailFixo === undefined && (
+        <details className="text-sm text-ink-2">
+          <summary className="cursor-pointer py-2.5 font-medium hover:text-ink">Ainda não tenho conta</summary>
+          <p>
+            Peça um convite a quem já cuida do Organizalis. É um link: abra no navegador, crie a conta e entre aqui com o mesmo
+            e-mail e senha.
+          </p>
+        </details>
+      )}
     </form>
   );
 }

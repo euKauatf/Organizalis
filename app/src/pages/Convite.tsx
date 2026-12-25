@@ -55,7 +55,7 @@ function CriarConta({ codigo }: { codigo: string }) {
       .catch((e) => setProblema(mensagemDeErro(e)));
   }, [codigo, tentativa]);
 
-  if (email) return <FormCriarConta codigo={codigo} email={email} />;
+  if (email !== null) return <FormCriarConta codigo={codigo} emailDoConvite={email} />;
   if (!problema) return <Abrindo texto="Abrindo o convite…" />;
   return (
     <Moldura titulo="Não deu para abrir o convite">
@@ -73,10 +73,13 @@ function CriarConta({ codigo }: { codigo: string }) {
   );
 }
 
-function FormCriarConta({ codigo, email }: { codigo: string; email: string }) {
+/** Sem e-mail no convite, quem recebeu escreve o seu. */
+function FormCriarConta({ codigo, emailDoConvite }: { codigo: string; emailDoConvite: string }) {
+  const campoEmail = useRef<HTMLInputElement>(null);
   const campoNome = useRef<HTMLInputElement>(null);
   const campoSenha = useRef<HTMLInputElement>(null);
   const [nome, setNome] = useState("");
+  const [email, setEmail] = useState(emailDoConvite);
   const [senha, setSenha] = useState("");
   const [erroSenha, setErroSenha] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
@@ -87,12 +90,13 @@ function FormCriarConta({ codigo, email }: { codigo: string; email: string }) {
     if (criando) return;
     const falta = faltaNaSenha(senha);
     setErroSenha(falta);
-    setErro(nome.trim() ? null : "Escreva o seu nome.");
+    setErro(!nome.trim() ? "Escreva o seu nome." : !email.trim() ? "Escreva o seu e-mail." : null);
     if (!nome.trim()) return campoNome.current?.focus();
+    if (!email.trim()) return campoEmail.current?.focus();
     if (falta) return campoSenha.current?.focus();
     setCriando(true);
     try {
-      const conta = await api<Conta>("/api/conta/convite", { method: "POST", body: { codigo, nome: nome.trim(), senha } });
+      const conta = await api<Conta>("/api/conta/convite", { method: "POST", body: { codigo, email: email.trim(), nome: nome.trim(), senha } });
       await abrirNoAparelho(conta);
       irParaOInicio();
     } catch (falha) {
@@ -104,9 +108,6 @@ function FormCriarConta({ codigo, email }: { codigo: string; email: string }) {
   return (
     <Moldura titulo="Criar a sua conta" texto="No app, só você vê os seus compromissos, finanças e anotações.">
       <form onSubmit={enviar} noValidate className="space-y-5">
-        <Campo rotulo="E-mail">
-          <input className="field text-ink-2" type="email" name="email" autoComplete="username" value={email} readOnly />
-        </Campo>
         <Campo rotulo="Seu nome">
           <input
             ref={campoNome}
@@ -117,6 +118,21 @@ function FormCriarConta({ codigo, email }: { codigo: string; email: string }) {
             value={nome}
             onChange={(e) => setNome(e.target.value)}
             readOnly={criando}
+          />
+        </Campo>
+        <Campo rotulo="Seu e-mail" dica={emailDoConvite ? undefined : "É com ele que você vai entrar."}>
+          <input
+            ref={campoEmail}
+            className={`field ${emailDoConvite ? "text-ink-2" : ""}`}
+            type="email"
+            name="email"
+            autoComplete="username"
+            autoCapitalize="none"
+            spellCheck={false}
+            maxLength={254}
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            readOnly={criando || emailDoConvite !== ""}
           />
         </Campo>
         <CampoSenha
