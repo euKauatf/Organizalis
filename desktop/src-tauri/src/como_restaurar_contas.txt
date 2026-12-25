@@ -1,0 +1,54 @@
+COMO RESTAURAR ESTE BACKUP DAS CONTAS DO ORGANIZALIS
+
+O que tem nesta pasta
+- contas.dump: nomes, e-mails, senhas cifradas e convites. As sessões não vêm:
+  depois de restaurar, cada pessoa entra de novo com a senha dela.
+- conta_....dump: um arquivo para cada pessoa, com compromissos, anotações com as
+  imagens, finanças, ajustes e fotos.
+- CONTAS.txt: de quem é cada arquivo.
+
+Esta pasta tem os dados de todas as pessoas. Não envie para ninguém.
+
+Antes de começar
+Cada arquivo entra num banco novo e vazio, e nada do que existe é apagado. Troque
+o 18 pela versão do seu PostgreSQL, que precisa ser igual ou mais nova que a do
+servidor. Abra o PowerShell nesta pasta e rode, na mesma janela:
+
+   $bin = "C:\Program Files\PostgreSQL\18\bin"
+
+Para ver os dados de uma pessoa neste computador
+Troque conta_XXXX pelo nome do arquivo, que está em CONTAS.txt. Cada comando pede
+a senha do PostgreSQL:
+
+   & "$bin\createdb.exe" -h localhost -U postgres -T template0 conta_XXXX
+   & "$bin\pg_restore.exe" -h localhost -U postgres --no-owner --no-privileges --exit-on-error -d conta_XXXX conta_XXXX.dump
+
+Para voltar todas as contas num servidor novo
+1. Crie o projeto no serviço e um banco vazio para as contas. Copie o endereço
+   do dono desse banco, sem "-pooler" no nome do servidor. Preencha as linhas
+   abaixo com as partes dele. A senha é pedida e não aparece:
+
+   $env:PGHOST = "SERVIDOR"
+   $env:PGUSER = "USUARIO"
+   $env:PGSSLMODE = "require"
+   $contas = "BANCO_DAS_CONTAS"
+   $env:PGPASSWORD = [Net.NetworkCredential]::new("", (Read-Host "Senha" -AsSecureString)).Password
+
+2. Restaure o banco das contas:
+
+   & "$bin\pg_restore.exe" --no-owner --no-privileges --exit-on-error -d $contas contas.dump
+
+3. Restaure o de cada pessoa. O nome do banco precisa ser igual ao do arquivo:
+
+   Get-ChildItem conta_*.dump | ForEach-Object {
+     $banco = $_.BaseName
+     & "$bin\psql.exe" -d $contas -c "CREATE DATABASE $banco TEMPLATE template0 ENCODING 'UTF8'"
+     & "$bin\psql.exe" -d $contas -c "REVOKE ALL ON DATABASE $banco FROM PUBLIC"
+     & "$bin\pg_restore.exe" --no-owner --no-privileges --exit-on-error -d $banco $_.FullName
+   }
+
+4. Se não apareceu nenhum erro, troque o ORGANIZALIS_CONTAS no painel da
+   hospedagem pelo endereço novo e entre com a sua conta para conferir.
+
+5. Crie de novo o usuário do backup, com "servidor criar-leitor". Ele não vem no
+   backup. Depois feche esta janela, que guarda a senha.

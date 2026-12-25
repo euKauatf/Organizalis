@@ -1,4 +1,4 @@
-mod backup;
+pub(crate) mod backup;
 
 use std::{
     net::TcpListener,

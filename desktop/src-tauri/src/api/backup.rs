@@ -19,6 +19,7 @@ use super::ROTA_BACKUP;
 use crate::ferramentas::{FalhaDaFerramenta, Ferramentas, rodar};
 
 const PREFIXO: &str = "organizalis-";
+const PREFIXO_DAS_CONTAS: &str = "organizalis-contas-";
 const FORMATO_DATA: &str = "%Y-%m-%d-%H%M%S";
 const ARQUIVO_BANCO: &str = "brain_db.dump";
 const SUFIXO_PARCIAL: &str = ".parcial";
@@ -30,7 +31,7 @@ const FALHA_AO_GRAVAR: &str =
     "Não consegui gravar o backup. Confira o espaço em disco e tente de novo.";
 const FALHA_AO_LER: &str = "Não consegui ler a pasta de backups.";
 
-static EM_ANDAMENTO: Mutex<()> = Mutex::const_new(());
+pub(crate) static EM_ANDAMENTO: Mutex<()> = Mutex::const_new(());
 
 #[derive(Clone)]
 struct Origem {
@@ -63,7 +64,7 @@ impl Origem {
     }
 }
 
-fn pasta_dos_backups(documentos: &Path) -> PathBuf {
+pub(crate) fn pasta_dos_backups(documentos: &Path) -> PathBuf {
     std::env::var_os("ORGANIZALIS_BACKUPS")
         .map(PathBuf::from)
         .unwrap_or_else(|| documentos.join("Organizalis-backups"))
@@ -150,19 +151,9 @@ async fn criar_backup(
 
 async fn gerar(origem: &Origem, sufixo: &str) -> Result<Backup, ErroApi> {
     let nome = format!("{PREFIXO}{}{sufixo}", Local::now().format(FORMATO_DATA));
-    let destino = origem.backups.join(&nome);
-    let parcial = origem.backups.join(format!("{nome}{SUFIXO_PARCIAL}"));
-    fs::create_dir_all(&origem.backups)
-        .and_then(|()| apagar_sobras(&origem.backups))
-        .and_then(|()| fs::create_dir(&parcial))
-        .map_err(|erro| falha(&erro, FALHA_AO_GRAVAR))?;
-
-    if let Err(erro) = montar(&parcial, &destino, origem).await {
-        if let Err(sobra) = fs::remove_dir_all(&parcial) {
-            log::error!("não consegui apagar o backup incompleto: {sobra}");
-        }
-        return Err(erro);
-    }
+    let parcial = abrir_pasta(&origem.backups, &nome)?;
+    let copiado = copiar_banco(&parcial.join(ARQUIVO_BANCO), &origem.conexao, &[]).await;
+    let destino = fechar_pasta(parcial, copiado, vec![(ARQUIVO_AJUDA, AJUDA.to_string())]).await?;
 
     em_segundo_plano(move || {
         ler_backup(&destino)?.ok_or_else(|| io::Error::other("o backup pronto não foi encontrado"))
@@ -171,25 +162,61 @@ async fn gerar(origem: &Origem, sufixo: &str) -> Result<Backup, ErroApi> {
     .map_err(|erro| falha(&erro, FALHA_AO_GRAVAR))
 }
 
-async fn montar(parcial: &Path, destino: &Path, origem: &Origem) -> Result<(), ErroApi> {
-    guardar_banco(parcial, &origem.conexao).await?;
-
-    let parcial = parcial.to_path_buf();
-    let destino = destino.to_path_buf();
-    em_segundo_plano(move || {
-        fs::write(parcial.join(ARQUIVO_AJUDA), AJUDA)?;
-        renomear(&parcial, &destino)
-    })
-    .await
-    .map_err(|erro| falha(&erro, FALHA_AO_GRAVAR))
+/// O nome das contas não serve de data, então `listar` não conta esse backup como um dos daqui.
+pub(crate) fn nome_das_contas() -> String {
+    format!("{PREFIXO_DAS_CONTAS}{}", Local::now().format(FORMATO_DATA))
 }
 
-async fn guardar_banco(pasta: &Path, conexao: &Conexao) -> Result<(), ErroApi> {
-    let arquivo = pasta.join(ARQUIVO_BANCO);
+/// Cria a pasta com um nome provisório, que `fechar_pasta` troca quando o backup está inteiro.
+pub(crate) fn abrir_pasta(raiz: &Path, nome: &str) -> Result<PathBuf, ErroApi> {
+    let parcial = raiz.join(format!("{nome}{SUFIXO_PARCIAL}"));
+    fs::create_dir_all(raiz)
+        .and_then(|()| apagar_sobras(raiz))
+        .and_then(|()| fs::create_dir(&parcial))
+        .map_err(|erro| falha(&erro, FALHA_AO_GRAVAR))?;
+    Ok(parcial)
+}
+
+/// Grava os textos e dá o nome final à pasta. Se algo falhou, apaga o que foi copiado.
+pub(crate) async fn fechar_pasta(
+    parcial: PathBuf,
+    copiado: Result<(), ErroApi>,
+    textos: Vec<(&'static str, String)>,
+) -> Result<PathBuf, ErroApi> {
+    let destino = parcial.with_extension("");
+    let pronto = match copiado {
+        Ok(()) => {
+            let (parcial, destino) = (parcial.clone(), destino.clone());
+            em_segundo_plano(move || {
+                for (nome, texto) in textos {
+                    fs::write(parcial.join(nome), texto)?;
+                }
+                renomear(&parcial, &destino)
+            })
+            .await
+            .map_err(|erro| falha(&erro, FALHA_AO_GRAVAR))
+        }
+        Err(erro) => Err(erro),
+    };
+    if let Err(erro) = pronto {
+        if let Err(sobra) = fs::remove_dir_all(&parcial) {
+            log::error!("não consegui apagar o backup incompleto: {sobra}");
+        }
+        return Err(erro);
+    }
+    Ok(destino)
+}
+
+pub(crate) async fn copiar_banco(
+    arquivo: &Path,
+    conexao: &Conexao,
+    extras: &[&str],
+) -> Result<(), ErroApi> {
     let ferramentas = Ferramentas::achar();
 
     let mut copiar = ferramentas.comando("pg_dump");
-    copiar.arg("--format=custom").arg("--file").arg(&arquivo);
+    copiar.arg("--format=custom").arg("--file").arg(arquivo);
+    copiar.args(extras);
     if !conexao.local() {
         // O serviço pode criar áreas próprias no banco, que o usuário do app não lê.
         copiar.arg("--table=public.*");
@@ -200,14 +227,14 @@ async fn guardar_banco(pasta: &Path, conexao: &Conexao) -> Result<(), ErroApi> {
         .await
         .map_err(|erro| explicar(erro, conexao))?;
     if !conexao.local() {
-        let arquivo = arquivo.clone();
+        let arquivo = arquivo.to_path_buf();
         em_segundo_plano(move || tirar_marcas_do_servico(&arquivo))
             .await
             .map_err(|erro| falha(&erro, FALHA_AO_GRAVAR))?;
     }
 
     let mut conferir = ferramentas.comando("pg_restore");
-    conferir.arg("--list").arg(&arquivo);
+    conferir.arg("--list").arg(arquivo);
     let indice = rodar(conferir)
         .await
         .map_err(|erro| explicar(erro, conexao))?;
@@ -311,6 +338,11 @@ fn ler_data(nome: &str) -> Option<NaiveDateTime> {
     NaiveDateTime::parse_from_str(data, FORMATO_DATA).ok()
 }
 
+fn data_das_contas(nome: &str) -> Option<NaiveDateTime> {
+    let data = nome.strip_prefix(PREFIXO_DAS_CONTAS)?;
+    NaiveDateTime::parse_from_str(data, FORMATO_DATA).ok()
+}
+
 /// Só os automáticos, e só se dentro deles não houver nada além do que o app pôs.
 fn apagar_automaticos_antigos(raiz: &Path) -> io::Result<()> {
     let antigos = listar(raiz)?
@@ -343,8 +375,7 @@ fn apagar_sobras(raiz: &Path) -> io::Result<()> {
         let sobra = nome
             .to_str()
             .and_then(|nome| nome.strip_suffix(SUFIXO_PARCIAL))
-            .and_then(ler_data)
-            .is_some();
+            .is_some_and(|nome| data_das_contas(nome).or_else(|| ler_data(nome)).is_some());
         if sobra
             && item.file_type()?.is_dir()
             && let Err(erro) = fs::remove_dir_all(item.path())
@@ -387,7 +418,7 @@ async fn em_segundo_plano<T: Send + 'static>(
         .map_err(io::Error::other)?
 }
 
-fn falha(motivo: &dyn std::fmt::Display, mensagem: &str) -> ErroApi {
+pub(crate) fn falha(motivo: &dyn std::fmt::Display, mensagem: &str) -> ErroApi {
     log::error!("erro no backup: {motivo}");
     ErroApi::interno(mensagem)
 }
@@ -477,5 +508,46 @@ mod testes {
         let backups = listar(&raiz).unwrap();
         fs::remove_dir_all(&raiz).unwrap();
         assert_eq!(dias_ate(&backups, agora), Some(6));
+    }
+
+    /// Precisa de um PostgreSQL só de teste, com o endereço em `ORGANIZALIS_TESTE_DONO`.
+    #[tokio::test]
+    #[ignore = "precisa de um PostgreSQL de teste"]
+    async fn o_backup_do_banco_sai_inteiro() {
+        let conexao =
+            Conexao::do_endereco(&std::env::var("ORGANIZALIS_TESTE_DONO").unwrap()).unwrap();
+        assert!(conexao.servidor.starts_with("127.0.0."));
+        assert!(std::env::var_os("ORGANIZALIS_BACKUPS").is_none());
+        let raiz = pasta_de_teste();
+
+        let arquivo = fazer(&raiz, conexao.clone()).await.ok().unwrap();
+        assert!(arquivo.is_file());
+        assert!(arquivo.with_file_name(ARQUIVO_AJUDA).is_file());
+        assert!(
+            !fazer_se_passou(&raiz, conexao.clone(), 7)
+                .await
+                .ok()
+                .unwrap()
+        );
+        fs::remove_dir_all(&raiz).unwrap();
+
+        assert!(
+            fazer_se_passou(&raiz, conexao.clone(), 7)
+                .await
+                .ok()
+                .unwrap()
+        );
+        let prontos = listar(&pasta_dos_backups(&raiz)).unwrap();
+        assert_eq!(prontos.len(), 1);
+        assert!(prontos[0].nome.ends_with(SUFIXO_AUTOMATICO));
+
+        let sem_banco = Conexao {
+            banco: "nao_existe".to_string(),
+            ..conexao
+        };
+        assert!(fazer(&raiz, sem_banco).await.is_err());
+        let restantes = fs::read_dir(pasta_dos_backups(&raiz)).unwrap().count();
+        fs::remove_dir_all(&raiz).unwrap();
+        assert_eq!(restantes, 1);
     }
 }

@@ -42,7 +42,7 @@ pub struct Resumo {
 }
 
 /// Tabelas, colunas, regras, contadores e o conteúdo de cada linha, para comparar dois bancos.
-type Retrato = BTreeMap<String, String>;
+pub(crate) type Retrato = BTreeMap<String, String>;
 
 /// Copia os dados deste computador para um banco vazio na internet, confere e troca a conexão.
 /// O banco daqui fica guardado, só para leitura.
@@ -231,7 +231,7 @@ async fn parar_gravacoes(
     Ok(())
 }
 
-async fn retratar(conexao: &mut PgConnection) -> Result<Retrato, sqlx::Error> {
+pub(crate) async fn retratar(conexao: &mut PgConnection) -> Result<Retrato, sqlx::Error> {
     let mut retrato = Retrato::new();
     for tabela in tabelas(conexao).await? {
         // Em JSON porque o texto comum da linha ganha aspas conforme o idioma do servidor.
@@ -268,7 +268,7 @@ async fn retratar(conexao: &mut PgConnection) -> Result<Retrato, sqlx::Error> {
     Ok(retrato)
 }
 
-fn diferencas<'a>(um: &'a Retrato, outro: &'a Retrato) -> Vec<&'a str> {
+pub(crate) fn diferencas<'a>(um: &'a Retrato, outro: &'a Retrato) -> Vec<&'a str> {
     let mut nomes: Vec<&str> = um
         .keys()
         .chain(outro.keys())
@@ -320,7 +320,7 @@ async fn criar_usuario(la: &mut PgConnection, dono: &Conexao) -> Result<Conexao,
     Ok(nova)
 }
 
-async fn restaurar(backup: &Path, nova: &Conexao) -> Result<(), String> {
+pub(crate) async fn restaurar(backup: &Path, nova: &Conexao) -> Result<(), String> {
     let ferramentas = Ferramentas::achar();
     let mut enviar = ferramentas.comando("pg_restore");
     enviar

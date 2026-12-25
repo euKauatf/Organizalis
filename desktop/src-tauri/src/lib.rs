@@ -1,5 +1,6 @@
 mod api;
 mod backup_automatico;
+pub mod backup_contas;
 mod bandeja;
 mod cofre;
 mod conta;
