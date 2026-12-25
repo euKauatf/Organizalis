@@ -17,7 +17,7 @@ Computador (app Organizalis) ────┘
 ```
 
 - **Servidor:** a mesma API em Rust de hoje, rodando na internet. Só ele conhece a senha do banco. Ele também entrega o site.
-- **Contas:** só por convite, com link de uso único. Cada conta tem um banco próprio no mesmo projeto do Neon, então as consultas de hoje continuam iguais, sem filtro por pessoa.
+- **Contas:** só por convite, com link de uso único. Desde 2026-12-25, quem cuida do servidor cria o link com um toque, sem e-mail, e ele vale 30 dias; a pessoa escreve nome, e-mail e senha. O do dono continua com e-mail e 3 dias. A conta em si não vence. Cada conta tem um banco próprio no mesmo projeto do Neon, então as consultas de hoje continuam iguais, sem filtro por pessoa.
 - **Celular:** o site abre no navegador e pode ser instalado na tela inicial, no Android e no iPhone, sem loja.
 - **Computador:** o app continua o mesmo. A API local vira um repassador: recebe os pedidos da tela e os leva ao servidor com a sessão, que fica no Gerenciador de Credenciais do Windows.
 
@@ -168,6 +168,7 @@ O site no ar em 2026-12-25 é anterior aos Hábitos e ao histórico das notas. P
 - A tela só aparece para a conta que cuida do servidor. Se a de teste não for essa, usar a que for.
 - Voltar o servidor: o Rollback do Render sozinho não basta, porque a versão antiga recusa o banco já migrado (erro 426). Antes, em cada banco `conta_...`, no SQL Editor do Neon: `DELETE FROM migracoes WHERE numero IN (14, 15);`. Ensaiado aqui em 2026-12-25: a versão antiga volta a ler e gravar, e a nova entra depois sem perder nada. O plano grátis do Render só volta às duas publicações anteriores.
 - Voltar o app: o mesmo comando no banco de São Paulo e o instalador antigo. As tabelas novas ficam, sem uso. Não ensaiado no Neon. O instalador novo sai com o mesmo nome do antigo, então copiar o antigo antes.
+- Antes de voltar o servidor para uma versão anterior a 2026-12-25, cancelar os convites abertos: a versão antiga criaria uma conta sem e-mail com eles.
 - Desligar o leitor: `ALTER ROLE organizalis_leitor NOLOGIN;`. Rodar o `Criar-Leitor.ps1` de novo religa, com outra senha.
 - Falta confirmar no Neon: `ALTER ROLE ... SET` e `ALTER DEFAULT PRIVILEGES`. Criar usuário por comando já funcionou lá, em "Levar para a nuvem". Não criar esse usuário pelo painel do Neon: ele nasceria com poderes demais, e o app o recusaria.
 - Tráfego: o Neon grátis dá 5 GB por mês por projeto e suspende o banco até o mês seguinte se passar. Cinco contas cheias, de 150 MB, dariam perto de 3 GB por mês só de backup semanal. Medir antes da etapa 5.
