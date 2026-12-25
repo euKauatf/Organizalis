@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ChevronDown, ListChecks, Plus, Trash2 } from "lucide-react";
+import { CheckCheck, ChevronDown, Plus, Trash2 } from "lucide-react";
 import { HabitoForm } from "../components/habitos/HabitoForm";
 import { ListaHabitos } from "../components/habitos/ListaHabitos";
 import { MoldeHabitos } from "../components/layout/Moldes";
@@ -59,7 +59,7 @@ export function Habitos() {
               />
             ) : (
               <Vazio
-                icone={<ListChecks size={28} />}
+                icone={<CheckCheck size={28} />}
                 titulo={arquivados.length > 0 ? "Nenhum hábito em uso" : "Nenhum hábito ainda"}
                 texto="Crie um, como ler ou caminhar, e marque os dias em que fizer."
                 acao={<Botao onClick={novo}>{arquivados.length > 0 ? "Criar hábito" : "Criar o primeiro hábito"}</Botao>}

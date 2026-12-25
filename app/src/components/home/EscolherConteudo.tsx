@@ -3,6 +3,7 @@ import type { LucideIcon } from "lucide-react";
 import {
   ArrowLeft,
   CalendarDays,
+  CheckCheck,
   Heading1,
   Heading2,
   Image as IconeImagem,
@@ -29,6 +30,7 @@ const TEXTOS: { estilo: EstiloTexto; nome: string; descricao: string; icone: Luc
 const PAINEIS: { tipo: TipoCaixa; nome: string; descricao: string; icone: LucideIcon }[] = [
   { tipo: "hoje", nome: "Hoje", descricao: "Compromissos do dia e um campo para adicionar outros.", icone: ListChecks },
   { tipo: "semana", nome: "Próximos 7 dias", descricao: "O que vem pela frente na semana.", icone: CalendarDays },
+  { tipo: "habitos", nome: "Hábitos", descricao: "Os de hoje, para marcar o que você já fez.", icone: CheckCheck },
   { tipo: "financas", nome: "Finanças do mês", descricao: "Quanto dá para gastar, o ritmo do mês e o que falta pagar.", icone: Receipt },
   { tipo: "anotacoes", nome: "Anotações", descricao: "Os itens fixados e as últimas que você editou.", icone: NotebookPen },
   ...(ESTUDOS_ATIVO

@@ -4,6 +4,7 @@ import { ehFotoValida } from "./fotos";
 export type TipoCaixa =
   | "hoje"
   | "semana"
+  | "habitos"
   | "financas"
   | "anotacoes"
   | "alemao"
@@ -78,6 +79,7 @@ export const LAYOUT_CHAVE = "brain-layout";
 export const TIPOS: TipoCaixa[] = [
   "hoje",
   "semana",
+  "habitos",
   "financas",
   "anotacoes",
   "alemao",
@@ -92,6 +94,7 @@ export const TIPOS: TipoCaixa[] = [
 export const ROTULOS: Record<TipoCaixa, string> = {
   hoje: "Hoje",
   semana: "Próximos 7 dias",
+  habitos: "Hábitos",
   financas: "Finanças do mês",
   anotacoes: "Anotações",
   alemao: "Alemão",
@@ -106,6 +109,7 @@ export const ROTULOS: Record<TipoCaixa, string> = {
 export const DESTINOS: { para: string; nome: string; icone: IconeAtalho }[] = [
   { para: "/", nome: "Hoje", icone: "casa" },
   { para: "/agenda", nome: "Agenda", icone: "calendario" },
+  { para: "/habitos", nome: "Hábitos", icone: "check" },
   { para: "/financeiro", nome: "Finanças", icone: "carteira" },
   { para: "/anotacao", nome: "Anotações", icone: "anotacao" },
   ...(ESTUDOS_ATIVO

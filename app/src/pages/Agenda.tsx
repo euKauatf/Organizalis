@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { useLocation } from "react-router-dom";
-import { ChevronLeft, ChevronRight, Plus, CalendarCheck2, Search, X, CalendarClock, Tag } from "lucide-react";
+import { Link, useLocation } from "react-router-dom";
+import { ChevronLeft, ChevronRight, Plus, CalendarCheck2, CheckCheck, Search, X, CalendarClock, Tag } from "lucide-react";
 import {
   CabecalhoPagina,
   Painel,
@@ -332,7 +332,7 @@ export function Agenda() {
               <input
                 ref={buscaRef}
                 className="field !py-2 !pl-9 !pr-9 text-sm min-h-11 md:min-h-0"
-                placeholder="Buscar compromissos"
+                placeholder="Buscar"
                 aria-label="Buscar compromissos"
                 value={busca}
                 onChange={(e) => {
@@ -357,6 +357,13 @@ export function Agenda() {
                 </button>
               )}
             </div>
+            <Link
+              to="/habitos"
+              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-[10px] border border-line bg-surface px-4 py-2.5 font-semibold text-ink transition-colors hover:bg-surface-2 max-sm:w-11 max-sm:px-0 mouse:min-h-0"
+            >
+              <CheckCheck size={18} />
+              <span className="max-sm:sr-only">Hábitos</span>
+            </Link>
             <Botao onClick={() => abrirNovo()}>
               <Plus size={18} />
               <span>

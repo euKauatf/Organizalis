@@ -41,7 +41,7 @@ Cada área costuma ser uma sessão separada. Quando uma mudança atravessar áre
 |---|---|---|
 | Home | `app/src/pages/Home.tsx`, `app/src/components/home/` | — |
 | Agenda | `app/src/pages/Agenda.tsx`, `app/src/components/agenda/`, `app/src/components/TarefaForm.tsx`, `TarefaItem.tsx`, `TarefaDetalhes.tsx`, `app/src/lib/agenda.ts` | `nucleo/src/agenda.rs` e `agenda/` |
-| Hábitos | `app/src/pages/Habitos.tsx`, `app/src/components/habitos/`, `app/src/lib/habitos.ts` | `nucleo/src/habitos.rs` |
+| Hábitos | `app/src/pages/Habitos.tsx`, `app/src/components/habitos/`, `app/src/lib/habitos.ts`, `app/src/components/home/BlocoHabitos.tsx` | `nucleo/src/habitos.rs` |
 | Financeiro | `app/src/pages/Financeiro.tsx`, `app/src/components/financeiro/` | `nucleo/src/financas.rs` e `financas/` |
 | Anotações | `app/src/pages/Anotacao.tsx` | `nucleo/src/anotacoes.rs` e `anotacoes/` |
 | Estudos e Alemão | `app/src/pages/Estudos.tsx`, `app/src/pages/Alemao.tsx` | `api/routers/estudos.py`, `api/ia.py` |
@@ -138,7 +138,9 @@ Cada área costuma ser uma sessão separada. Quando uma mudança atravessar áre
 - Hábitos (migração `014_habitos.sql`, página `/habitos`): `habitos` guarda nome, cor, `dias_semana` (domingo é 0), `inicio` e `arquivado_em`; `habitos_feitos` guarda só os dias feitos. Dia sem linha é falta apenas se cair num dia da semana do hábito, de `inicio` em diante. Essa conta fica em `situacaoDoDia` (`app/src/lib/habitos.ts`), não na API.
   - `GET /api/habitos?de=&ate=` traz também os arquivados, com `feitos` só do período. `PUT /api/habitos/{id}/dias/{data}` recebe `feito: true/false`, o estado final, então repetir o pedido não muda nada. A API aceita o dia vizinho de hoje, por causa dos fusos do Brasil.
   - Mudar os dias da semana vale também para os dias passados que aparecem na tela, porque a regra antiga não é guardada. O que foi marcado continua marcado.
-  - Etapa 1 de 3 pronta (2026-12-24): banco, rotas e página, sem nada que leve a ela. Faltam o bloco da Home e o botão na Agenda (etapa 2), e a entrega com instalador (etapa 3). Não entra no menu, que no celular já tem 5 itens.
+  - Bloco da Home (`home/BlocoHabitos.tsx`, tipo `habitos` no layout): só os hábitos de hoje, para marcar. Usa o mesmo `useHabitos` da página e entra pelo Personalizar; não está em nenhum modelo.
+  - Chega-se à página pelo botão "Hábitos" no topo da Agenda, pelo "Ver todos" do bloco ou por um botão da Home (`DESTINOS`, em `lib/layout.ts`). Não entra no menu, que no celular já tem 5 itens.
+  - Etapas 1 e 2 de 3 prontas (2026-12-24). Falta a etapa 3: conferir no app do computador e gerar o instalador, que leva a migração 014 à nuvem quando abrir.
 - `DiasDaSemana` (`app/src/components/`) é o seletor de dias usado pelos Hábitos e pela repetição da Agenda.
 - Opções da Agenda (`app/src/lib/prefsAgenda.ts`, chave `agenda:preferencias`): visão inicial e começo da semana. Conta com semana na Agenda usa `inicioDaSemana`/`posicaoNaSemana`, não `getDay()` direto.
 - Exportar e importar ajustes: `app/src/lib/ajustes.ts` (formato, validação, comparação e Desfazer) e `LinhaAjustes.tsx`, em Configurações > Dados. Ajuste novo guardado com `useSalvo` que deva acompanhar o usuário precisa entrar em `ajustes.ts` e nos lugares citados em Ajustes no banco. Para gravar várias chaves juntas, use `gravarTextos` (`armazenamento.ts`), que volta tudo se faltar espaço.

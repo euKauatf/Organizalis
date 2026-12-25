@@ -15,6 +15,7 @@ import { BlocoAtalho, BlocoImagem, BlocoNota, BlocoTexto, BlocoVazio } from "../
 import { BlocoAlemao } from "../components/home/BlocoAlemao";
 import { BlocoAnotacoes } from "../components/home/BlocoAnotacoes";
 import { BlocoFinancas } from "../components/home/BlocoFinancas";
+import { BlocoHabitos } from "../components/home/BlocoHabitos";
 import { BlocoHoje } from "../components/home/BlocoHoje";
 import { BlocoSemana } from "../components/home/BlocoSemana";
 import { EditarBloco } from "../components/home/EditarBloco";
@@ -222,6 +223,9 @@ export function Home() {
 
       case "semana":
         return <BlocoSemana {...blocoAgenda} />;
+
+      case "habitos":
+        return <BlocoHabitos hoje={hoje} />;
 
       case "financas":
         return <BlocoFinancas key={dia} />;

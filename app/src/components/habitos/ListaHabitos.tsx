@@ -9,7 +9,7 @@ import { contarDias, situacaoDoDia, textoDosDias } from "../../lib/habitos";
 import type { Habito } from "../../lib/types";
 
 const COLUNAS =
-  "grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-1.5 @min-[600px]:grid-cols-[minmax(0,1fr)_repeat(7,2.5rem)_4rem_2.25rem]";
+  "grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-1.5 @min-[600px]:grid-cols-[minmax(0,1fr)_repeat(7,2.5rem)_4rem_2.75rem]";
 
 function rotuloDoDia(dia: string, hoje: string): string {
   return dia === hoje ? "Hoje" : DIAS_SEMANA_CURTO[lerData(dia).getDay()];
@@ -84,6 +84,7 @@ export function ListaHabitos({
                 {total > 0 && `${feitos} de ${total}`}
               </span>
               <BotaoIcone
+                className="justify-self-end"
                 rotulo={`Ações de ${h.nome}`}
                 aria-haspopup="menu"
                 aria-expanded={menu?.id === h.id}
