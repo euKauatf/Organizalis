@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import type { CorCategoria } from "./types";
 import { CORES_CATEGORIA } from "./agenda";
+import { hojeISO } from "./format";
 
 export type TipoConta = "corrente" | "poupanca" | "carteira" | "investimento";
 export type TipoCategoria = "entrada" | "saida";
@@ -69,6 +70,15 @@ export interface Lancamento {
 /** Nasce ao pagar uma fatura ou mexer numa meta, então só se apaga: não dá para editar. */
 export function ligadoAOutraArea(l: Lancamento): boolean {
   return l.tipo === "pagamento_fatura" || l.meta_id !== null;
+}
+
+/** Marcado como pago, mas com data futura: o saldo só muda no dia. */
+export function agendado(l: Lancamento): boolean {
+  return l.pago && (!l.cartao_id || l.tipo === "pagamento_fatura") && l.data.slice(0, 10) > hojeISO();
+}
+
+export function situacaoDe(l: Lancamento): string {
+  return agendado(l) ? "Agendado" : l.pago ? "Pago" : "Previsto";
 }
 
 export interface LancamentoDados {
@@ -170,6 +180,7 @@ export interface FaturaDetalhe {
 export interface Compra {
   valor: number;
   data: string;
+  fatura_mes: string | null;
   parcelas: number;
   cartao_id: number | null;
 }
@@ -481,7 +492,7 @@ export function lancamentosEmCsv(
       categorias.find((c) => c.id === l.categoria_id)?.nome ?? "",
       origemLancamento(l, contas, cartoes),
       sinal === 0 ? l.valor : sinal * l.valor,
-      l.pago ? "Pago" : "Previsto",
+      situacaoDe(l),
       l.observacao ?? "",
     ].map(celulaCsv);
   });

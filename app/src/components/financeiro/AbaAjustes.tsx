@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Archive, Plus } from "lucide-react";
-import { Painel, Vazio, Botao, Modal, Campo, Confirmar, RodapeModal, Seletor } from "../ui";
+import { Painel, Vazio, Botao, Campo, Confirmar, RodapeModal, Seletor } from "../ui";
 import { useToast } from "../ui/Toast";
 import { api, mensagemDeErro } from "../../lib/api";
 import { dinheiro } from "../../lib/format";
@@ -17,6 +17,7 @@ import {
   type TipoConta,
 } from "../../lib/financas";
 import { SeloCategoria, SeletorCor, SeletorIcone } from "./Pecas";
+import { JanelaForm } from "./JanelaForm";
 
 export function AbaAjustes({
   contas,
@@ -184,7 +185,7 @@ function ContaForm({ conta, aoFechar, aoMudar }: { conta: Conta; aoFechar: () =>
 
   return (
     <>
-      <Modal aberto={!apagar} aoFechar={aoFechar} titulo={editando ? "Editar conta" : "Nova conta"}>
+      <JanelaForm aberto={!apagar} aoFechar={aoFechar} titulo={editando ? "Editar conta" : "Nova conta"}>
         <form onSubmit={salvar} className="space-y-4">
           <Campo rotulo="Nome">
             <input required autoFocus maxLength={60} className="field" placeholder="Nubank" value={f.nome} onChange={(e) => setF({ ...f, nome: e.target.value })} />
@@ -227,7 +228,7 @@ function ContaForm({ conta, aoFechar, aoMudar }: { conta: Conta; aoFechar: () =>
             </Botao>
           </RodapeModal>
         </form>
-      </Modal>
+      </JanelaForm>
       <Confirmar
         aberto={apagar}
         titulo="Apagar conta?"
@@ -290,7 +291,7 @@ function CategoriaForm({
 
   return (
     <>
-      <Modal aberto={!apagar} aoFechar={aoFechar} titulo={existente ? "Editar categoria" : "Nova categoria"}>
+      <JanelaForm aberto={!apagar} aoFechar={aoFechar} titulo={existente ? "Editar categoria" : "Nova categoria"}>
         <form onSubmit={salvar} className="space-y-4">
           <div className="flex items-end gap-3">
             <SeloCategoria cor={f.cor} icone={f.icone} tamanho={44} />
@@ -336,7 +337,7 @@ function CategoriaForm({
             </Botao>
           </RodapeModal>
         </form>
-      </Modal>
+      </JanelaForm>
       <Confirmar
         aberto={apagar}
         titulo="Apagar categoria?"

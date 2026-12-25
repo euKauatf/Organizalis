@@ -1,6 +1,6 @@
 import { Check, Pencil, Repeat, Trash2 } from "lucide-react";
 import { dinheiro, lerData, MESES, relativo } from "../../lib/format";
-import { detalheLancamento, ligadoAOutraArea, type Cartao, type CategoriaFin, type Conta, type Lancamento } from "../../lib/financas";
+import { agendado, detalheLancamento, ligadoAOutraArea, situacaoDe, type Cartao, type CategoriaFin, type Conta, type Lancamento } from "../../lib/financas";
 import { SeloLancamento, ValorLancamento } from "./Pecas";
 
 export function LinhaLancamento({
@@ -33,7 +33,7 @@ export function LinhaLancamento({
           <InfoLancamento l={l} detalhe={detalheLancamento(l, contas, categorias, cartoes)} />
         </div>
       )}
-      {!l.pago && !l.cartao_id && aoPagar && (
+      {(!l.pago || agendado(l)) && !l.cartao_id && !ligadoAOutraArea(l) && aoPagar && (
         <button
           onClick={() => aoPagar(l)}
           aria-label={`${l.tipo === "entrada" ? "Recebi" : "Paguei"} ${l.descricao}`}
@@ -74,13 +74,13 @@ function InfoLancamento({ l, detalhe }: { l: Lancamento; detalhe: string }) {
       <span className="flex items-center gap-2 min-w-0">
         <span className="font-medium truncate">{l.descricao}</span>
         {l.recorrente_id && <Repeat size={13} role="img" aria-label="Repete todo mês" className="shrink-0 text-ink-3" />}
-        {!l.pago && (
+        {(!l.pago || agendado(l)) && (
           <span
             className={`shrink-0 text-micro font-semibold uppercase tracking-wide text-gold bg-gold-soft rounded px-1.5 py-0.5 ${
               l.cartao_id ? "" : "hidden sm:inline"
             }`}
           >
-            Previsto
+            {situacaoDe(l)}
           </span>
         )}
       </span>

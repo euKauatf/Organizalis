@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Search } from "lucide-react";
 import { Painel, Vazio, Botao } from "../ui";
 import { dinheiro } from "../../lib/format";
-import type { Cartao, CategoriaFin, Conta, Lancamento } from "../../lib/financas";
+import { agendado, type Cartao, type CategoriaFin, type Conta, type Lancamento } from "../../lib/financas";
 import { ListaPorDia } from "./ListaLancamentos";
 
 type FiltroTipo = "todos" | "entrada" | "saida" | "transferencia" | "previstos";
@@ -33,7 +33,7 @@ export function AbaLancamentos({
 
   const q = busca.trim().toLowerCase();
   const visiveis = lancamentos.filter((l) => {
-    if (tipo === "previstos" ? l.pago : tipo !== "todos" && l.tipo !== tipo) return false;
+    if (tipo === "previstos" ? l.pago && !agendado(l) : tipo !== "todos" && l.tipo !== tipo) return false;
     if (conta) {
       const [qual, id] = [conta[0], Number(conta.slice(2))];
       if (qual === "c" && l.conta_id !== id && l.conta_destino_id !== id) return false;

@@ -3,8 +3,9 @@ import { ArrowDown, ArrowUp, Download, ListFilter, Repeat, Search, X } from "luc
 import { Painel, Botao, Vazio, Confirmar } from "../../ui";
 import { useToast } from "../../ui/Toast";
 import { api, mensagemDeErro } from "../../../lib/api";
-import { dinheiro } from "../../../lib/format";
+import { dinheiro, hojeISO } from "../../../lib/format";
 import {
+  agendado,
   baixarArquivo,
   detalheLancamento,
   lancamentosEmCsv,
@@ -12,6 +13,7 @@ import {
   ligadoAOutraArea,
   origemLancamento,
   rotuloTipo,
+  situacaoDe,
   valorParaCampo,
   type Cartao,
   type CategoriaFin,
@@ -76,21 +78,22 @@ function CaixaTodos({ marcados, total, aoMudar }: { marcados: number; total: num
 
 function Situacao({ l, aoAlternar }: { l: Lancamento; aoAlternar: (l: Lancamento) => void }) {
   if (l.cartao_id || (ligadoAOutraArea(l) && l.pago)) {
-    return <span className="text-xs text-ink-3">{ligadoAOutraArea(l) ? "Pago" : l.pago ? "Na fatura" : "Previsto"}</span>;
+    return <span className="text-xs text-ink-3">{!ligadoAOutraArea(l) && l.pago ? "Na fatura" : situacaoDe(l)}</span>;
   }
+  const feito = l.pago && !agendado(l);
   return (
     <button
       onClick={() => aoAlternar(l)}
-      title={l.pago ? "Marcar como previsto" : "Marcar como pago"}
-      aria-label={`${l.pago ? "Pago" : "Previsto"}: marcar ${l.descricao} como ${l.pago ? "previsto" : "pago"}`}
+      title={feito ? "Marcar como previsto" : "Marcar como pago"}
+      aria-label={`${situacaoDe(l)}: marcar ${l.descricao} como ${feito ? "previsto" : "pago"}`}
       className="inline-flex min-h-10 min-w-10 items-center justify-end @3xl:min-h-0 @3xl:justify-start pointer-coarse:min-h-10"
     >
       <span
         className={`text-micro font-semibold uppercase tracking-wide rounded px-1.5 py-0.5 ${
-          l.pago ? "text-good bg-good-soft" : "text-gold bg-gold-soft"
+          feito ? "text-good bg-good-soft" : "text-gold bg-gold-soft"
         }`}
       >
-        {l.pago ? "Pago" : "Previsto"}
+        {situacaoDe(l)}
       </span>
     </button>
   );
@@ -133,7 +136,7 @@ export function TabelaLancamentos({
   const q = busca.trim().toLowerCase();
 
   const visiveis = lancamentos.filter((l) => {
-    if (tipo === "previstos" && l.pago) return false;
+    if (tipo === "previstos" && l.pago && !agendado(l)) return false;
     if (tipo === "cartao" && !(l.cartao_id && l.tipo === "saida")) return false;
     if (tipo === "saida" && (l.tipo !== "saida" || l.cartao_id)) return false;
     if ((tipo === "entrada" || tipo === "transferencia") && l.tipo !== tipo) return false;
@@ -162,7 +165,7 @@ export function TabelaLancamentos({
       case "valor":
         return l.valor;
       case "situacao":
-        return l.pago ? 1 : 0;
+        return agendado(l) ? 1 : l.pago ? 2 : 0;
     }
   };
   const ordenados = [...visiveis].sort((a, b) => {
@@ -251,10 +254,25 @@ export function TabelaLancamentos({
     }
   };
 
+  const devolver = async (antes: Lancamento[]) => {
+    try {
+      for (const l of antes) {
+        await api(`/api/financas/lancamentos/${l.id}/pagar`, { method: "PUT", body: { pago: l.pago, data: l.data } });
+      }
+    } catch (e) {
+      toast(mensagemDeErro(e), "erro");
+    }
+    aoMudar();
+  };
+
   const alternarPago = async (l: Lancamento) => {
     if (l.cartao_id || l.tipo === "pagamento_fatura") return;
+    const pagar = !l.pago || agendado(l);
     try {
-      await api(`/api/financas/lancamentos/${l.id}/pagar`, { method: "PUT", body: { pago: !l.pago } });
+      await api(`/api/financas/lancamentos/${l.id}/pagar`, { method: "PUT", body: { pago: pagar } });
+      if (pagar && l.data.slice(0, 10) > hojeISO()) {
+        toast("Marcado como pago com a data de hoje.", "sucesso", { rotulo: "Desfazer", aoClicar: () => devolver([l]) });
+      }
       aoMudar();
     } catch (e) {
       toast(mensagemDeErro(e), "erro");
@@ -264,6 +282,8 @@ export function TabelaLancamentos({
   const emLote = async (acao: "apagar" | "categoria" | "pagar", categoriaId?: number | null) => {
     if (ocupado || marcados.length === 0) return;
     setOcupado(true);
+    const aPagar = lancamentos.filter((l) => marcados.includes(l.id) && editavel(l) && (!l.pago || agendado(l)));
+    const mudamDeData = acao === "pagar" && aPagar.some((l) => l.data.slice(0, 10) > hojeISO());
     try {
       const r = await api<{ alterados: number }>("/api/financas/lancamentos/lote", {
         method: "POST",
@@ -276,10 +296,12 @@ export function TabelaLancamentos({
           : acao === "pagar"
             ? n === 0
               ? "Nenhum previsto entre os selecionados."
-              : `${n} ${n === 1 ? "marcado como pago" : "marcados como pagos"}.`
+              : `${n} ${n === 1 ? "marcado como pago" : "marcados como pagos"}.${mudamDeData ? " O que ainda ia vencer ficou com a data de hoje." : ""}`
             : n === 0
               ? "Nenhum lançamento combina com o tipo dessa categoria."
               : `Categoria trocada em ${n} ${n === 1 ? "lançamento" : "lançamentos"}.`,
+        "sucesso",
+        mudamDeData && n > 0 ? { rotulo: "Desfazer", aoClicar: () => devolver(aPagar) } : undefined,
       );
       if (acao === "apagar") setSelecionados(new Set());
       aoMudar();

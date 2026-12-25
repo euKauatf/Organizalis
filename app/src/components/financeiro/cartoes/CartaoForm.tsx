@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { Modal, Campo, Botao, Confirmar, RodapeModal } from "../../ui";
+import { Campo, Botao, Confirmar, RodapeModal } from "../../ui";
 import { useToast } from "../../ui/Toast";
 import { api, mensagemDeErro } from "../../../lib/api";
 import type { CorCategoria } from "../../../lib/types";
 import { lerValor, valorParaCampo, type Cartao, type Conta } from "../../../lib/financas";
 import { SeloCartao, SeletorCor } from "../Pecas";
+import { JanelaForm } from "../JanelaForm";
 
 export function CartaoForm({
   cartao,
@@ -74,7 +75,7 @@ export function CartaoForm({
 
   return (
     <>
-      <Modal aberto={!apagar} aoFechar={aoFechar} titulo={cartao ? "Editar cartão" : "Novo cartão"} largura="max-w-lg">
+      <JanelaForm aberto={!apagar} aoFechar={aoFechar} titulo={cartao ? "Editar cartão" : "Novo cartão"} largura="max-w-lg">
         <form onSubmit={salvar} className="space-y-4" noValidate>
           <div className="flex items-end gap-3">
             <SeloCartao cor={cor} tamanho={44} />
@@ -140,7 +141,7 @@ export function CartaoForm({
             </Botao>
           </RodapeModal>
         </form>
-      </Modal>
+      </JanelaForm>
       <Confirmar
         aberto={apagar}
         titulo="Apagar cartão?"

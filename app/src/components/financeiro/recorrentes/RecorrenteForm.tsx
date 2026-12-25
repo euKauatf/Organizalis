@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Modal, Campo, Botao, Confirmar, RodapeModal, Seletor } from "../../ui";
+import { Campo, Botao, Confirmar, RodapeModal, Seletor } from "../../ui";
 import { useToast } from "../../ui/Toast";
 import { api, mensagemDeErro } from "../../../lib/api";
 import {
@@ -16,6 +16,7 @@ import {
 } from "../../../lib/financas";
 import { hojeISO } from "../../../lib/format";
 import { SeletorCategoria, SeletorConta, SeletorOrigem } from "../CamposLancamento";
+import { JanelaForm } from "../JanelaForm";
 
 const TIPOS: { id: Recorrente["tipo"]; rotulo: string; corAtiva?: string }[] = [
   { id: "saida", rotulo: "Saída", corAtiva: "text-[color-mix(in_srgb,var(--bad)_60%,var(--ink))]" },
@@ -133,7 +134,7 @@ export function RecorrenteForm({
 
   return (
     <>
-      <Modal aberto={!apagar} aoFechar={aoFechar} titulo={recorrente ? "Editar recorrente" : "Novo recorrente"} largura="max-w-lg">
+      <JanelaForm aberto={!apagar} aoFechar={aoFechar} titulo={recorrente ? "Editar recorrente" : "Novo recorrente"} largura="max-w-lg">
         <form onSubmit={salvar} className="space-y-4" noValidate>
           <Seletor rotulo="Tipo" cheia opcoes={TIPOS} atual={tipo} aoMudar={setTipo} />
 
@@ -263,7 +264,7 @@ export function RecorrenteForm({
             </Botao>
           </RodapeModal>
         </form>
-      </Modal>
+      </JanelaForm>
       <Confirmar
         aberto={apagar}
         titulo="Apagar recorrente?"

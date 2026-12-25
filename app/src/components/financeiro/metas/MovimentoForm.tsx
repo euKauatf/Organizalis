@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { Modal, Campo, Botao, RodapeModal, Seletor } from "../../ui";
+import { Campo, Botao, RodapeModal, Seletor } from "../../ui";
 import { useToast } from "../../ui/Toast";
 import { api, mensagemDeErro } from "../../../lib/api";
 import { dinheiro, hojeISO } from "../../../lib/format";
 import { lerValor, ritmoMeta, valorParaCampo, type Conta, type Meta } from "../../../lib/financas";
+import { JanelaForm } from "../JanelaForm";
 
 export type TipoMovimento = "guardar" | "retirar";
 
@@ -57,7 +58,7 @@ export function MovimentoForm({
   };
 
   return (
-    <Modal aberto aoFechar={aoFechar} titulo={meta.titulo} largura="max-w-md">
+    <JanelaForm aberto aoFechar={aoFechar} titulo={meta.titulo} largura="max-w-md">
       <form onSubmit={enviar} className="space-y-4" noValidate>
         <Seletor
           rotulo="O que fazer"
@@ -131,6 +132,6 @@ export function MovimentoForm({
           </Botao>
         </RodapeModal>
       </form>
-    </Modal>
+    </JanelaForm>
   );
 }

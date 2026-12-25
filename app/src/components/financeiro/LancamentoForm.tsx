@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { Modal, Campo, Botao, RodapeModal, Seletor } from "../ui";
-import { dinheiro, hojeISO } from "../../lib/format";
+import { Campo, Botao, RodapeModal, Seletor } from "../ui";
+import { dataCurta, dinheiro, hojeISO } from "../../lib/format";
 import { useSalvo } from "../../lib/armazenamento";
 import {
   lerValor,
@@ -15,6 +15,7 @@ import {
   type LancamentoDados,
 } from "../../lib/financas";
 import { SeletorCategoria, SeletorConta, SeletorOrigem } from "./CamposLancamento";
+import { JanelaForm } from "./JanelaForm";
 
 type Tipo = LancamentoDados["tipo"];
 
@@ -103,6 +104,7 @@ export function LancamentoForm({
   const [categoriaId, setCategoriaId] = useState<number | null>(ini.categoria);
   const [previsto, setPrevisto] = useState(ini.previsto);
   const [observacao, setObservacao] = useState(ini.observacao);
+  const [previstoEscolhido, setPrevistoEscolhido] = useState(false);
   const [repetir, setRepetir] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
@@ -113,6 +115,15 @@ export function LancamentoForm({
   const podeRepetir = !recorrenteId && !cartao?.arquivado && tipo !== "transferencia" && !(noCartao && parcelas > 1) && !lancamento?.parcela_total;
   const valorLido = lerValor(valor);
   const daVez = categorias.filter((c) => c.tipo === tipo && (!c.arquivada || c.id === categoriaId));
+
+  const agendado = !noCartao && !previsto && data > hojeISO();
+  const mesmaFatura = !!lancamento && cartaoId === lancamento.cartao_id && data === ini.data;
+  const mesFatura = cartao && ((mesmaFatura && compra?.fatura_mes) || mesDaFatura(data, cartao.dia_fechamento, cartao.dia_vencimento));
+
+  const mudarData = (nova: string) => {
+    setData(nova);
+    if (!previstoEscolhido) setPrevisto(ini.previsto || nova > hojeISO());
+  };
 
   const mudarTipo = (t: Tipo) => {
     setTipo(t);
@@ -166,7 +177,7 @@ export function LancamentoForm({
     tipo === "entrada" ? "Ainda vou receber" : tipo === "saida" ? "Ainda vou pagar" : "Ainda vai acontecer";
 
   return (
-    <Modal aberto aoFechar={aoFechar} titulo={lancamento ? (lancamento.parcela_total ? "Editar compra parcelada" : "Editar lançamento") : "Novo lançamento"} largura="max-w-lg">
+    <JanelaForm aberto aoFechar={aoFechar} titulo={lancamento ? (lancamento.parcela_total ? "Editar compra parcelada" : "Editar lançamento") : "Novo lançamento"} largura="max-w-lg">
       <form onSubmit={enviar} className="space-y-4" noValidate>
         <Seletor rotulo="Tipo" cheia opcoes={TIPOS} atual={tipo} aoMudar={mudarTipo} />
 
@@ -185,7 +196,7 @@ export function LancamentoForm({
             </div>
           </Campo>
           <Campo rotulo="Data">
-            <input type="date" className="field h-12" value={data} onChange={(e) => e.target.value && setData(e.target.value)} />
+            <input type="date" className="field h-12" value={data} onChange={(e) => e.target.value && mudarData(e.target.value)} />
           </Campo>
         </div>
 
@@ -252,7 +263,7 @@ export function LancamentoForm({
                   </>
                 )}
                 {parcelas > 1 ? "A primeira entra" : "Entra"} na fatura de{" "}
-                <span className="font-semibold">{rotuloMes(mesDaFatura(data, cartao.dia_fechamento, cartao.dia_vencimento))}</span>
+                <span className="font-semibold">{mesFatura && rotuloMes(mesFatura)}</span>
                 {" "}(fecha dia {cartao.dia_fechamento}, vence dia {cartao.dia_vencimento}).
                 {lancamento?.parcela_total ? " Salvar refaz todas as parcelas da compra." : ""}
               </p>
@@ -269,7 +280,15 @@ export function LancamentoForm({
         <div className="flex flex-wrap gap-x-6 gap-y-1">
           {!noCartao && (
             <label className="flex items-center gap-2.5 min-h-9 text-sm font-medium text-ink-2 cursor-pointer select-none w-fit">
-              <input type="checkbox" className="w-4 h-4 accent-[var(--accent)]" checked={previsto} onChange={(e) => setPrevisto(e.target.checked)} />
+              <input
+                type="checkbox"
+                className="w-4 h-4 accent-[var(--accent)]"
+                checked={previsto}
+                onChange={(e) => {
+                  setPrevisto(e.target.checked);
+                  setPrevistoEscolhido(true);
+                }}
+              />
               {rotuloPrevisto}
             </label>
           )}
@@ -280,6 +299,11 @@ export function LancamentoForm({
             </label>
           )}
         </div>
+        {agendado && (
+          <p className="text-sm text-ink-2">
+            {tipo === "entrada" ? "Entra no saldo" : "Sai do saldo"} sozinho em {dataCurta(data)}, sem você confirmar.
+          </p>
+        )}
         {recorrenteId && (
           <p className="text-sm text-ink-2">
             Isso se repete todo mês. O que você mudar aqui vale só para este lançamento.{" "}
@@ -313,6 +337,6 @@ export function LancamentoForm({
           </Botao>
         </RodapeModal>
       </form>
-    </Modal>
+    </JanelaForm>
   );
 }

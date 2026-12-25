@@ -69,6 +69,7 @@ export function PainelMes({
               categorias={categorias}
               cartoes={cartoes}
               nomeMes={nomeMes}
+              aoEditar={aoEditar}
               aoPagar={aoPagar}
               aoPagarFatura={aoPagarFatura}
               aoVerFatura={aoVerFatura}

@@ -1,6 +1,6 @@
 import { lazy, Suspense, useState } from "react";
 import { ChevronLeft, ChevronRight, Plus, Wallet } from "lucide-react";
-import { CabecalhoPagina, Botao, BotaoIcone, AvisoErro, Confirmar, Modal, Campo, Painel, Seletor } from "../components/ui";
+import { CabecalhoPagina, Botao, BotaoIcone, AvisoErro, Confirmar, Painel, Seletor } from "../components/ui";
 import { useToast } from "../components/ui/Toast";
 import { MoldeLista, MoldePainelMes } from "../components/layout/Moldes";
 import { PainelMes } from "../components/financeiro/PainelMes";
@@ -12,17 +12,16 @@ import { AbaMetas } from "../components/financeiro/metas/AbaMetas";
 import { AbaCartoes } from "../components/financeiro/cartoes/AbaCartoes";
 import { PagarFaturaForm, type FaturaParaPagar } from "../components/financeiro/cartoes/PagarFaturaForm";
 import { LancamentoForm } from "../components/financeiro/LancamentoForm";
+import { PagarForm, type Pagamento } from "../components/financeiro/PagarForm";
 import { LancamentoLigado } from "../components/financeiro/LancamentoLigado";
 import { AbaOrcamento } from "../components/financeiro/avancado/AbaOrcamento";
 import { TabelaLancamentos } from "../components/financeiro/avancado/TabelaLancamentos";
 import { useSalvo } from "../lib/armazenamento";
 import { api, ApiError, mensagemDeErro } from "../lib/api";
 import { useCarregar } from "../lib/hooks";
-import { capitalizar, hojeISO, mesReferencia, MESES } from "../lib/format";
+import { capitalizar, mesReferencia, MESES } from "../lib/format";
 import {
-  lerValor,
   ligadoAOutraArea,
-  valorParaCampo,
   type Cartao,
   type CategoriaFin,
   type Compra,
@@ -226,10 +225,10 @@ export function Financeiro() {
     }
   };
 
-  const confirmarPagamento = async (valor: number, data: string) => {
+  const confirmarPagamento = async (p: Pagamento) => {
     if (!paraPagar) return;
     try {
-      await api(`/api/financas/lancamentos/${paraPagar.id}/pagar`, { method: "PUT", body: { pago: true, valor, data } });
+      await api(`/api/financas/lancamentos/${paraPagar.id}/pagar`, { method: "PUT", body: { pago: true, ...p } });
       toast(paraPagar.tipo === "entrada" ? "Marcado como recebido." : "Marcado como pago.");
       setParaPagar(null);
       doMes.recarregar();
@@ -502,7 +501,7 @@ export function Financeiro() {
         />
       )}
       {paraPagar && (
-        <PagarForm key={paraPagar.id} l={paraPagar} aoFechar={() => setParaPagar(null)} aoConfirmar={confirmarPagamento} />
+        <PagarForm key={paraPagar.id} l={paraPagar} contas={base.dados.contas} aoFechar={() => setParaPagar(null)} aoConfirmar={confirmarPagamento} />
       )}
       <Confirmar
         aberto={!!paraApagar}
@@ -527,52 +526,5 @@ export function Financeiro() {
         }}
       />
     </>
-  );
-}
-
-function PagarForm({
-  l,
-  aoFechar,
-  aoConfirmar,
-}: {
-  l: Lancamento;
-  aoFechar: () => void;
-  aoConfirmar: (valor: number, data: string) => Promise<void>;
-}) {
-  const [valor, setValor] = useState(valorParaCampo(l.valor));
-  const [data, setData] = useState(hojeISO());
-  const [salvando, setSalvando] = useState(false);
-  const recebendo = l.tipo === "entrada";
-
-  const enviar = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const v = lerValor(valor);
-    if (!(v > 0) || salvando) return;
-    setSalvando(true);
-    await aoConfirmar(v, data);
-    setSalvando(false);
-  };
-
-  return (
-    <Modal aberto aoFechar={aoFechar} titulo={recebendo ? `Recebi "${l.descricao}"` : `Paguei "${l.descricao}"`} largura="max-w-sm">
-      <form onSubmit={enviar} className="space-y-4">
-        <div className="grid grid-cols-2 gap-3">
-          <Campo rotulo={recebendo ? "Valor recebido" : "Valor pago"}>
-            <input autoFocus inputMode="decimal" className="field tabular" value={valor} onChange={(e) => setValor(e.target.value)} />
-          </Campo>
-          <Campo rotulo="Data">
-            <input type="date" className="field" value={data} onChange={(e) => e.target.value && setData(e.target.value)} />
-          </Campo>
-        </div>
-        <div className="flex justify-end gap-2">
-          <Botao type="button" variante="secundario" onClick={aoFechar}>
-            Cancelar
-          </Botao>
-          <Botao type="submit" carregando={salvando}>
-            Confirmar
-          </Botao>
-        </div>
-      </form>
-    </Modal>
   );
 }

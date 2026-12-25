@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use axum::{
     Json, Router,
     extract::{Path, State},
@@ -15,8 +17,10 @@ use super::{
 };
 
 mod recorrentes;
+#[cfg(test)]
+mod testes;
 
-use recorrentes::{Lugar, gerar_previstos};
+use recorrentes::{Lugar, gerar_previstos, mes_seguinte};
 
 const NAO_EXISTE_CONTA: &str = "Essa conta não existe mais.";
 const NAO_EXISTE_CATEGORIA: &str = "Essa categoria não existe mais.";
@@ -495,12 +499,22 @@ async fn cartao_para_compra(
     })
 }
 
-/// `ids` são os números que o lançamento já tinha, um por parcela. Mantê-los na edição evita que
-/// outro PC, com a tela antiga, receba "não existe mais". O que faltar ganha número novo.
+#[derive(FromRow)]
+struct ParcelaAntiga {
+    id: i32,
+    data: NaiveDate,
+    cartao_id: Option<i32>,
+    fatura_mes: Option<String>,
+    parcela_num: Option<i16>,
+}
+
+/// `antigas` são as parcelas que o lançamento tinha. Manter os números delas evita que outro PC,
+/// com a tela antiga, receba "não existe mais". As faturas também ficam, se a compra continua no
+/// mesmo cartão e na mesma data: os dias do cartão podem ter mudado depois dela.
 async fn inserir_lancamento(
     conexao: &mut PgConnection,
     l: LancamentoValidado,
-    ids: &[i32],
+    antigas: &[ParcelaAntiga],
 ) -> Result<Lancamento, ErroApi> {
     let sql = format!(
         "INSERT INTO fin_lancamentos \
@@ -526,7 +540,7 @@ async fn inserir_lancamento(
             .bind(None::<i32>)
             .bind(l.pago)
             .bind(&l.observacao)
-            .bind(ids.first())
+            .bind(antigas.first().map(|p| p.id))
             .fetch_one(conexao)
             .await?;
         return Ok(novo);
@@ -535,16 +549,24 @@ async fn inserir_lancamento(
     let total = l.parcelas;
     let base = l.valor / i64::from(total);
     let resto = l.valor - base * i64::from(total);
-    let primeira_fatura = mes_da_fatura(l.data, cartao.fechamento, cartao.vencimento);
+    let mesma_compra = antigas
+        .first()
+        .is_some_and(|p| p.cartao_id == Some(cartao.id) && p.data == l.data);
+    let mut anterior: Option<NaiveDate> = None;
     let mut primeira: Option<Lancamento> = None;
     for i in 0..total {
         let deslocamento = Months::new(i as u32);
         let data = l.data.checked_add_months(deslocamento).unwrap_or(l.data);
-        let fatura = primeira_fatura
-            .checked_add_months(deslocamento)
-            .unwrap_or(primeira_fatura)
-            .format("%Y-%m")
-            .to_string();
+        let antiga = antigas.get(i as usize);
+        let fatura = antiga
+            .filter(|_| mesma_compra)
+            .and_then(|p| inicio_do_mes(p.fatura_mes.as_deref()?))
+            .filter(|mes| anterior.is_none_or(|a| *mes > a))
+            .unwrap_or_else(|| match anterior {
+                Some(mes) => mes_seguinte(mes),
+                None => mes_da_fatura(l.data, cartao.fechamento, cartao.vencimento),
+            });
+        anterior = Some(fatura);
         let (numero, de) = if total > 1 {
             (Some(i + 1), Some(total))
         } else {
@@ -559,13 +581,13 @@ async fn inserir_lancamento(
             .bind(None::<i32>)
             .bind(None::<i32>)
             .bind(cartao.id)
-            .bind(fatura)
+            .bind(fatura.format("%Y-%m").to_string())
             .bind(numero)
             .bind(de)
             .bind(primeira.as_ref().map(|p| p.id))
             .bind(l.pago)
             .bind(&l.observacao)
-            .bind(ids.get(i as usize))
+            .bind(antiga.map(|p| p.id))
             .fetch_one(&mut *conexao)
             .await?;
         if primeira.is_none() {
@@ -586,17 +608,17 @@ async fn inserir_lancamento(
 async fn apagar_compra(
     conexao: &mut PgConnection,
     atual: &Lancamento,
-) -> Result<Vec<i32>, ErroApi> {
-    let mut parcelas: Vec<(Option<i16>, i32)> = sqlx::query_as(
+) -> Result<Vec<ParcelaAntiga>, ErroApi> {
+    let mut parcelas = sqlx::query_as::<_, ParcelaAntiga>(
         "DELETE FROM fin_lancamentos WHERE id = $1 OR grupo_parcela = $2 \
-         RETURNING parcela_num, id",
+         RETURNING id, data, cartao_id, fatura_mes, parcela_num",
     )
     .bind(atual.id)
     .bind(atual.grupo_parcela)
     .fetch_all(conexao)
     .await?;
-    parcelas.sort_unstable();
-    Ok(parcelas.into_iter().map(|(_, id)| id).collect())
+    parcelas.sort_unstable_by_key(|p| (p.parcela_num, p.id));
+    Ok(parcelas)
 }
 
 #[derive(Deserialize)]
@@ -609,6 +631,7 @@ struct PagarDados {
     pago: bool,
     valor: Option<f64>,
     data: Option<NaiveDate>,
+    conta_id: Option<i32>,
 }
 
 async fn listar_contas(State(pool): State<PgPool>) -> Result<Json<Vec<Conta>>, ErroApi> {
@@ -876,8 +899,8 @@ async fn atualizar_lancamento(
     }
     if atual.cartao_id.is_some() || l.cartao.is_some() {
         let vinculo = recorrentes::mes_do_lancamento(&mut transacao, atual.id).await?;
-        let ids = apagar_compra(&mut transacao, &atual).await?;
-        let mut novo = inserir_lancamento(&mut transacao, l, &ids).await?;
+        let antigas = apagar_compra(&mut transacao, &atual).await?;
+        let mut novo = inserir_lancamento(&mut transacao, l, &antigas).await?;
         if let Some(vinculo) = vinculo {
             recorrentes::religar(&mut transacao, vinculo, &mut novo).await?;
         } else if repetir {
@@ -929,8 +952,18 @@ async fn pagar_lancamento(
             "Esse lançamento veio de uma meta. Para desfazer, apague o movimento.",
         ));
     }
+    if let Some(conta_id) = dados.conta_id {
+        if atual.tipo == "transferencia" && Some(conta_id) != atual.conta_id {
+            return Err(ErroApi::ruim(
+                "Para trocar as contas de uma transferência, edite o lançamento.",
+            ));
+        }
+        conta_existe(&mut transacao, conta_id).await?;
+    }
     let sql = format!(
-        "UPDATE fin_lancamentos SET pago = $1, valor = COALESCE($2, valor), data = COALESCE($3, data) \
+        "UPDATE fin_lancamentos SET pago = $1, valor = COALESCE($2, valor), \
+         data = COALESCE($3, CASE WHEN $1 AND meta_id IS NULL THEN LEAST(data, $5) ELSE data END), \
+         conta_id = COALESCE($6, conta_id) \
          WHERE id = $4 RETURNING {COLUNAS_LANCAMENTO}"
     );
     let lancamento = sqlx::query_as::<_, Lancamento>(&sql)
@@ -938,6 +971,8 @@ async fn pagar_lancamento(
         .bind(valor)
         .bind(dados.data)
         .bind(lancamento_id)
+        .bind(hoje())
+        .bind(dados.conta_id)
         .fetch_one(&mut *transacao)
         .await?;
     transacao.commit().await?;
@@ -1346,10 +1381,13 @@ async fn resumo(
 
     let sql = format!(
         "SELECT {COLUNAS_LANCAMENTO} FROM fin_lancamentos \
-         WHERE NOT pago AND cartao_id IS NULL AND data <= $1 ORDER BY data ASC, id ASC LIMIT 200"
+         WHERE NOT (pago AND data <= $2) AND data <= $1 \
+         AND (cartao_id IS NULL OR tipo = 'pagamento_fatura') \
+         ORDER BY data ASC, id ASC LIMIT 200"
     );
     let pendentes = sqlx::query_as::<_, Lancamento>(&sql)
         .bind(fim)
+        .bind(hoje)
         .fetch_all(&mut *conexao)
         .await?;
 
@@ -1952,7 +1990,7 @@ async fn atualizar_cartao(
         .await?;
 
     if atual.dia_fechamento != cartao.dia_fechamento || atual.dia_vencimento != cartao.dia_vencimento {
-        recalcular_faturas(&mut transacao, &cartao).await?;
+        recalcular_faturas(&mut transacao, &atual, &cartao).await?;
     }
     if atual.arquivado != cartao.arquivado {
         recorrentes::mudou_arquivo(&mut transacao, Lugar::Cartao(cartao_id), cartao.arquivado)
@@ -1963,45 +2001,94 @@ async fn atualizar_cartao(
 }
 
 #[derive(FromRow)]
-struct ParcelaAberta {
+struct ItemDeCompra {
     id: i32,
+    compra: i32,
     data: NaiveDate,
-    parcela_num: Option<i16>,
-    grupo_parcela: Option<i32>,
+    fatura_mes: Option<String>,
+    pago: bool,
 }
 
-async fn recalcular_faturas(conexao: &mut PgConnection, cartao: &Cartao) -> Result<(), ErroApi> {
-    let fechamento = cartao.dia_fechamento as u32;
-    let vencimento = cartao.dia_vencimento as u32;
+struct DiasNovos {
+    fechamento: u32,
+    vencimento: u32,
+    /// Fatura aberta com os dias novos.
+    aberta: NaiveDate,
+    /// A partir desta, as faturas ainda estavam abertas com os dias antigos ou com os novos.
+    corte: NaiveDate,
+}
+
+/// O que muda de fatura com os dias novos. Compra em fatura encerrada ou que já tem pagamento fica
+/// onde está, nenhuma entra em fatura encerrada e paga, e as parcelas seguem uma por mês.
+/// `itens` vem em ordem de compra e de parcela, com as compras inteiras.
+fn novas_faturas(
+    itens: &[ItemDeCompra],
+    pagas: &HashSet<NaiveDate>,
+    dias: &DiasNovos,
+) -> Vec<(i32, NaiveDate)> {
+    let mut mudam = Vec::new();
+    let mut anterior: Option<(i32, NaiveDate)> = None;
+    for item in itens {
+        let atual = item.fatura_mes.as_deref().and_then(inicio_do_mes);
+        let fica = atual.filter(|mes| pagas.contains(mes) || (item.pago && *mes < dias.corte));
+        let fatura = fica.unwrap_or_else(|| {
+            let mut mes = match anterior {
+                Some((compra, mes)) if compra == item.compra => mes_seguinte(mes),
+                _ => mes_da_fatura(item.data, dias.fechamento, dias.vencimento),
+            };
+            while mes < dias.aberta && pagas.contains(&mes) {
+                mes = mes_seguinte(mes);
+            }
+            mes
+        });
+        if atual != Some(fatura) {
+            mudam.push((item.id, fatura));
+        }
+        anterior = Some((item.compra, fatura));
+    }
+    mudam
+}
+
+async fn recalcular_faturas(
+    conexao: &mut PgConnection,
+    antes: &Cartao,
+    cartao: &Cartao,
+) -> Result<(), ErroApi> {
     let hoje = hoje();
-    let aberta = mes_da_fatura(hoje, fechamento, vencimento)
-        .format("%Y-%m")
-        .to_string();
-    let compras = sqlx::query_as::<_, ParcelaAberta>(
-        "SELECT id, data, parcela_num, grupo_parcela FROM fin_lancamentos \
-         WHERE cartao_id = $1 AND tipo = 'saida' AND (fatura_mes >= $2 OR NOT pago)",
+    let aberta_de = |c: &Cartao| {
+        mes_da_fatura(hoje, c.dia_fechamento as u32, c.dia_vencimento as u32)
+    };
+    let aberta = aberta_de(cartao);
+    let dias = DiasNovos {
+        fechamento: cartao.dia_fechamento as u32,
+        vencimento: cartao.dia_vencimento as u32,
+        aberta,
+        corte: aberta.min(aberta_de(antes)),
+    };
+    let pagas: Vec<String> = sqlx::query_scalar(
+        "SELECT DISTINCT fatura_mes FROM fin_lancamentos \
+         WHERE cartao_id = $1 AND tipo = 'pagamento_fatura' AND fatura_mes IS NOT NULL",
     )
     .bind(cartao.id)
-    .bind(&aberta)
     .fetch_all(&mut *conexao)
     .await?;
-    for compra in compras {
-        let data_compra = match (compra.grupo_parcela, compra.parcela_num) {
-            (Some(_), Some(n)) if n > 1 => compra
-                .data
-                .checked_sub_months(Months::new((n - 1) as u32))
-                .unwrap_or(compra.data),
-            _ => compra.data,
-        };
-        let deslocamento = Months::new(compra.parcela_num.unwrap_or(1).max(1) as u32 - 1);
-        let fatura = mes_da_fatura(data_compra, fechamento, vencimento)
-            .checked_add_months(deslocamento)
-            .unwrap_or(data_compra)
-            .format("%Y-%m")
-            .to_string();
+    let pagas = pagas.iter().filter_map(|mes| inicio_do_mes(mes)).collect();
+    let itens = sqlx::query_as::<_, ItemDeCompra>(
+        "SELECT id, COALESCE(grupo_parcela, id) AS compra, data, fatura_mes, pago \
+         FROM fin_lancamentos WHERE cartao_id = $1 AND tipo = 'saida' \
+         AND COALESCE(grupo_parcela, id) IN ( \
+             SELECT COALESCE(grupo_parcela, id) FROM fin_lancamentos \
+             WHERE cartao_id = $1 AND tipo = 'saida' AND (fatura_mes >= $2 OR NOT pago)) \
+         ORDER BY compra, parcela_num, id",
+    )
+    .bind(cartao.id)
+    .bind(dias.corte.format("%Y-%m").to_string())
+    .fetch_all(&mut *conexao)
+    .await?;
+    for (id, mes) in novas_faturas(&itens, &pagas, &dias) {
         sqlx::query("UPDATE fin_lancamentos SET fatura_mes = $1 WHERE id = $2")
-            .bind(fatura)
-            .bind(compra.id)
+            .bind(mes.format("%Y-%m").to_string())
+            .bind(id)
             .execute(&mut *conexao)
             .await?;
     }
@@ -2403,6 +2490,7 @@ struct Compra {
     #[serde(serialize_with = "ser_reais")]
     valor: i64,
     data: NaiveDate,
+    fatura_mes: Option<String>,
     parcelas: i64,
     cartao_id: Option<i32>,
 }
@@ -2414,7 +2502,8 @@ async fn ver_compra(
     let mut conexao = pool.acquire().await?;
     buscar_lancamento(&mut conexao, lancamento_id).await?;
     let compra = sqlx::query_as::<_, Compra>(
-        "SELECT SUM(valor)::BIGINT AS valor, MIN(data) AS data, COUNT(*) AS parcelas, \
+        "SELECT SUM(valor)::BIGINT AS valor, MIN(data) AS data, \
+         MIN(fatura_mes) AS fatura_mes, COUNT(*) AS parcelas, \
          MIN(cartao_id) AS cartao_id FROM fin_lancamentos \
          WHERE id = $1 OR (grupo_parcela IS NOT NULL AND \
          grupo_parcela = (SELECT grupo_parcela FROM fin_lancamentos WHERE id = $1))",
@@ -2744,10 +2833,12 @@ async fn lancamentos_em_lote(
             .rows_affected()
         }
         "pagar" => sqlx::query(
-            "UPDATE fin_lancamentos SET pago = TRUE \
-             WHERE id = ANY($1) AND cartao_id IS NULL AND NOT pago",
+            "UPDATE fin_lancamentos SET pago = TRUE, data = LEAST(data, $2) \
+             WHERE id = ANY($1) AND cartao_id IS NULL AND meta_id IS NULL \
+             AND NOT (pago AND data <= $2)",
         )
         .bind(&dados.ids)
+        .bind(hoje())
         .execute(&mut *transacao)
         .await?
         .rows_affected(),

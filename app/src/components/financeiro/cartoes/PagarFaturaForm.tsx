@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { Modal, Campo, Botao, RodapeModal } from "../../ui";
+import { Campo, Botao, RodapeModal } from "../../ui";
 import { useToast } from "../../ui/Toast";
 import { api, mensagemDeErro } from "../../../lib/api";
 import { dinheiro, hojeISO } from "../../../lib/format";
 import { lerValor, rotuloMes, valorParaCampo, type Conta } from "../../../lib/financas";
+import { JanelaForm } from "../JanelaForm";
 
 export interface FaturaParaPagar {
   cartaoId: number;
@@ -58,7 +59,7 @@ export function PagarFaturaForm({
   };
 
   return (
-    <Modal aberto aoFechar={aoFechar} titulo={`Pagar fatura ${fatura.nome} de ${rotuloMes(fatura.mes)}`} largura="max-w-md">
+    <JanelaForm aberto aoFechar={aoFechar} titulo={`Pagar fatura ${fatura.nome} de ${rotuloMes(fatura.mes)}`} largura="max-w-md">
       <form onSubmit={enviar} className="space-y-4" noValidate>
         <div className="grid grid-cols-[1fr_auto] gap-3">
           <Campo rotulo="Valor">
@@ -107,6 +108,6 @@ export function PagarFaturaForm({
           </Botao>
         </RodapeModal>
       </form>
-    </Modal>
+    </JanelaForm>
   );
 }

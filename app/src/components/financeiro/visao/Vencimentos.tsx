@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Repeat } from "lucide-react";
 import { Painel, Botao } from "../../ui";
 import { dataCurta, dinheiro, inicioDoDia, lerData, MESES, relativo } from "../../../lib/format";
-import { detalheLancamento, type Cartao, type CategoriaFin, type Conta, type Fatura, type Lancamento, type ResumoCartao, type ResumoFinancas } from "../../../lib/financas";
+import { agendado, detalheLancamento, ligadoAOutraArea, type Cartao, type CategoriaFin, type Conta, type Fatura, type Lancamento, type ResumoCartao, type ResumoFinancas } from "../../../lib/financas";
 
 const VISIVEIS = 6;
 
@@ -25,6 +25,7 @@ export function Vencimentos({
   categorias,
   cartoes,
   nomeMes,
+  aoEditar,
   aoPagar,
   aoPagarFatura,
   aoVerFatura,
@@ -34,6 +35,7 @@ export function Vencimentos({
   categorias: CategoriaFin[];
   cartoes: Cartao[];
   nomeMes: string;
+  aoEditar: (l: Lancamento) => void;
   aoPagar: (l: Lancamento) => void;
   aoPagarFatura: (c: ResumoCartao, f: Fatura) => void;
   aoVerFatura: (c: ResumoCartao, f: Fatura) => void;
@@ -69,13 +71,13 @@ export function Vencimentos({
       chave: `lancamento-${l.id}`,
       data: l.data.slice(0, 10),
       nome: l.descricao,
-      detalhe: detalheLancamento(l, contas, categorias, cartoes),
+      detalhe: (agendado(l) ? "Agendado · " : "") + detalheLancamento(l, contas, categorias, cartoes),
       valor: l.valor,
-      tipo: l.tipo === "entrada" ? "entra" : l.tipo === "saida" ? "sai" : "neutro",
+      tipo: l.tipo === "entrada" ? "entra" : l.tipo === "saida" || l.tipo === "pagamento_fatura" ? "sai" : "neutro",
       repete: !!l.recorrente_id,
       atrasado: lerData(l.data) < hoje,
-      acao: l.tipo === "entrada" ? "Recebi" : l.tipo === "saida" ? "Paguei" : "Feito",
-      aoAgir: () => aoPagar(l),
+      acao: ligadoAOutraArea(l) ? "Ver" : l.tipo === "entrada" ? "Recebi" : l.tipo === "saida" ? "Paguei" : "Feito",
+      aoAgir: () => (ligadoAOutraArea(l) ? aoEditar(l) : aoPagar(l)),
     })),
   ].sort((a, b) => a.data.localeCompare(b.data));
 

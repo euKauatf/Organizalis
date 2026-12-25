@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { Modal, Campo, Botao, Confirmar, RodapeModal } from "../../ui";
+import { Campo, Botao, Confirmar, RodapeModal } from "../../ui";
 import { useToast } from "../../ui/Toast";
 import { api, mensagemDeErro } from "../../../lib/api";
 import type { CorCategoria } from "../../../lib/types";
 import { lerValor, valorParaCampo, type Conta, type Meta } from "../../../lib/financas";
 import { SeloCategoria, SeletorCor, SeletorIcone } from "../Pecas";
+import { JanelaForm } from "../JanelaForm";
 
 export function MetaForm({
   meta,
@@ -69,7 +70,7 @@ export function MetaForm({
 
   return (
     <>
-      <Modal aberto={!apagar} aoFechar={aoFechar} titulo={meta ? "Editar meta" : "Nova meta"} largura="max-w-lg">
+      <JanelaForm aberto={!apagar} aoFechar={aoFechar} titulo={meta ? "Editar meta" : "Nova meta"} largura="max-w-lg">
         <form onSubmit={salvar} className="space-y-4" noValidate>
           <div className="flex items-end gap-3">
             <SeloCategoria cor={cor} icone={icone} tamanho={44} />
@@ -140,7 +141,7 @@ export function MetaForm({
             </Botao>
           </RodapeModal>
         </form>
-      </Modal>
+      </JanelaForm>
       <Confirmar
         aberto={apagar}
         titulo="Apagar meta?"

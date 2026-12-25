@@ -95,7 +95,7 @@ fn chave(data: NaiveDate) -> String {
     data.format("%Y-%m").to_string()
 }
 
-fn mes_seguinte(data: NaiveDate) -> NaiveDate {
+pub fn mes_seguinte(data: NaiveDate) -> NaiveDate {
     primeiro_dia(data)
         .checked_add_months(Months::new(1))
         .unwrap_or(data)

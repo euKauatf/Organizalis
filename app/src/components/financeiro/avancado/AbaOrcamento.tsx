@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Pencil, Plus } from "lucide-react";
-import { Painel, Botao, Modal, Campo, Esqueleto, AvisoErro, RodapeModal } from "../../ui";
+import { Painel, Botao, Campo, Esqueleto, AvisoErro, RodapeModal } from "../../ui";
 import { useToast } from "../../ui/Toast";
 import { api, mensagemDeErro } from "../../../lib/api";
 import { useCarregar } from "../../../lib/hooks";
@@ -8,6 +8,7 @@ import { capitalizar, dinheiro, MESES } from "../../../lib/format";
 import { lerValor, COR_NIVEL, nivelOrcamento, valorParaCampo, type LinhaOrcamento, type Orcamentos } from "../../../lib/financas";
 import { FaixaNumeros } from "../Numeros";
 import { SeloCategoria } from "../Pecas";
+import { JanelaForm } from "../JanelaForm";
 
 function limiteDe(l: LinhaOrcamento): number | null {
   return l.limite_mes ?? l.limite_padrao;
@@ -202,7 +203,7 @@ function LimiteForm({
   };
 
   return (
-    <Modal aberto aoFechar={aoFechar} titulo={`Limite de ${linha.nome}`} largura="max-w-md">
+    <JanelaForm aberto aoFechar={aoFechar} titulo={`Limite de ${linha.nome}`} largura="max-w-md">
       <form onSubmit={enviar} className="space-y-4" noValidate>
         <Campo rotulo="Quanto gastar no máximo por mês">
           <div className="relative">
@@ -260,6 +261,6 @@ function LimiteForm({
           </div>
         </RodapeModal>
       </form>
-    </Modal>
+    </JanelaForm>
   );
 }
