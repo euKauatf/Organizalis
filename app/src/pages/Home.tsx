@@ -9,6 +9,7 @@ import { ApagarCompromisso } from "../components/agenda/ApagarCompromisso";
 import { proporcaoNaTela } from "../components/anotacoes/enquadre";
 import { AjustarBloco } from "../components/home/AjustarBloco";
 import { chaveDe, juntar } from "../components/home/compromissos";
+import { useDemorando, useInsistir, useSemResposta } from "../components/home/insistir";
 import { Grade } from "../components/home/Grade";
 import { Verso } from "../components/home/Verso";
 import { BlocoAtalho, BlocoImagem, BlocoNota, BlocoTexto, BlocoVazio } from "../components/home/Blocos";
@@ -26,6 +27,7 @@ import { useSalvo } from "../lib/armazenamento";
 import { useEnviarFotos } from "../lib/fotosDaHome";
 import { useAgora } from "../lib/hooks";
 import { mensagemDeErro } from "../lib/api";
+import { COM_CONTA } from "../lib/conta";
 import {
   CAIXAS_PADRAO,
   LAYOUT_CHAVE,
@@ -42,6 +44,7 @@ import { capitalizar, dataLonga, inicioDoDia, isoDia, lerData, saudacao, somarDi
 import type { Tarefa } from "../lib/types";
 
 const NOVA_CAIXA = "nova";
+const DEMORA_MS = 8_000;
 
 const rotuloDe = (c: CaixaLayout) => (c.tipo === "atalho" && c.atalho ? c.atalho.rotulo : ROTULOS[c.tipo]);
 const minLinhas = (c: CaixaLayout) => (c.tipo === "texto" ? 1 : c.tipo === "hoje" ? 4 : 2);
@@ -56,7 +59,10 @@ export function Home() {
   const [marcando, setMarcando] = useState<Tarefa[]>([]);
   const compromissos = juntar(agenda.tarefas, marcando, repeticoes.previstas);
   const pronto = agenda.pronto && (repeticoes.pronto || !!repeticoes.erro);
+  const semResposta = useSemResposta();
+  const demorando = useDemorando(!pronto && !agenda.erro, DEMORA_MS);
   const categorias = useCategorias();
+  useInsistir(!!categorias.erro, categorias.recarregar);
   const [editando, setEditando] = useState(false);
   const [editTarefa, setEditTarefa] = useState<Tarefa | null>(null);
   const [detalhe, setDetalhe] = useState<Tarefa | null>(null);
@@ -92,8 +98,11 @@ export function Home() {
           ? "Não consegui carregar as repetições"
           : "Nada marcado para hoje",
   ];
+  const esperando = COM_CONTA
+    ? "O servidor ainda não respondeu. Acordar pode levar um minuto."
+    : "Esperando o servidor responder…";
   const resumo = !pronto ? (
-    agenda.erro ? "Não consegui carregar seus compromissos." : "Carregando seu dia…"
+    semResposta || demorando ? esperando : agenda.erro ? "Não consegui carregar seus compromissos." : "Carregando seu dia…"
   ) : (
     <>
       {partes.join(". ")}
@@ -197,16 +206,20 @@ export function Home() {
   const emAjuste = layout[posicaoAjustando];
   const emEdicao = layout.find((c) => c.id === editandoBloco?.id);
 
+  const erroDaAgenda = agenda.erro ?? (repeticoes.erro && "Não consegui carregar as repetições.");
+  const recarregarAgenda = async () => {
+    await Promise.all([agenda.erro && agenda.recarregar(), repeticoes.erro && repeticoes.recarregar()]);
+  };
+  useInsistir(!!erroDaAgenda, recarregarAgenda);
+
   const blocoAgenda = {
     hoje,
     agenda: {
       ...agenda,
       tarefas: compromissos,
       pronto,
-      erro: agenda.erro ?? (repeticoes.erro && "Não consegui carregar as repetições."),
-      recarregar: async () => {
-        await Promise.all([agenda.erro && agenda.recarregar(), repeticoes.erro && repeticoes.recarregar()]);
-      },
+      erro: erroDaAgenda && semResposta ? "Ainda sem resposta do servidor. A tela tenta de novo sozinha." : erroDaAgenda,
+      recarregar: recarregarAgenda,
     },
     categoriaDe,
     feitasAgora,
