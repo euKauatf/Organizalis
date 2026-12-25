@@ -1,13 +1,17 @@
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowDownRight, ArrowUpRight, Receipt } from "lucide-react";
 import { Esqueleto, Progresso } from "../ui";
 import { api } from "../../lib/api";
 import { useCarregar } from "../../lib/hooks";
 import { capitalizar, dataCurta, dinheiro, inicioDoDia, lerData, mesReferencia, MESES, relativo } from "../../lib/format";
-import type { ComparacaoMes, LivreParaGastar, ResumoFinancas } from "../../lib/financas";
+import { ligadoAOutraArea, type ComparacaoMes, type Lancamento, type LivreParaGastar, type ResumoFinancas } from "../../lib/financas";
 import { FalhaAoCarregar } from "./FalhaAoCarregar";
+import { EVENTO_FINANCAS, PagarConta } from "./PagarConta";
 
 const MAX_CONTAS = 5;
+const ACAO =
+  "inline-flex items-center justify-end font-semibold text-accent-text underline-offset-2 hover:underline toque:-my-2.5 toque:min-h-10 toque:min-w-12 @sm:min-w-14 toque:@sm:my-0";
 
 interface AConta {
   chave: string;
@@ -15,6 +19,7 @@ interface AConta {
   data: string;
   valor: number;
   atrasada: boolean;
+  lancamento?: Lancamento;
 }
 
 function Valor({ valor }: { valor: number }) {
@@ -107,7 +112,14 @@ export function BlocoFinancas() {
     null,
     { aoVoltar: true },
   );
+  const [pagando, setPagando] = useState<Lancamento | null>(null);
+  const { recarregar } = resumo;
   const r = resumo.dados;
+
+  useEffect(() => {
+    window.addEventListener(EVENTO_FINANCAS, recarregar);
+    return () => window.removeEventListener(EVENTO_FINANCAS, recarregar);
+  }, [recarregar]);
 
   const cabecalho = (
     <div className="flex items-center justify-between">
@@ -123,7 +135,7 @@ export function BlocoFinancas() {
       <div className="flex min-h-0 flex-1 flex-col">
         {cabecalho}
         <div className="mt-3">
-          <FalhaAoCarregar texto="Não consegui carregar as finanças agora." aoTentar={resumo.recarregar} />
+          <FalhaAoCarregar texto="Não consegui carregar as finanças agora." aoTentar={recarregar} />
         </div>
       </div>
     );
@@ -169,6 +181,7 @@ export function BlocoFinancas() {
         data: l.data,
         valor: l.valor,
         atrasada: lerData(l.data) < hoje,
+        lancamento: ligadoAOutraArea(l) || l.conta_id === null ? undefined : l,
       })),
   ].sort((a, b) => a.data.localeCompare(b.data));
   const sobra = aPagar.length - MAX_CONTAS;
@@ -219,14 +232,30 @@ export function BlocoFinancas() {
             </p>
             <ul className="space-y-2">
               {aPagar.slice(0, MAX_CONTAS).map((c) => (
-                <li key={c.chave} className="flex justify-between gap-3 text-sm">
+                <li key={c.chave} className="flex justify-between gap-3 text-sm @sm:items-center">
                   <span className="min-w-0 @sm:flex @sm:gap-1.5">
                     <span className="block truncate">{c.nome}</span>
                     <span className={`block shrink-0 ${c.atrasada ? "text-bad" : "text-ink-3"}`}>
                       {c.atrasada ? "venceu" : "vence"} {relativo(c.data)}
                     </span>
                   </span>
-                  <span className="shrink-0 font-semibold tabular">{dinheiro(c.valor)}</span>
+                  <span className="flex shrink-0 flex-col items-end @sm:flex-row @sm:items-center @sm:gap-2">
+                    <span className="font-semibold tabular">{dinheiro(c.valor)}</span>
+                    {c.lancamento ? (
+                      <button
+                        type="button"
+                        aria-label={`Paguei: ${c.nome}`}
+                        onClick={() => setPagando(c.lancamento ?? null)}
+                        className={ACAO}
+                      >
+                        Paguei
+                      </button>
+                    ) : (
+                      <Link to="/financeiro" aria-label={`Ver em Finanças: ${c.nome}`} className={ACAO}>
+                        Ver
+                      </Link>
+                    )}
+                  </span>
                 </li>
               ))}
             </ul>
@@ -238,6 +267,9 @@ export function BlocoFinancas() {
           </div>
         )}
       </div>
+      {pagando && (
+        <PagarConta key={pagando.id} conta={pagando} aoFechar={() => setPagando(null)} aoMudar={recarregar} />
+      )}
     </div>
   );
 }

@@ -109,7 +109,7 @@ export function FormBotao({
       </div>
 
       <details open={inicial !== undefined} className="group rounded-xl border border-line">
-        <summary className="flex cursor-pointer list-none items-center justify-between px-3 py-2 text-sm font-semibold text-ink-2 [&::-webkit-details-marker]:hidden">
+        <summary className="flex cursor-pointer list-none items-center justify-between px-3 py-2 text-sm font-semibold text-ink-2 toque:min-h-11 [&::-webkit-details-marker]:hidden">
           Mudar nome, ícone ou cor
           <ChevronDown size={15} className="transition-transform group-open:rotate-180" />
         </summary>
@@ -123,7 +123,7 @@ export function FormBotao({
             aria-label="Nome do botão"
           />
           <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-            <div role="radiogroup" aria-label="Ícone do botão" className="grid grid-cols-7 gap-1">
+            <div role="radiogroup" aria-label="Ícone do botão" className="grid grid-cols-7 gap-1 toque:flex toque:flex-wrap">
               {ICONES_ATALHO.map((k) => {
                 const I = ICONES[k];
                 const ativo = icone === k;
@@ -135,7 +135,7 @@ export function FormBotao({
                     aria-checked={ativo}
                     aria-label={k}
                     onClick={() => setIcone(k)}
-                    className={`grid h-7 w-7 place-items-center rounded-md border transition-colors ${
+                    className={`grid h-7 w-7 place-items-center rounded-md border toque:h-10 toque:w-10 transition-colors ${
                       ativo ? "border-accent bg-accent-soft text-accent-text" : "border-transparent text-ink-3 hover:bg-surface-2"
                     }`}
                   >
@@ -154,11 +154,11 @@ export function FormBotao({
                   aria-label={TONS[t].nome}
                   title={TONS[t].nome}
                   onClick={() => setTom(t)}
-                  className={`grid h-6 w-6 place-items-center rounded-full border-2 transition-colors ${
+                  className={`grid h-6 w-6 place-items-center rounded-full border-2 toque:h-10 toque:w-10 transition-colors ${
                     tom === t ? "border-ink" : "border-transparent"
                   }`}
                 >
-                  <span className={`h-3 w-3 rounded-full bg-current ${TONS[t].texto}`} />
+                  <span className={`h-3 w-3 rounded-full bg-current toque:h-5 toque:w-5 ${TONS[t].texto}`} />
                 </button>
               ))}
             </div>
