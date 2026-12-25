@@ -18,7 +18,7 @@ import { hojeISO } from "../../../lib/format";
 import { SeletorCategoria, SeletorConta, SeletorOrigem } from "../CamposLancamento";
 
 const TIPOS: { id: Recorrente["tipo"]; rotulo: string; corAtiva?: string }[] = [
-  { id: "saida", rotulo: "Saída", corAtiva: "text-bad" },
+  { id: "saida", rotulo: "Saída", corAtiva: "text-[color-mix(in_srgb,var(--bad)_60%,var(--ink))]" },
   { id: "entrada", rotulo: "Entrada", corAtiva: "text-good" },
 ];
 

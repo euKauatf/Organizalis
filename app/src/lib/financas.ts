@@ -429,7 +429,9 @@ export interface Relatorio {
   categorias: CategoriaNoMes[];
 }
 
-export function nivelOrcamento(gasto: number, limite: number): "ok" | "perto" | "estourou" {
+export const COR_NIVEL = { ok: "var(--good)", perto: "var(--gold)", estourou: "var(--bad)" };
+
+export function nivelOrcamento(gasto: number, limite: number): keyof typeof COR_NIVEL {
   if (gasto > limite + 0.004) return "estourou";
   if (gasto >= limite * 0.8) return "perto";
   return "ok";

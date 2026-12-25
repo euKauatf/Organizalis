@@ -74,7 +74,7 @@ function Segmentos<T extends string | number>({
             onClick={() => aoMudar(o.id)}
             className={`flex items-center justify-center gap-2 rounded-lg font-semibold whitespace-nowrap transition-colors focus-visible:-outline-offset-2! disabled:opacity-40 ${
               cheia ? "min-w-0 flex-1 basis-0" : "shrink-0 grow sm:grow-0"
-            } ${pequeno ? "min-h-10 px-3 text-xs md:min-h-8" : "min-h-10 px-3.5 text-sm"} ${
+            } ${pequeno ? "min-h-10 px-3 text-xs mouse:min-h-8" : "min-h-10 px-3.5 text-sm"} ${
               ativa
                 ? `bg-segmento shadow-[0_1px_2px_rgb(0_0_0/0.08)] ${o.corAtiva ?? "text-ink"}`
                 : "text-ink-2 enabled:hover:text-ink"

@@ -77,7 +77,7 @@ function Opcao({ icone, perigo, aoClicar, children }: { icone: ReactNode; perigo
     <button
       type="button"
       onClick={aoClicar}
-      className={`flex min-h-11 w-full items-center gap-3 rounded-lg px-2.5 text-left text-sm font-medium transition-colors md:min-h-9 ${
+      className={`flex min-h-11 w-full items-center gap-3 rounded-lg px-2.5 text-left text-sm font-medium transition-colors mouse:min-h-9 ${
         perigo ? "text-bad hover:bg-bad-soft" : "text-ink hover:bg-surface-2"
       }`}
     >

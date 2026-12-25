@@ -54,10 +54,10 @@ export function Variacao({ atual, anterior, gasto }: { atual: number; anterior: 
 
 export function ValorLancamento({ l, className = "" }: { l: Lancamento; className?: string }) {
   const neutro = l.tipo === "transferencia" || l.tipo === "pagamento_fatura";
-  const cor = l.tipo === "entrada" ? "text-good" : neutro ? "text-ink-2" : "text-ink";
+  const cor = l.tipo === "entrada" ? "text-good" : neutro || !l.pago ? "text-ink-2" : "text-ink";
   const sinal = l.tipo === "entrada" ? "+ " : neutro ? "" : "− ";
   return (
-    <span className={`tabular font-semibold whitespace-nowrap ${cor} ${l.pago ? "" : "opacity-70"} ${className}`}>
+    <span className={`tabular whitespace-nowrap ${cor} ${l.pago ? "font-semibold" : "font-medium"} ${className}`}>
       {sinal}
       {dinheiro(l.valor)}
     </span>

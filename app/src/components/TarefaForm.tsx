@@ -328,7 +328,7 @@ function EscolherCategoria({
   };
 
   const pilula = (ativo: boolean) =>
-    `inline-flex items-center gap-1.5 rounded-full border px-3 py-1 max-md:min-h-10 text-sm font-medium transition-colors ${
+    `inline-flex items-center gap-1.5 rounded-full border px-3 py-1 toque:min-h-10 text-sm font-medium transition-colors ${
       ativo ? "border-accent bg-accent-soft text-ink" : "border-line text-ink-2 hover:bg-surface-2"
     }`;
 

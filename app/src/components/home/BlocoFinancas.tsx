@@ -112,7 +112,7 @@ export function BlocoFinancas() {
   const cabecalho = (
     <div className="flex items-center justify-between">
       <h2 className="section-title">{capitalizar(MESES[mes - 1])}</h2>
-      <Link to="/financeiro" className="inline-flex min-h-11 items-center text-sm font-semibold text-accent-text underline-offset-2 hover:underline md:min-h-0">
+      <Link to="/financeiro" className="inline-flex min-h-11 items-center text-sm font-semibold text-accent-text underline-offset-2 hover:underline mouse:min-h-0">
         Finanças
       </Link>
     </div>
@@ -231,7 +231,7 @@ export function BlocoFinancas() {
               ))}
             </ul>
             {sobra > 0 && (
-              <Link to="/financeiro" className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-accent-text underline-offset-2 hover:underline md:min-h-9">
+              <Link to="/financeiro" className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-accent-text underline-offset-2 hover:underline mouse:min-h-9">
                 Mais {sobra} em Finanças
               </Link>
             )}

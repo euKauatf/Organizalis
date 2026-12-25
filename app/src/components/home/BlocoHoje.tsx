@@ -22,7 +22,7 @@ function NoTempo({ momento, destaque, children }: { momento: Momento; destaque: 
     );
   }
   return (
-    <li className={destaque ? "-mx-2.5 rounded-xl bg-accent-soft px-2.5" : ""}>
+    <li className={destaque ? "-mx-2.5 rounded-xl bg-accent-soft px-2.5 [&_.text-ink-3]:text-ink-2" : ""}>
       <p className="-mb-1.5 pl-9 pt-2 text-xs font-semibold text-accent-text tabular">
         {momento.tipo === "agora" ? "Agora" : `Próximo, em ${duracao(momento.faltam)}`}
       </p>
@@ -51,6 +51,7 @@ export function BlocoHoje({
   aoVerDetalhes: (t: Tarefa) => void;
 }) {
   const [verFeitas, setVerFeitas] = useState(false);
+  const [verAtrasados, setVerAtrasados] = useState(false);
   const tituloRef = useRef<HTMLHeadingElement>(null);
 
   const dia = isoDia(hoje);
@@ -66,6 +67,10 @@ export function BlocoHoje({
     .sort((a, b) => b.data_tarefa.localeCompare(a.data_tarefa) || porHorario(a, b));
   const paraTrazer = atrasadas.filter((t) => !t.concluida);
   const escondidas = new Set(paraTrazer.slice(MAX_ATRASADAS).map((t) => t.id));
+
+  const contagem = paraTrazer.length > 0 && (
+    <span className="ml-2 rounded-full bg-bad-soft px-2 py-0.5 text-xs text-bad tabular max-md:ml-0.5">{paraTrazer.length}</span>
+  );
 
   const trazerParaHoje = () => {
     tituloRef.current?.focus();
@@ -114,7 +119,7 @@ export function BlocoHoje({
         </h2>
         <Link
           to="/agenda"
-          className="inline-flex min-h-11 shrink-0 items-center text-sm font-semibold text-accent-text underline-offset-2 hover:underline md:min-h-0"
+          className="inline-flex min-h-11 shrink-0 items-center text-sm font-semibold text-accent-text underline-offset-2 hover:underline mouse:min-h-0"
         >
           Abrir agenda
         </Link>
@@ -141,34 +146,43 @@ export function BlocoHoje({
             <section aria-label="Atrasados" className="mb-4">
               <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                 <h3 className="text-sm font-semibold text-ink-2">
-                  Atrasados{" "}
-                  {paraTrazer.length > 0 && (
-                    <span className="ml-2 rounded-full bg-bad-soft px-2 py-0.5 text-xs text-bad tabular">
-                      {paraTrazer.length}
-                    </span>
-                  )}
+                  <span className="max-md:hidden">Atrasados {contagem}</span>
+                  <button
+                    type="button"
+                    aria-expanded={verAtrasados}
+                    onClick={() => setVerAtrasados((v) => !v)}
+                    className="-ml-2 inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 md:hidden"
+                  >
+                    <ChevronDown size={15} className={`transition-transform ${verAtrasados ? "" : "-rotate-90"}`} />
+                    Atrasados {contagem}
+                  </button>
                 </h3>
                 {paraTrazer.length > 0 && (
                   <Botao
                     variante="fantasma"
                     tamanho="sm"
                     onClick={trazerParaHoje}
-                    className="-mr-2 min-h-11 !text-accent-text md:min-h-0"
+                    className="-mr-2 min-h-11 !text-accent-text mouse:min-h-0"
                   >
                     <CalendarClock size={15} />
-                    {paraTrazer.length === 1 ? "Trazer para hoje" : "Trazer todos para hoje"}
+                    <span>
+                      {paraTrazer.length === 1 ? "Trazer" : "Trazer todos"}
+                      <span className={paraTrazer.length === 1 ? "" : "max-md:sr-only"}> para hoje</span>
+                    </span>
                   </Botao>
                 )}
               </div>
-              <ul className="divide-y divide-line">{atrasadas.filter((t) => !escondidas.has(t.id)).map((t) => item(t, true))}</ul>
-              {escondidas.size > 0 && (
-                <Link
-                  to="/agenda#atrasadas"
-                  className="inline-flex min-h-11 items-center text-sm font-semibold text-accent-text underline-offset-2 hover:underline md:min-h-9"
-                >
-                  Ver os {paraTrazer.length} na Agenda
-                </Link>
-              )}
+              <div className={verAtrasados ? "" : "max-md:hidden"}>
+                <ul className="divide-y divide-line">{atrasadas.filter((t) => !escondidas.has(t.id)).map((t) => item(t, true))}</ul>
+                {escondidas.size > 0 && (
+                  <Link
+                    to="/agenda#atrasadas"
+                    className="inline-flex min-h-11 items-center text-sm font-semibold text-accent-text underline-offset-2 hover:underline mouse:min-h-9"
+                  >
+                    Ver os {paraTrazer.length} na Agenda
+                  </Link>
+                )}
+              </div>
             </section>
           )}
 
@@ -191,7 +205,7 @@ export function BlocoHoje({
                 type="button"
                 aria-expanded={verFeitas}
                 onClick={() => setVerFeitas((v) => !v)}
-                className="-ml-2 mt-1 inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold text-ink-3 transition-colors hover:bg-surface-2 hover:text-ink md:min-h-9"
+                className="-ml-2 mt-1 inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold text-ink-3 transition-colors hover:bg-surface-2 hover:text-ink mouse:min-h-9"
               >
                 <ChevronDown size={15} className={`transition-transform ${verFeitas ? "" : "-rotate-90"}`} />
                 {guardadas.length} {guardadas.length === 1 ? "concluído" : "concluídos"}

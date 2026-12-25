@@ -136,7 +136,7 @@ export function AbaCartoes({
               <button
                 onClick={() => setForm({ aberto: true, cartao })}
                 aria-label={`Editar cartão ${cartao.nome}`}
-                className="grid place-items-center w-11 h-11 md:w-8 md:h-8 -mr-1.5 -mt-1 rounded-md text-ink-3 hover:text-ink hover:bg-surface-2"
+                className="grid place-items-center w-11 h-11 mouse:w-8 mouse:h-8 -mr-1.5 -mt-1 rounded-md text-ink-3 hover:text-ink hover:bg-surface-2"
               >
                 <Pencil size={15} />
               </button>

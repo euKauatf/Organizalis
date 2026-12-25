@@ -19,7 +19,7 @@ import { SeletorCategoria, SeletorConta, SeletorOrigem } from "./CamposLancament
 type Tipo = LancamentoDados["tipo"];
 
 const TIPOS: { id: Tipo; rotulo: string; corAtiva?: string }[] = [
-  { id: "saida", rotulo: "Saída", corAtiva: "text-bad" },
+  { id: "saida", rotulo: "Saída", corAtiva: "text-[color-mix(in_srgb,var(--bad)_60%,var(--ink))]" },
   { id: "entrada", rotulo: "Entrada", corAtiva: "text-good" },
   { id: "transferencia", rotulo: "Transferência" },
 ];

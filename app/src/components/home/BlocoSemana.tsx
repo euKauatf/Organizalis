@@ -106,7 +106,7 @@ export function BlocoSemana({
               type="button"
               aria-expanded={verTudo}
               onClick={() => setVerTudo((v) => !v)}
-              className="inline-flex min-h-11 items-center text-sm font-semibold text-accent-text underline-offset-2 hover:underline md:min-h-9"
+              className="inline-flex min-h-11 items-center text-sm font-semibold text-accent-text underline-offset-2 hover:underline mouse:min-h-9"
             >
               {verTudo ? "Mostrar menos" : `Mostrar mais ${sobra}`}
             </button>

@@ -97,7 +97,7 @@ function Cartao({
             <span className="truncate">{nome}</span>
             {ativo && <Check size={15} className="shrink-0 text-accent-text" strokeWidth={2.6} />}
           </span>
-          {detalhe && <span className="block truncate text-xs text-ink-3">{detalhe}</span>}
+          {detalhe && <span className={`block truncate text-xs ${ativo ? "text-ink-2" : "text-ink-3"}`}>{detalhe}</span>}
         </span>
       </button>
       {acoes && <span className={`flex shrink-0 ${deitado ? "" : "absolute top-1 right-1"}`}>{acoes}</span>}

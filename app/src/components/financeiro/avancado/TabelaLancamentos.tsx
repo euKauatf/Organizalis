@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ArrowDown, ArrowUp, Download, Repeat, Search, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Download, ListFilter, Repeat, Search, X } from "lucide-react";
 import { Painel, Botao, Vazio, Confirmar } from "../../ui";
 import { useToast } from "../../ui/Toast";
 import { api, mensagemDeErro } from "../../../lib/api";
@@ -120,6 +120,8 @@ export function TabelaLancamentos({
   const [tipo, setTipo] = useState<FiltroTipo>("todos");
   const [origem, setOrigem] = useState("");
   const [categoria, setCategoria] = useState("");
+  const [verFiltros, setVerFiltros] = useState(false);
+  const filtrosUsados = [tipo !== "todos", origem, categoria].filter(Boolean).length;
   const [ordem, setOrdem] = useState<{ coluna: Coluna; desc: boolean }>({ coluna: "data", desc: true });
   const [selecionados, setSelecionados] = useState<Set<number>>(new Set());
   const [celula, setCelula] = useState<{ id: number; campo: Campo; inicial: string } | null>(null);
@@ -310,18 +312,37 @@ export function TabelaLancamentos({
 
   return (
     <Painel className="p-4 sm:p-6">
-      <div className="flex flex-col xl:flex-row gap-2 mb-4">
-        <div className="relative flex-1 min-w-0">
+      <div className="flex flex-wrap gap-2 mb-4">
+        <div className="relative flex-1 min-w-0 md:max-xl:basis-full">
           <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-3" />
           <input
-            className="field !pl-9 !py-2 text-sm"
-            placeholder="Buscar descrição, categoria ou observação"
+            className="field !pl-9 !py-2 text-sm max-md:min-h-11"
+            placeholder="Buscar"
+            title="Procura na descrição, na categoria e na observação"
             value={busca}
             onChange={(e) => setBusca(e.target.value)}
             aria-label="Buscar lançamentos"
           />
         </div>
-        <div className="grid grid-cols-2 sm:grid-cols-3 xl:flex gap-2">
+        <Botao
+          variante="secundario"
+          aria-expanded={verFiltros}
+          aria-controls="filtros-lancamentos"
+          onClick={() => setVerFiltros((v) => !v)}
+          className="md:hidden"
+        >
+          <ListFilter size={16} /> Filtros
+          {filtrosUsados > 0 && (
+            <span className="rounded-full bg-accent-soft px-2 py-0.5 text-xs text-accent-text tabular">
+              {filtrosUsados}
+              <span className="sr-only"> em uso</span>
+            </span>
+          )}
+        </Botao>
+        <div
+          id="filtros-lancamentos"
+          className={`${verFiltros ? "max-md:grid" : "max-md:hidden"} basis-full grid-cols-2 gap-2 md:grid md:grid-cols-[1fr_1fr_1fr_auto] xl:flex xl:basis-auto`}
+        >
           <select className="field !py-2 text-sm xl:!w-auto" value={tipo} onChange={(e) => setTipo(e.target.value as FiltroTipo)} aria-label="Tipo">
             <option value="todos">Todos os tipos</option>
             <option value="saida">Saídas da conta</option>
@@ -347,7 +368,7 @@ export function TabelaLancamentos({
               </optgroup>
             )}
           </select>
-          <select className="field !py-2 text-sm xl:!w-auto col-span-2 sm:col-span-1" value={categoria} onChange={(e) => setCategoria(e.target.value)} aria-label="Categoria">
+          <select className="field !py-2 text-sm xl:!w-auto max-md:col-span-2" value={categoria} onChange={(e) => setCategoria(e.target.value)} aria-label="Categoria">
             <option value="">Todas as categorias</option>
             <option value="sem">Sem categoria</option>
             {categorias.map((c) => (
@@ -356,10 +377,10 @@ export function TabelaLancamentos({
               </option>
             ))}
           </select>
+          <Botao variante="secundario" onClick={exportar} disabled={ordenados.length === 0} className="max-md:col-span-2">
+            <Download size={16} /> CSV
+          </Botao>
         </div>
-        <Botao variante="secundario" onClick={exportar} disabled={ordenados.length === 0}>
-          <Download size={16} /> CSV
-        </Botao>
       </div>
 
       {marcados.length > 0 && (

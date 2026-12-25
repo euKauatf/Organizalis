@@ -88,7 +88,7 @@ export function SeletorCategoria({
               type="button"
               aria-pressed={marcada}
               onClick={() => aoMudar(marcada ? null : c.id)}
-              className={`inline-flex items-center gap-1.5 min-h-10 md:min-h-9 pl-1 pr-3 rounded-full border text-sm font-medium transition-colors ${
+              className={`inline-flex items-center gap-1.5 min-h-10 mouse:min-h-9 pl-1 pr-3 rounded-full border text-sm font-medium transition-colors ${
                 marcada ? "border-ink bg-surface-2 text-ink" : "border-line text-ink-2 hover:border-ink-3 hover:text-ink"
               }`}
             >

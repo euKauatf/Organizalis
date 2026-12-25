@@ -60,7 +60,7 @@ export function CalendarioSemana({
               aria-label={`${dia.getDate()} de ${MESES[dia.getMonth()]}`}
               className="flex min-h-11 w-[4.75rem] shrink-0 items-center justify-between gap-1 rounded-lg px-1 @min-[660px]:w-auto @min-[660px]:flex-col @min-[660px]:justify-center"
             >
-              <span className="text-xs font-semibold text-ink-3">{DIAS_SEMANA_CURTO[dia.getDay()]}</span>
+              <span className={`text-xs font-semibold ${sel ? "text-ink-2" : "text-ink-3"}`}>{DIAS_SEMANA_CURTO[dia.getDay()]}</span>
               <span
                 className={`tabular grid h-9 w-9 place-items-center rounded-full text-lg font-semibold ${
                   ehHoje ? "bg-accent text-accent-ink" : "text-ink"

@@ -133,7 +133,7 @@ export function Vencimentos({
                     <Botao
                       variante="secundario"
                       tamanho="sm"
-                      className="min-h-10 sm:min-h-0 sm:w-[76px]"
+                      className="sm:w-[76px]"
                       aria-label={`${i.acao}: ${i.nome}`}
                       onClick={i.aoAgir}
                     >

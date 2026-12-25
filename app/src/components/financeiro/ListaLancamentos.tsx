@@ -37,7 +37,7 @@ export function LinhaLancamento({
         <button
           onClick={() => aoPagar(l)}
           aria-label={`${l.tipo === "entrada" ? "Recebi" : "Paguei"} ${l.descricao}`}
-          className="shrink-0 inline-flex items-center gap-1 min-h-10 min-w-10 justify-center md:min-h-9 px-2.5 rounded-lg border border-line text-xs font-semibold text-ink-2 hover:text-ink hover:bg-surface-2"
+          className="shrink-0 inline-flex items-center gap-1 min-h-10 min-w-10 justify-center mouse:min-h-9 px-2.5 rounded-lg border border-line text-xs font-semibold text-ink-2 hover:text-ink hover:bg-surface-2"
         >
           <Check size={14} /> <span className="hidden sm:inline">{l.tipo === "entrada" ? "Recebi" : "Paguei"}</span>
         </button>
@@ -50,7 +50,7 @@ export function LinhaLancamento({
               onClick={() => aoEditar(l)}
               aria-hidden
               tabIndex={-1}
-              className="grid place-items-center w-8 h-8 rounded-md text-ink-3 hover:text-ink hover:bg-surface-2"
+              className="grid place-items-center w-10 h-10 mouse:w-8 mouse:h-8 rounded-md text-ink-3 hover:text-ink hover:bg-surface-2"
             >
               <Pencil size={15} />
             </button>
@@ -58,7 +58,7 @@ export function LinhaLancamento({
           <button
             onClick={() => aoApagar(l)}
             aria-label={`Apagar ${l.descricao}`}
-            className="grid place-items-center w-8 h-8 rounded-md text-ink-3 hover:text-bad hover:bg-bad-soft"
+            className="grid place-items-center w-10 h-10 mouse:w-8 mouse:h-8 rounded-md text-ink-3 hover:text-bad hover:bg-bad-soft"
           >
             <Trash2 size={15} />
           </button>

@@ -5,11 +5,9 @@ import { useToast } from "../../ui/Toast";
 import { api, mensagemDeErro } from "../../../lib/api";
 import { useCarregar } from "../../../lib/hooks";
 import { capitalizar, dinheiro, MESES } from "../../../lib/format";
-import { lerValor, nivelOrcamento, valorParaCampo, type LinhaOrcamento, type Orcamentos } from "../../../lib/financas";
+import { lerValor, COR_NIVEL, nivelOrcamento, valorParaCampo, type LinhaOrcamento, type Orcamentos } from "../../../lib/financas";
 import { FaixaNumeros } from "../Numeros";
 import { SeloCategoria } from "../Pecas";
-
-const COR_NIVEL = { ok: "var(--good)", perto: "var(--gold)", estourou: "var(--bad)" };
 
 function limiteDe(l: LinhaOrcamento): number | null {
   return l.limite_mes ?? l.limite_padrao;
@@ -112,7 +110,7 @@ export function AbaOrcamento({ mes, versao, aoMudar }: { mes: string; versao: nu
                   <button
                     onClick={() => setEditando(l)}
                     aria-label={`Mudar limite de ${l.nome}`}
-                    className="grid place-items-center w-11 h-11 md:w-8 md:h-8 rounded-md text-ink-3 hover:text-ink hover:bg-surface-2"
+                    className="grid place-items-center w-11 h-11 mouse:w-8 mouse:h-8 rounded-md text-ink-3 hover:text-ink hover:bg-surface-2"
                   >
                     <Pencil size={15} />
                   </button>

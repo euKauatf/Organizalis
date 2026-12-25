@@ -17,7 +17,7 @@ export function PrevistaItem({ tarefa, aoAbrir }: Props) {
         draggable
         onDragStart={(e) => iniciarArraste(e, tarefa)}
         onClick={() => aoAbrir(tarefa)}
-        className="flex min-h-10 w-full items-center gap-2 rounded-lg border border-dashed border-line px-2.5 py-1.5 text-left text-sm text-ink-2 hover:bg-surface-2 md:min-h-0"
+        className="flex min-h-10 w-full items-center gap-2 rounded-lg border border-dashed border-line px-2.5 py-1.5 text-left text-sm text-ink-2 hover:bg-surface-2 mouse:min-h-0"
       >
         <Repeat size={14} className="shrink-0 text-ink-3" />
         {tarefa.hora_inicio && <span className="tabular font-semibold">{tarefa.hora_inicio.slice(0, 5)}</span>}

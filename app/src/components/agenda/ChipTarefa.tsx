@@ -33,7 +33,7 @@ export function ChipTarefa({
   const hora = tarefa.hora_inicio ? horaCurta(tarefa.hora_inicio) : null;
   const hex = categoria ? CORES_CATEGORIA[categoria.cor].hex : null;
 
-  const corPorCategoria = hex && !tarefa.concluida && !atrasada;
+  const corPorCategoria = hex && !tarefa.concluida && !atrasada && !prevista;
   const estilo: React.CSSProperties = {
     ...(hex ? { borderLeft: `3px solid ${hex}` } : {}),
     ...(corPorCategoria ? { backgroundColor: `${hex}26` } : {}),
@@ -62,15 +62,17 @@ export function ChipTarefa({
       title={prevista ? `${tarefa.titulo} (repetição prevista)` : tarefa.titulo}
       style={estilo}
       className={`relative w-full min-w-0 cursor-grab rounded-md text-left transition-[filter] hover:brightness-95 active:cursor-grabbing ${
-        prevista ? "border border-dashed border-line opacity-70" : ""
+        prevista ? "border border-dashed border-ink-3 text-ink-2" : ""
       } ${TAMANHOS[tamanho]} ${
-        tarefa.concluida && !prevista
-          ? "bg-surface-2 text-ink-3 line-through"
-          : atrasada
-            ? "bg-bad-soft text-bad"
-            : corPorCategoria
-              ? "text-ink"
-              : "bg-gold-soft text-ink"
+        prevista
+          ? ""
+          : tarefa.concluida
+            ? "bg-surface-2 text-ink-3 line-through"
+            : atrasada
+              ? "bg-bad-soft text-bad"
+              : corPorCategoria
+                ? "text-ink"
+                : "bg-gold-soft text-ink"
       }`}
     >
       {tamanho === "linha" ? (

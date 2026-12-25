@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigationType } from "react-router-dom";
 import {
   Sun,
@@ -14,7 +14,7 @@ import {
   PanelRightClose,
   PanelRightOpen,
 } from "lucide-react";
-import { useTema } from "../../lib/hooks";
+import { useTelaApertada, useTema } from "../../lib/hooks";
 import { useSalvo } from "../../lib/armazenamento";
 import { useModoFoco } from "../../lib/foco";
 import { ESTUDOS_ATIVO } from "../../lib/areas";
@@ -68,7 +68,12 @@ function BotaoTema({ tema, alternar, className }: { tema: string; alternar: () =
 export function AppShell() {
   const { tema, alternar } = useTema();
   const [prefs] = useSalvo<Prefs>(PREFS_CHAVE, PREFS_PADRAO);
-  const [recolhida, setRecolhida] = useSalvo<boolean>(MENU_RECOLHIDO_CHAVE, false);
+  const [recolhidaSalva, setRecolhidaSalva] = useSalvo<boolean>(MENU_RECOLHIDO_CHAVE, false);
+  const [abertaNoAperto, setAbertaNoAperto] = useState(false);
+  const apertada = useTelaApertada();
+  const recolhida = apertada ? !abertaNoAperto : recolhidaSalva;
+  const alternarMenu = () => (apertada ? setAbertaNoAperto((a) => !a) : setRecolhidaSalva((r) => !r));
+  const conteudo = useRef<HTMLElement>(null);
   const foco = useModoFoco();
   const { pathname, hash, key: visita } = useLocation();
   const navegacao = useNavigationType();
@@ -99,7 +104,7 @@ export function AppShell() {
         : recolhida
           ? "md:grid-cols-[72px_1fr_0px]"
           : "md:grid-cols-[232px_1fr_0px]";
-  const botaoLinha = `flex w-full items-center gap-3 rounded-xl py-2.5 text-sm text-ink-2 transition-colors hover:bg-surface-2 hover:text-ink ${
+  const botaoLinha = `flex min-h-10 w-full items-center gap-3 rounded-xl py-2.5 text-sm text-ink-2 transition-colors hover:bg-surface-2 hover:text-ink ${
     recolhida ? "justify-center px-0" : "px-3"
   }`;
   const IconeRecolher = direita
@@ -114,9 +119,20 @@ export function AppShell() {
     <div
       className={`min-h-screen ${lateral ? "md:grid" : "md:flex md:flex-col"} transition-[grid-template-columns] duration-200 motion-reduce:transition-none ${colunas}`}
     >
+      <a
+        href="#conteudo"
+        onClick={(e) => {
+          e.preventDefault();
+          conteudo.current?.focus();
+        }}
+        className="fixed left-3 top-3 z-50 -translate-y-[200%] rounded-xl border border-line bg-surface px-4 py-2.5 text-sm font-semibold text-ink shadow-[var(--shadow)] focus:translate-y-0"
+      >
+        Pular para o conteúdo
+      </a>
+
       {lateral && (
         <aside
-          className={`sticky top-0 hidden h-screen min-w-0 flex-col overflow-hidden border-line bg-surface px-3 py-6 md:row-start-1 ${
+          className={`sem-barra sticky top-0 hidden h-dvh min-w-0 flex-col overflow-x-hidden overflow-y-auto border-line bg-surface px-3 py-6 *:shrink-0 md:row-start-1 [@media(max-height:500px)]:py-3 ${
             direita ? "border-l md:col-start-3" : "border-r md:col-start-1"
           } ${foco ? "" : "md:flex"}`}
         >
@@ -127,7 +143,7 @@ export function AppShell() {
           >
             <Marca recolhida={recolhida} />
           </Link>
-          <nav className="mt-10 flex flex-col gap-1" aria-label="Principal">
+          <nav className="mt-10 flex flex-col gap-1 [@media(max-height:500px)]:mt-4" aria-label="Principal">
             {[...NAV, CONFIG].map(({ para, rotulo, icone: Icone, fim }) => (
               <NavLink
                 key={para}
@@ -150,11 +166,11 @@ export function AppShell() {
             ))}
           </nav>
 
-          <div className="mt-auto flex flex-col gap-1">
+          <div className="mt-auto flex flex-col gap-1 pt-1">
             <BotaoNotas comRotulo={!recolhida} className={botaoLinha} />
             <button
               type="button"
-              onClick={() => setRecolhida((r) => !r)}
+              onClick={alternarMenu}
               aria-expanded={!recolhida}
               aria-label={recolhida ? "Expandir menu" : "Recolher menu"}
               title={recolhida ? "Expandir menu" : "Recolher menu"}
@@ -238,7 +254,10 @@ export function AppShell() {
       </div>
 
       <main
-        className={`min-w-0 px-5 sm:px-8 ${
+        id="conteudo"
+        ref={conteudo}
+        tabIndex={-1}
+        className={`min-w-0 px-5 outline-none! sm:px-8 ${
           foco
             ? "pb-10 pt-5 md:pt-6"
             : `pb-[calc(7rem+env(safe-area-inset-bottom))] pt-6 sm:pt-8 md:pt-12 lg:px-12 ${posicao === "baixo" ? "md:pb-28" : "md:pb-16"}`

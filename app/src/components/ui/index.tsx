@@ -32,7 +32,7 @@ export function Botao({
       {...props}
       disabled={props.disabled || carregando}
       className={`inline-flex items-center justify-center gap-2 rounded-[10px] font-semibold transition-colors disabled:opacity-55 disabled:cursor-not-allowed whitespace-nowrap ${
-        tamanho === "sm" ? "text-sm px-3 py-1.5 max-md:min-h-10" : "px-4 py-2.5 max-md:min-h-11"
+        tamanho === "sm" ? "text-sm px-3 py-1.5 toque:min-h-10" : "px-4 py-2.5 toque:min-h-11"
       } ${estilos[variante]} ${className}`}
     >
       {carregando && <Loader2 size={16} className="animate-spin" />}
@@ -53,7 +53,7 @@ export function BotaoIcone({
       aria-label={rotulo}
       title={rotulo}
       {...props}
-      className={`inline-grid place-items-center h-11 w-11 md:h-9 md:w-9 rounded-lg text-ink-3 hover:text-ink hover:bg-surface-2 transition-colors ${className}`}
+      className={`inline-grid place-items-center h-11 w-11 mouse:h-9 mouse:w-9 rounded-lg text-ink-3 hover:text-ink hover:bg-surface-2 transition-colors ${className}`}
     >
       {children}
     </button>

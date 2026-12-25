@@ -71,7 +71,7 @@ export function HistoricoMeta({
                   <button
                     onClick={() => setParaApagar(m)}
                     aria-label={`Apagar movimento de ${dinheiro(Math.abs(m.valor))}`}
-                    className="grid place-items-center w-11 h-11 md:w-8 md:h-8 rounded-md text-ink-3 hover:text-bad hover:bg-bad-soft"
+                    className="grid place-items-center w-11 h-11 mouse:w-8 mouse:h-8 rounded-md text-ink-3 hover:text-bad hover:bg-bad-soft"
                   >
                     <Trash2 size={15} />
                   </button>

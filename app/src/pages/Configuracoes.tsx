@@ -306,7 +306,7 @@ export function Configuracoes() {
                       <span className="text-xl leading-none" style={{ fontFamily: f.familia, fontWeight: f.peso }}>
                         {f.amostra}
                       </span>
-                      <span className="shrink-0 text-xs text-ink-3">{f.nome}</span>
+                      <span className={`shrink-0 text-xs ${ativa ? "text-ink-2" : "text-ink-3"}`}>{f.nome}</span>
                     </button>
                   );
                 })}
@@ -328,7 +328,7 @@ export function Configuracoes() {
                 />
               </Linha>
               {lateral && (
-                <Linha rotulo="Menu lateral recolhido" dica="Mostra só os ícones no menu.">
+                <Linha rotulo="Menu lateral recolhido" dica="Mostra só os ícones no menu. Em telas pequenas, ele já abre assim.">
                   <Interruptor
                     rotulo="Menu lateral recolhido"
                     ligado={recolhido}

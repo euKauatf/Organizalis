@@ -97,7 +97,7 @@ export function AbaAjustes({
                   <button
                     key={c.id}
                     onClick={() => setCategoria(c)}
-                    className={`inline-flex items-center gap-1.5 min-h-10 md:min-h-9 pl-1 pr-3 rounded-full border border-line text-sm font-medium text-ink-2 hover:border-ink-3 hover:text-ink ${
+                    className={`inline-flex items-center gap-1.5 min-h-10 mouse:min-h-9 pl-1 pr-3 rounded-full border border-line text-sm font-medium text-ink-2 hover:border-ink-3 hover:text-ink ${
                       c.arquivada ? "opacity-55" : ""
                     }`}
                   >

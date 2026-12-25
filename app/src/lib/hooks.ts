@@ -131,6 +131,18 @@ export function useSistemaEscuro(): boolean {
   return useSyncExternalStore(ouvirEsquema, sistemaEscuro);
 }
 
+const TELA_APERTADA = "(max-width: 1023px), (max-height: 500px)";
+
+function ouvirAperto(avisar: () => void) {
+  const consulta = window.matchMedia(TELA_APERTADA);
+  consulta.addEventListener("change", avisar);
+  return () => consulta.removeEventListener("change", avisar);
+}
+
+export function useTelaApertada(): boolean {
+  return useSyncExternalStore(ouvirAperto, () => window.matchMedia(TELA_APERTADA).matches);
+}
+
 export function useTema() {
   const [prefs, setPrefs] = useSalvo<Prefs>(PREFS_CHAVE, PREFS_PADRAO);
   const escuro = useSistemaEscuro();

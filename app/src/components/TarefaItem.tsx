@@ -120,7 +120,7 @@ export function TarefaItem({
           <button
             onClick={() => aoEditar(tarefa)}
             aria-label={`Editar "${tarefa.titulo}"`}
-            className="grid h-11 w-11 place-items-center rounded-md text-ink-3 hover:text-ink hover:bg-surface-2 md:h-auto md:w-auto md:p-1.5"
+            className="grid h-11 w-11 place-items-center rounded-md text-ink-3 hover:text-ink hover:bg-surface-2 mouse:h-auto mouse:w-auto mouse:p-1.5"
           >
             <Pencil size={15} />
           </button>
@@ -129,7 +129,7 @@ export function TarefaItem({
           <button
             onClick={() => aoApagar(tarefa)}
             aria-label={`Apagar "${tarefa.titulo}"`}
-            className="grid h-11 w-11 place-items-center rounded-md text-ink-3 hover:text-bad hover:bg-bad-soft md:h-auto md:w-auto md:p-1.5"
+            className="grid h-11 w-11 place-items-center rounded-md text-ink-3 hover:text-bad hover:bg-bad-soft mouse:h-auto mouse:w-auto mouse:p-1.5"
           >
             <Trash2 size={15} />
           </button>

@@ -59,7 +59,7 @@ export function BlocoAnotacoes({ agora }: { agora: Date }) {
         <h2 className="section-title">Anotações</h2>
         <Link
           to="/anotacao"
-          className="inline-flex min-h-11 items-center text-sm font-semibold text-accent-text underline-offset-2 hover:underline md:min-h-0"
+          className="inline-flex min-h-11 items-center text-sm font-semibold text-accent-text underline-offset-2 hover:underline mouse:min-h-0"
         >
           Ver todas
         </Link>
@@ -86,7 +86,7 @@ export function BlocoAnotacoes({ agora }: { agora: Date }) {
                   type="button"
                   aria-expanded={verTudo}
                   onClick={() => setVerTudo((v) => !v)}
-                  className="inline-flex min-h-11 items-center text-sm font-semibold text-accent-text underline-offset-2 hover:underline md:min-h-9"
+                  className="inline-flex min-h-11 items-center text-sm font-semibold text-accent-text underline-offset-2 hover:underline mouse:min-h-9"
                 >
                   {verTudo ? "Mostrar menos" : `Mostrar mais ${sobra}`}
                 </button>

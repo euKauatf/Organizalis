@@ -116,7 +116,7 @@ export function CalendarioMes({
               </button>
 
               <div
-                className={`mt-0.5 hidden w-full min-w-0 flex-col gap-0.5 @min-[540px]:flex ${foraDoMes ? "opacity-70" : ""}`}
+                className="mt-0.5 hidden w-full min-w-0 flex-col gap-0.5 @min-[540px]:flex"
               >
                 {visiveis.map((t) => (
                   <ChipTarefa

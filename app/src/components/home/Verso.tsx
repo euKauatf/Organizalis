@@ -38,7 +38,7 @@ export function Verso() {
             onClick={() => setOrientacao(proxima)}
             aria-label={`Mudar o verso para layout ${proxima}`}
             title={`Layout ${proxima}`}
-            className="-my-2 -mr-2 md:mr-2 grid h-11 w-11 shrink-0 place-items-center rounded-lg opacity-70 transition-opacity hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-current! md:h-9 md:w-9"
+            className="-my-2 -mr-2 md:mr-2 grid h-11 w-11 shrink-0 place-items-center rounded-lg opacity-70 transition-opacity hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-current! mouse:h-9 mouse:w-9"
           >
             {horizontal ? <PanelTop size={16} /> : <PanelLeft size={16} />}
           </button>

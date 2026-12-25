@@ -29,7 +29,7 @@ function EscolherData({ atual, aoMover }: { atual: string; aoMover: (data: strin
         onChange={(e) => setData(e.target.value)}
       />
       {data !== atual && (
-        <Botao type="submit" tamanho="sm" className="max-md:min-h-10">
+        <Botao type="submit" tamanho="sm" className="toque:min-h-10">
           Mover
         </Botao>
       )}

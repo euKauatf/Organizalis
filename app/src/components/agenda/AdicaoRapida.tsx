@@ -55,14 +55,14 @@ export function AdicaoRapida({
     <form onSubmit={enviar} className="mt-4">
       <div className="flex gap-2">
         <input
-          className="field min-h-11 !py-2 text-sm md:min-h-0"
+          className="field min-h-11 !py-2 text-sm mouse:min-h-0"
           value={texto}
           onChange={(e) => setTexto(e.target.value)}
           placeholder={placeholder}
           aria-label="Adicionar compromisso rápido"
           disabled={salvando}
         />
-        <Botao type="submit" tamanho="sm" carregando={salvando} disabled={!titulo} aria-label="Adicionar" className="min-w-11 md:min-w-0">
+        <Botao type="submit" tamanho="sm" carregando={salvando} disabled={!titulo} aria-label="Adicionar" className="min-w-11 mouse:min-w-0">
           {!salvando && <Plus size={16} />}
         </Botao>
       </div>
