@@ -88,7 +88,7 @@ function tituloSemana(dia: Date, hoje: Date, comeco: ComecoSemana): string {
 }
 
 function pilulaFiltro(ativo: boolean): string {
-  return `inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium whitespace-nowrap transition-colors md:min-h-7 md:px-2.5 ${
+  return `inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium whitespace-nowrap transition-colors mouse:min-h-7 md:px-2.5 ${
     ativo ? "border-accent bg-accent-soft text-ink" : "border-line text-ink-2 hover:bg-surface-2"
   }`;
 }
@@ -331,7 +331,7 @@ export function Agenda() {
               <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-3" />
               <input
                 ref={buscaRef}
-                className="field !py-2 !pl-9 !pr-9 text-sm min-h-11 md:min-h-0"
+                className="field !py-2 !pl-9 !pr-9 text-sm min-h-11 mouse:min-h-0"
                 placeholder="Buscar"
                 aria-label="Buscar compromissos"
                 value={busca}
@@ -425,7 +425,7 @@ export function Agenda() {
                 cheia
                 className="flex-1"
               />
-              <Botao variante="fantasma" tamanho="sm" onClick={irParaHoje} className="min-h-11 md:min-h-0">
+              <Botao variante="fantasma" tamanho="sm" onClick={irParaHoje} className="min-h-11 mouse:min-h-0">
                 Hoje
               </Botao>
             </div>
@@ -571,7 +571,7 @@ export function Agenda() {
         </Painel>
       </div>
 
-      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_320px] mt-5">
+      <div className="grid gap-5 xl:grid-cols-2 mt-5">
         <Painel id="atrasadas" className="p-5 sm:p-6 min-w-0">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="section-title">
@@ -622,7 +622,7 @@ export function Agenda() {
           <Paginacao pagina={pagA.atual} total={pagA.total} aoMudar={setPagAtrasadas} />
         </Painel>
 
-        <Painel className="p-5 sm:p-6">
+        <Painel className="p-5 sm:p-6 min-w-0">
           <h2 className="section-title">
             Próximos 30 dias{" "}
             <span className="ml-1 rounded-full bg-surface-2 px-2 py-0.5 text-xs font-semibold tabular align-middle text-ink-3">
