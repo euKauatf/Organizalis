@@ -134,18 +134,43 @@ Ordem, cada parte com o ok do usuário:
    - O HTTPS usa `hyper-rustls` e `tokio-rustls`, com o `ring`, o mesmo da conexão com o banco. Contra o servidor de verdade, um login inexistente voltou como senha errada em 1,4 s, e um certificado de outro endereço foi recusado.
    - O app instalado no computador do usuário já tem o login: instalador de 2026-12-24, 15:16. Falta entrar por ele com a conta de teste, no servidor de verdade, o que só o usuário pode fazer.
    - Os rascunhos e temas de hoje ficam no modo sem login. Levá-los para a conta é da parte 3, junto com os dados.
-   - No modo conta, o app não faz backup nenhum até a parte 2.
+   - O app instalado em 2026-12-24 não faz backup nenhum no modo conta. O próximo instalador, com a parte 2, resolve.
 2. **Backup de todas as contas**, feito pelo computador do usuário com um usuário do banco que só lê. Sem isso, o backup semanal de hoje pararia, porque o app deixa de conhecer a senha do banco. Testar restaurando num banco local.
    - Etapa 1 feita em 2026-12-24, só com bancos de teste neste computador: o usuário que só lê (`servidor criar-leitor`) e o backup (`backup_contas.rs`). Duas contas com notas, imagens e compromissos foram copiadas, restauradas e comparadas, sem diferença. Num servidor vazio, seguindo o texto de ajuda, as duas pessoas entraram e viram os dados.
    - O usuário do backup não consegue gravar, apagar nem criar nada. Se uma conta não puder ser lida, o backup inteiro é recusado e não deixa sobras.
-   - Etapa 2, à espera do ok: guardar o endereço desse usuário no app, backup semanal também no modo conta, aviso se atrasar e quantos guardar.
-   - Etapa 3, à espera do ok: publicar o servidor, criar o usuário no Neon e testar com a conta de teste. Falta confirmar se o Neon aceita o comando.
+   - Etapa 2 feita em 2026-12-24, sem instalador novo: tela em Configurações > Dados, endereço no cofre do Windows, backup semanal com ou sem login, 4 automáticos guardados de cada tipo e aviso depois de 14 dias.
+   - Testada numa cópia do app, com servidor e bancos locais: endereço errado, do dono e de outro banco recusados; primeiro backup; automático no modo conta; aviso de 20 dias; senha trocada no meio e conserto. O endereço não fica na página nem no registro.
+   - Etapa 3 preparada em 2026-12-25, à espera do ok. O roteiro está logo abaixo, em "Roteiro da etapa 3 do backup".
 3. **Mudança dos dados.** Backup, gravações paradas em São Paulo, cópia para o banco da conta, comparação linha a linha (o mesmo método de `nuvem.rs`) e só então a troca. Conferir antes se tudo cabe na cota de 150 MB. O banco de São Paulo fica 30 dias só para leitura.
 4. **Fecho.** Instalador novo, senha do banco antigo trocada e a conta de teste apagada.
 
 Pronto quando: iPhone e computador mostram os mesmos dados, conferidos com o backup, e um backup foi restaurado com sucesso.
 
 Para voltar atrás: até a troca, basta não trocar. Depois dela, o banco de São Paulo tem tudo até aquele dia, e os backups têm o resto.
+
+#### Roteiro da etapa 3 do backup
+
+O site no ar em 2026-12-25 é anterior aos Hábitos e ao histórico das notas. Publicar leva também essas duas novidades, e com elas as migrações 014 e 015.
+
+| Passo | Quem faz | O que muda | Como voltar |
+|---|---|---|---|
+| 1. Commit e push | usuário | só o GitHub; o Render não publica sozinho | novo commit |
+| 2. Manual Deploy no Render | usuário | site novo; cada conta recebe a 014 e a 015 no primeiro uso | "Voltar o servidor", abaixo |
+| 3. Conferir o site e a conta de teste no iPhone | os dois | nada | |
+| 4. Backup pelo app instalado e cópia do instalador atual | os dois | nada | |
+| 5. Gerar o instalador, instalar e abrir | o Claude gera, o usuário instala | o banco de São Paulo recebe a 014 e a 015; os outros PCs pedem atualização | "Voltar o app", abaixo |
+| 6. Entrar com a conta de teste no app e rodar `servidor/Criar-Leitor.ps1` | usuário | usuário `organizalis_leitor` no Neon da Virgínia | "Desligar o leitor", abaixo |
+| 7. Colar o endereço em Configurações > Dados | usuário | endereço no cofre e primeiro backup | Desligar, na mesma tela |
+| 8. Restaurar esse backup num banco local e conferir | o Claude | nada na nuvem | |
+
+- O Render publica o que está no GitHub, mas o instalador sai da pasta deste computador. No passo 5, nenhum outro chat pode estar com mudança pela metade em `app/`, `nucleo/` ou `desktop/`: tudo commitado e testado antes.
+- Parar no passo que falhar. O 6 depende do 5, porque só o app novo tem a tela.
+- A tela só aparece para a conta que cuida do servidor. Se a de teste não for essa, usar a que for.
+- Voltar o servidor: o Rollback do Render sozinho não basta, porque a versão antiga recusa o banco já migrado (erro 426). Antes, em cada banco `conta_...`, no SQL Editor do Neon: `DELETE FROM migracoes WHERE numero IN (14, 15);`. Ensaiado aqui em 2026-12-25: a versão antiga volta a ler e gravar, e a nova entra depois sem perder nada. O plano grátis do Render só volta às duas publicações anteriores.
+- Voltar o app: o mesmo comando no banco de São Paulo e o instalador antigo. As tabelas novas ficam, sem uso. Não ensaiado no Neon. O instalador novo sai com o mesmo nome do antigo, então copiar o antigo antes.
+- Desligar o leitor: `ALTER ROLE organizalis_leitor NOLOGIN;`. Rodar o `Criar-Leitor.ps1` de novo religa, com outra senha.
+- Falta confirmar no Neon: `ALTER ROLE ... SET` e `ALTER DEFAULT PRIVILEGES`. Criar usuário por comando já funcionou lá, em "Levar para a nuvem". Não criar esse usuário pelo painel do Neon: ele nasceria com poderes demais, e o app o recusaria.
+- Tráfego: o Neon grátis dá 5 GB por mês por projeto e suspende o banco até o mês seguinte se passar. Cinco contas cheias, de 150 MB, dariam perto de 3 GB por mês só de backup semanal. Medir antes da etapa 5.
 
 ### Etapa 5: as outras pessoas
 
