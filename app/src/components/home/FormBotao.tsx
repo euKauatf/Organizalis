@@ -1,9 +1,15 @@
 import { useState } from "react";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, FolderOpen } from "lucide-react";
 import { Botao } from "../ui";
+import { api } from "../../lib/api";
+import { useCarregar } from "../../lib/hooks";
 import { DESTINOS, ICONES_ATALHO, TONS_ATALHO, type Atalho, type IconeAtalho, type TomAtalho } from "../../lib/layout";
+import type { ItemAnotacao } from "../../lib/types";
 import { BlocoAtalho } from "./Blocos";
+import { EscolherNota } from "./EscolherNota";
 import { ICONES, TONS } from "./iconesAtalho";
+
+const ehDaNota = (para: string) => /^\/anotacao\/\d+$/.test(para);
 
 export function FormBotao({
   inicial,
@@ -15,12 +21,31 @@ export function FormBotao({
   aoConcluir: (atalho: Atalho) => void;
 }) {
   const [para, setPara] = useState(inicial?.para ?? DESTINOS[0].para);
+  const notaInicial = inicial && ehDaNota(inicial.para) ? inicial.para.split("/")[2] : null;
+  const atual = useCarregar<ItemAnotacao | null>(
+    () => (notaInicial ? api<ItemAnotacao>(`/api/anotacoes/${notaInicial}`) : Promise.resolve(null)),
+    [notaInicial],
+    null,
+  );
+  const [escolhida, setEscolhida] = useState("");
+  const [escolhendo, setEscolhendo] = useState(false);
   const destino = DESTINOS.find((d) => d.para === para);
-  const padrao = destino?.nome ?? inicial?.rotulo ?? "";
+  const levaANota = ehDaNota(para);
+  const faltaNota = escolhendo && !levaANota;
+  const nota = escolhida || (atual.dados?.titulo ?? "");
+  const padrao = destino?.nome ?? ((levaANota && nota) || inicial?.rotulo || "");
   const [texto, setTexto] = useState(inicial && inicial.rotulo !== destino?.nome ? inicial.rotulo : "");
   const [icone, setIcone] = useState<IconeAtalho>(inicial?.icone ?? destino?.icone ?? "casa");
   const [tom, setTom] = useState<TomAtalho>(inicial?.tom ?? "accent");
   const atalho = { rotulo: texto.trim() || padrao, para, icone, tom };
+
+  const levarPara = (novo: string, iconeNovo: IconeAtalho) => {
+    const iconeDeAntes = levaANota ? "anotacao" : destino?.icone;
+    setPara(novo);
+    setEscolhendo(false);
+    if (texto.trim() === padrao) setTexto("");
+    if (!iconeDeAntes || icone === iconeDeAntes) setIcone(iconeNovo);
+  };
 
   return (
     <div className="space-y-3">
@@ -29,18 +54,15 @@ export function FormBotao({
         <div role="radiogroup" aria-label="Destino do botão" className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
           {DESTINOS.map((d) => {
             const I = ICONES[d.icone];
-            const marcado = para === d.para;
+            const marcado = !escolhendo && para === d.para;
             return (
               <button
                 key={d.para}
                 type="button"
                 role="radio"
                 aria-checked={marcado}
-                onClick={() => {
-                  setPara(d.para);
-                  if (!destino || icone === destino.icone) setIcone(d.icone);
-                }}
-                className={`flex items-center gap-2 rounded-lg border px-2.5 py-2 text-left text-sm font-medium transition-colors ${
+                onClick={() => levarPara(d.para, d.icone)}
+                className={`flex min-h-11 items-center gap-2 rounded-lg border px-2.5 py-2 text-left mouse:min-h-0 text-sm font-medium transition-colors ${
                   marcado ? "border-accent bg-accent-soft text-accent-text" : "border-line text-ink-2 hover:bg-surface-2"
                 }`}
               >
@@ -49,7 +71,41 @@ export function FormBotao({
               </button>
             );
           })}
+          <button
+            type="button"
+            role="radio"
+            aria-checked={escolhendo || levaANota}
+            onClick={() => setEscolhendo(true)}
+            className={`flex min-h-11 items-center gap-2 rounded-lg border px-2.5 py-2 text-left mouse:min-h-0 text-sm font-medium transition-colors ${
+              escolhendo || levaANota
+                ? "border-accent bg-accent-soft text-accent-text"
+                : "border-line text-ink-2 hover:bg-surface-2"
+            }`}
+          >
+            <FolderOpen size={15} strokeWidth={1.75} className="shrink-0" />
+            <span className="truncate">Nota ou pasta</span>
+          </button>
         </div>
+        {escolhendo ? (
+          <div className="mt-3">
+            <EscolherNota
+              comPastas
+              aoEscolher={(item) => {
+                setEscolhida(item.titulo);
+                levarPara(`/anotacao/${item.id}`, "anotacao");
+              }}
+            />
+          </div>
+        ) : (
+          levaANota && (
+            <div className="mt-2 flex items-center justify-between gap-3 text-sm text-ink-2">
+              <p className="min-w-0 truncate">{nota ? `Abre "${nota}"` : (atual.erro ?? "Carregando o nome…")}</p>
+              <Botao variante="fantasma" tamanho="sm" onClick={() => setEscolhendo(true)}>
+                Trocar
+              </Botao>
+            </div>
+          )
+        )}
       </div>
 
       <details open={inicial !== undefined} className="group rounded-xl border border-line">
@@ -112,9 +168,9 @@ export function FormBotao({
 
       <div className="flex items-center gap-3 rounded-xl bg-surface-2 p-3">
         <div className="pointer-events-none flex h-12 min-w-0 flex-1" aria-hidden>
-          <BlocoAtalho atalho={atalho} />
+          <BlocoAtalho atalho={faltaNota ? { ...atalho, rotulo: "Escolha acima" } : atalho} />
         </div>
-        <Botao tamanho="sm" onClick={() => aoConcluir(atalho)}>
+        <Botao tamanho="sm" disabled={faltaNota} onClick={() => aoConcluir(atalho)}>
           {acao}
         </Botao>
       </div>

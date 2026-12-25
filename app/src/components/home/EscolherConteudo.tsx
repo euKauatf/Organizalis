@@ -13,12 +13,10 @@ import {
   Quote,
   Receipt,
 } from "lucide-react";
-import { Esqueleto, Modal, Abas } from "../ui";
-import { api } from "../../lib/api";
+import { Modal, Abas } from "../ui";
 import { ESTUDOS_ATIVO } from "../../lib/areas";
-import { useCarregar } from "../../lib/hooks";
 import type { Conteudo, EstiloTexto, TipoCaixa } from "../../lib/layout";
-import type { ArquivoResumo } from "../../lib/types";
+import { EscolherNota } from "./EscolherNota";
 import { FormBotao } from "./FormBotao";
 import { FormImagem } from "./FormImagem";
 
@@ -82,8 +80,6 @@ export function EscolherConteudo({
   aoEscolher: (conteudo: Conteudo) => void;
 }) {
   const [aba, setAba] = useState<Aba>("painel");
-  const arquivos = useCarregar(() => api<ArquivoResumo[]>("/api/arquivos"), [], [] as ArquivoResumo[]);
-
   const [pedindoImagem, setPedindoImagem] = useState(false);
 
   return (
@@ -144,34 +140,12 @@ export function EscolherConteudo({
           </div>
         ))}
 
-      {aba === "nota" &&
-        (arquivos.carregando ? (
-          <div className="space-y-2">
-            <Esqueleto className="h-10" />
-            <Esqueleto className="h-10" />
-          </div>
-        ) : arquivos.erro ? (
-          <p className="text-sm text-bad">{arquivos.erro}</p>
-        ) : arquivos.dados.length === 0 ? (
-          <p className="text-sm text-ink-3">Você ainda não tem notas. Crie uma em Anotações.</p>
-        ) : (
-          <>
-            <p className="mb-2 text-xs text-ink-3">O bloco mostra o começo da nota e abre ela ao clicar.</p>
-            <div className="grid max-h-72 gap-2 overflow-y-auto sm:grid-cols-2">
-              {arquivos.dados.map((a) => (
-                <button
-                  key={a.id}
-                  type="button"
-                  onClick={() => aoEscolher({ tipo: "nota", nota: a.id })}
-                  className="flex items-center gap-2.5 rounded-xl border border-line px-3 py-2.5 text-left text-sm transition-colors hover:border-accent hover:bg-surface-2"
-                >
-                  <span aria-hidden>{a.emoji}</span>
-                  <span className="truncate font-medium">{a.titulo}</span>
-                </button>
-              ))}
-            </div>
-          </>
-        ))}
+      {aba === "nota" && (
+        <>
+          <p className="mb-2 text-xs text-ink-3">O bloco mostra o começo da nota e abre ela ao clicar.</p>
+          <EscolherNota aoEscolher={(nota) => aoEscolher({ tipo: "nota", nota: nota.id })} />
+        </>
+      )}
 
       {aba === "botao" && <FormBotao acao="Adicionar" aoConcluir={(atalho) => aoEscolher({ tipo: "atalho", atalho })} />}
     </Modal>
