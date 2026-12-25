@@ -4,8 +4,9 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager};
 
+use crate::api::backup::{Backup, Tipo, ler_todos, pasta_dos_backups};
 use crate::ferramentas::Ferramentas;
-use crate::{Banco, banco_de_teste, opcoes};
+use crate::{Banco, backup_contas, banco_de_teste, opcoes};
 
 const ARQUIVO: &str = "backup.json";
 const DEPOIS_DE_ABRIR: Duration = Duration::from_secs(60);
@@ -28,16 +29,30 @@ impl Default for Salvas {
 
 #[derive(Default)]
 pub struct BackupAutomatico {
-    falha: Mutex<Option<String>>,
+    daqui: Falha,
+    contas: Falha,
 }
 
-impl BackupAutomatico {
-    fn anotar(&self, falha: Option<String>) {
-        *self.falha.lock().unwrap_or_else(|t| t.into_inner()) = falha;
+/// Por que a última tentativa não deu certo.
+#[derive(Default)]
+struct Falha(Mutex<Option<String>>);
+
+impl Falha {
+    /// Anota o resultado de uma tentativa. Devolve se é para seguir no ritmo normal.
+    fn anotar(&self, app: &AppHandle, resultado: Result<bool, String>) -> bool {
+        let falha = match resultado {
+            Ok(false) => return true,
+            Ok(true) => None,
+            Err(falha) => Some(falha),
+        };
+        let deu_certo = falha.is_none();
+        *self.0.lock().unwrap_or_else(|t| t.into_inner()) = falha;
+        let _ = app.emit("backup-mudou", ());
+        deu_certo
     }
 
-    fn falha(&self) -> Option<String> {
-        self.falha.lock().unwrap_or_else(|t| t.into_inner()).clone()
+    fn ler(&self) -> Option<String> {
+        self.0.lock().unwrap_or_else(|t| t.into_inner()).clone()
     }
 }
 
@@ -48,6 +63,17 @@ pub struct Situacao {
     atrasado: bool,
     dias: Option<i64>,
     falha: Option<String>,
+}
+
+#[derive(Serialize)]
+pub struct SituacaoDasContas {
+    configurado: bool,
+    destino: Option<String>,
+    pasta: String,
+    ultimo: Option<Backup>,
+    guardados: usize,
+    #[serde(flatten)]
+    situacao: Situacao,
 }
 
 impl Situacao {
@@ -96,21 +122,24 @@ async fn olhar(app: &AppHandle) -> bool {
         return true;
     }
     let banco = app.state::<Banco>();
-    if banco.api.conta().is_some() {
-        return true;
-    }
-    let Some(conexao) = banco.ligacao().conexao.clone() else {
-        return true;
+    let estado = app.state::<BackupAutomatico>();
+    // Com login também: os dados da ligação direta continuam sendo da pessoa.
+    let conexao = banco.ligacao().conexao.clone();
+    let daqui = match conexao {
+        Some(conexao) => banco.api.backup_da_semana(&conexao, INTERVALO_DIAS).await,
+        None => Ok(false),
     };
-    let falha = match banco.api.backup_da_semana(&conexao, INTERVALO_DIAS).await {
-        Ok(false) => return true,
-        Ok(true) => None,
-        Err(falha) => Some(falha),
+    let contas = match backup_contas::leitor_guardado() {
+        Ok(Some(leitor)) => {
+            backup_contas::fazer_se_passou(banco.api.documentos(), &leitor, INTERVALO_DIAS)
+                .await
+                .map_err(|erro| erro.mensagem())
+        }
+        Ok(None) => Ok(false),
+        Err(falha) => Err(falha),
     };
-    let deu_certo = falha.is_none();
-    app.state::<BackupAutomatico>().anotar(falha);
-    let _ = app.emit("backup-mudou", ());
-    deu_certo
+    let daqui = estado.daqui.anotar(app, daqui);
+    estado.contas.anotar(app, contas) && daqui
 }
 
 #[tauri::command]
@@ -124,8 +153,41 @@ pub async fn situacao_backup(
         opcoes::ler::<Salvas>(&app, ARQUIVO).automatico,
         Ferramentas::instaladas(),
         dias,
-        estado.falha(),
+        estado.daqui.ler(),
     ))
+}
+
+#[tauri::command]
+pub async fn situacao_backup_contas(
+    app: AppHandle,
+    banco: tauri::State<'_, Banco>,
+    estado: tauri::State<'_, BackupAutomatico>,
+) -> Result<SituacaoDasContas, String> {
+    let leitor = backup_contas::leitor_guardado();
+    let falha = leitor.as_ref().err().cloned().or(estado.contas.ler());
+    let leitor = leitor.ok().flatten();
+    let pasta = pasta_dos_backups(banco.api.documentos());
+    let backups = ler_todos(pasta.clone(), Tipo::Contas)
+        .await
+        .map_err(|erro| erro.mensagem())?;
+    let dias = banco.api.dias_sem_backup_das_contas().await?;
+    // Sem o endereço, não há o que atrasar.
+    let possivel = Ferramentas::instaladas();
+    let mut situacao = Situacao::nova(
+        opcoes::ler::<Salvas>(&app, ARQUIVO).automatico,
+        possivel && leitor.is_some(),
+        dias,
+        falha,
+    );
+    situacao.possivel = possivel;
+    Ok(SituacaoDasContas {
+        configurado: leitor.is_some(),
+        destino: leitor.map(|leitor| leitor.servidor),
+        pasta: pasta.display().to_string(),
+        guardados: backups.len(),
+        ultimo: backups.into_iter().next(),
+        situacao,
+    })
 }
 
 #[tauri::command]

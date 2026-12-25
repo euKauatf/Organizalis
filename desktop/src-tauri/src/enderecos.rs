@@ -2,6 +2,8 @@ use std::{path::PathBuf, process::Command};
 
 use tauri::Url;
 
+use crate::{Banco, api::backup::pasta_dos_backups};
+
 const ACEITOS: [&str; 4] = ["http", "https", "mailto", "tel"];
 const FALHOU: &str = "Não consegui abrir esse endereço.";
 
@@ -16,8 +18,7 @@ fn conferir(endereco: &str) -> Option<Url> {
 #[tauri::command]
 pub fn abrir_endereco(endereco: &str) -> Result<(), String> {
     let url = conferir(endereco).ok_or("Esse endereço não pode ser aberto.")?;
-    let sistema = std::env::var_os("SystemRoot").map_or_else(|| r"C:\Windows".into(), PathBuf::from);
-    Command::new(sistema.join(r"System32\rundll32.exe"))
+    Command::new(pasta_do_windows().join(r"System32\rundll32.exe"))
         .arg("url.dll,FileProtocolHandler")
         .arg(url.as_str())
         .spawn()
@@ -26,6 +27,26 @@ pub fn abrir_endereco(endereco: &str) -> Result<(), String> {
             log::error!("não consegui abrir um endereço: {erro}");
             FALHOU.to_string()
         })
+}
+
+#[tauri::command]
+pub fn abrir_pasta_dos_backups(banco: tauri::State<'_, Banco>) -> Result<(), String> {
+    let pasta = pasta_dos_backups(banco.api.documentos());
+    if !pasta.is_dir() {
+        return Err("A pasta não está mais lá. O próximo backup cria outra.".to_string());
+    }
+    Command::new(pasta_do_windows().join("explorer.exe"))
+        .arg(&pasta)
+        .spawn()
+        .map(drop)
+        .map_err(|erro| {
+            log::error!("não consegui abrir a pasta dos backups: {erro}");
+            "Não consegui abrir a pasta dos backups.".to_string()
+        })
+}
+
+fn pasta_do_windows() -> PathBuf {
+    std::env::var_os("SystemRoot").map_or_else(|| r"C:\Windows".into(), PathBuf::from)
 }
 
 #[cfg(test)]

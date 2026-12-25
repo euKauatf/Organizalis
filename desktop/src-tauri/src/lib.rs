@@ -1,6 +1,6 @@
 mod api;
 mod backup_automatico;
-pub mod backup_contas;
+mod backup_contas;
 mod bandeja;
 mod cofre;
 mod conta;
@@ -548,8 +548,13 @@ pub fn run() {
             opcoes_app,
             backup_automatico::situacao_backup,
             backup_automatico::definir_backup_automatico,
+            backup_automatico::situacao_backup_contas,
+            backup_contas::guardar_leitor,
+            backup_contas::esquecer_leitor,
+            backup_contas::fazer_backup_contas,
             bandeja::definir_bandeja,
             enderecos::abrir_endereco,
+            enderecos::abrir_pasta_dos_backups,
             inicio::definir_inicio_com_windows
         ])
         .setup(|app| {

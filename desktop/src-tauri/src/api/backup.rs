@@ -13,25 +13,85 @@ use nucleo::{
 };
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, MutexGuard};
 
 use super::ROTA_BACKUP;
 use crate::ferramentas::{FalhaDaFerramenta, Ferramentas, rodar};
 
-const PREFIXO: &str = "organizalis-";
-const PREFIXO_DAS_CONTAS: &str = "organizalis-contas-";
 const FORMATO_DATA: &str = "%Y-%m-%d-%H%M%S";
 const ARQUIVO_BANCO: &str = "brain_db.dump";
+pub(crate) const ARQUIVO_DAS_CONTAS: &str = "contas.dump";
+pub(crate) const ARQUIVO_DA_LISTA: &str = "CONTAS.txt";
 const SUFIXO_PARCIAL: &str = ".parcial";
-const SUFIXO_AUTOMATICO: &str = "-automatico";
+pub(crate) const SUFIXO_AUTOMATICO: &str = "-automatico";
 const AUTOMATICOS_GUARDADOS: usize = 4;
-const ARQUIVO_AJUDA: &str = "COMO-RESTAURAR.txt";
+pub(crate) const ARQUIVO_AJUDA: &str = "COMO-RESTAURAR.txt";
 const AJUDA: &str = include_str!("como_restaurar.txt");
 const FALHA_AO_GRAVAR: &str =
     "Não consegui gravar o backup. Confira o espaço em disco e tente de novo.";
+const JA_TEM_UM: &str = "Já tem um backup em andamento.";
 const FALHA_AO_LER: &str = "Não consegui ler a pasta de backups.";
 
-pub(crate) static EM_ANDAMENTO: Mutex<()> = Mutex::const_new(());
+static EM_ANDAMENTO: Mutex<()> = Mutex::const_new(());
+
+/// Os dois backups ficam na mesma pasta, e cada um só enxerga e só apaga os seus.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Tipo {
+    /// O banco a que este computador está ligado direto.
+    Daqui,
+    /// Todas as contas do servidor.
+    Contas,
+}
+
+impl Tipo {
+    fn prefixo(self) -> &'static str {
+        match self {
+            Self::Daqui => "organizalis-",
+            Self::Contas => "organizalis-contas-",
+        }
+    }
+
+    /// Sem este arquivo, a pasta não é um backup.
+    fn principal(self) -> &'static str {
+        match self {
+            Self::Daqui => ARQUIVO_BANCO,
+            Self::Contas => ARQUIVO_DAS_CONTAS,
+        }
+    }
+
+    fn e_dele(self, arquivo: &str) -> bool {
+        arquivo == self.principal()
+            || arquivo == ARQUIVO_AJUDA
+            || self == Self::Contas
+                && (arquivo == ARQUIVO_DA_LISTA
+                    || arquivo.strip_suffix(".dump").is_some_and(nome_de_banco))
+    }
+
+    pub(crate) fn nome_novo(self, sufixo: &str) -> String {
+        let agora = Local::now().format(FORMATO_DATA);
+        format!("{}{agora}{sufixo}", self.prefixo())
+    }
+}
+
+/// O nome vira arquivo e vem do servidor, então só passa o formato que ele cria.
+pub(crate) fn nome_de_banco(nome: &str) -> bool {
+    nome.strip_prefix("conta_").is_some_and(|codigo| {
+        codigo.len() == 16
+            && codigo
+                .bytes()
+                .all(|letra| matches!(letra, b'0'..=b'9' | b'a'..=b'f'))
+    })
+}
+
+pub(crate) async fn esperar_a_vez() -> MutexGuard<'static, ()> {
+    EM_ANDAMENTO.lock().await
+}
+
+pub(crate) fn pegar_a_vez() -> Result<MutexGuard<'static, ()>, ErroApi> {
+    EM_ANDAMENTO
+        .try_lock()
+        .map_err(|_| ErroApi::conflito(JA_TEM_UM))
+}
 
 #[derive(Clone)]
 struct Origem {
@@ -43,7 +103,7 @@ struct Origem {
 struct Pedido {}
 
 #[derive(Serialize)]
-struct Backup {
+pub(crate) struct Backup {
     nome: String,
     criado_em: NaiveDateTime,
     tamanho: u64,
@@ -79,7 +139,7 @@ pub fn rotas(documentos: &Path, conexao: Conexao) -> Router<PgPool> {
 /// Faz um backup e devolve o caminho do arquivo do banco.
 pub async fn fazer(documentos: &Path, conexao: Conexao) -> Result<PathBuf, ErroApi> {
     let origem = Origem::nova(documentos, conexao);
-    let _trava = EM_ANDAMENTO.lock().await;
+    let _trava = esperar_a_vez().await;
     let backup = gerar(&origem, "").await?;
     Ok(origem.backups.join(backup.nome).join(ARQUIVO_BANCO))
 }
@@ -91,26 +151,36 @@ pub async fn fazer_se_passou(
     dias: i64,
 ) -> Result<bool, ErroApi> {
     let origem = Origem::nova(documentos, conexao);
-    let _trava = EM_ANDAMENTO.lock().await;
-    if dias_desde_o_ultimo(documentos)
+    let _trava = esperar_a_vez().await;
+    if dias_desde_o_ultimo(documentos, Tipo::Daqui)
         .await?
         .is_some_and(|passados| passados < dias)
     {
         return Ok(false);
     }
     gerar(&origem, SUFIXO_AUTOMATICO).await?;
-    if let Err(erro) = em_segundo_plano(move || apagar_automaticos_antigos(&origem.backups)).await {
-        log::error!("não consegui apagar os backups automáticos antigos: {erro}");
-    }
+    limpar_automaticos(origem.backups, Tipo::Daqui).await;
     Ok(true)
 }
 
-pub async fn dias_desde_o_ultimo(documentos: &Path) -> Result<Option<i64>, ErroApi> {
-    let raiz = pasta_dos_backups(documentos);
-    let backups = em_segundo_plano(move || listar(&raiz))
-        .await
-        .map_err(|erro| falha(&erro, FALHA_AO_LER))?;
+pub(crate) async fn limpar_automaticos(raiz: PathBuf, tipo: Tipo) {
+    if let Err(erro) = em_segundo_plano(move || apagar_automaticos_antigos(&raiz, tipo)).await {
+        log::error!("não consegui apagar os backups automáticos antigos: {erro}");
+    }
+}
+
+pub(crate) async fn dias_desde_o_ultimo(
+    documentos: &Path,
+    tipo: Tipo,
+) -> Result<Option<i64>, ErroApi> {
+    let backups = ler_todos(pasta_dos_backups(documentos), tipo).await?;
     Ok(dias_ate(&backups, Local::now().naive_local()))
+}
+
+pub(crate) async fn ler_todos(raiz: PathBuf, tipo: Tipo) -> Result<Vec<Backup>, ErroApi> {
+    em_segundo_plano(move || listar(&raiz, tipo))
+        .await
+        .map_err(|erro| falha(&erro, FALHA_AO_LER))
 }
 
 /// Um backup com data no futuro, de quando o relógio estava errado, não conta.
@@ -126,9 +196,7 @@ async fn listar_backups(
     Extension(origem): Extension<Origem>,
 ) -> Result<Json<ListaBackups>, ErroApi> {
     let pasta = origem.backups.display().to_string();
-    let backups = em_segundo_plano(move || listar(&origem.backups))
-        .await
-        .map_err(|erro| falha(&erro, FALHA_AO_LER))?;
+    let backups = ler_todos(origem.backups, Tipo::Daqui).await?;
     Ok(Json(ListaBackups { pasta, backups }))
 }
 
@@ -136,9 +204,7 @@ async fn criar_backup(
     Extension(origem): Extension<Origem>,
     Corpo(Pedido {}): Corpo<Pedido>,
 ) -> Result<Json<Backup>, ErroApi> {
-    let trava = EM_ANDAMENTO
-        .try_lock()
-        .map_err(|_| ErroApi::conflito("Já tem um backup em andamento."))?;
+    let trava = pegar_a_vez()?;
     // Numa tarefa à parte, fechar a página no meio não deixa o backup pela metade.
     tokio::spawn(async move {
         let _trava = trava;
@@ -150,21 +216,16 @@ async fn criar_backup(
 }
 
 async fn gerar(origem: &Origem, sufixo: &str) -> Result<Backup, ErroApi> {
-    let nome = format!("{PREFIXO}{}{sufixo}", Local::now().format(FORMATO_DATA));
-    let parcial = abrir_pasta(&origem.backups, &nome)?;
+    let parcial = abrir_pasta(&origem.backups, &Tipo::Daqui.nome_novo(sufixo))?;
     let copiado = copiar_banco(&parcial.join(ARQUIVO_BANCO), &origem.conexao, &[]).await;
     let destino = fechar_pasta(parcial, copiado, vec![(ARQUIVO_AJUDA, AJUDA.to_string())]).await?;
 
     em_segundo_plano(move || {
-        ler_backup(&destino)?.ok_or_else(|| io::Error::other("o backup pronto não foi encontrado"))
+        ler_backup(&destino, Tipo::Daqui)?
+            .ok_or_else(|| io::Error::other("o backup pronto não foi encontrado"))
     })
     .await
     .map_err(|erro| falha(&erro, FALHA_AO_GRAVAR))
-}
-
-/// O nome das contas não serve de data, então `listar` não conta esse backup como um dos daqui.
-pub(crate) fn nome_das_contas() -> String {
-    format!("{PREFIXO_DAS_CONTAS}{}", Local::now().format(FORMATO_DATA))
 }
 
 /// Cria a pasta com um nome provisório, que `fechar_pasta` troca quando o backup está inteiro.
@@ -296,7 +357,7 @@ fn explicar(erro: FalhaDaFerramenta, conexao: &Conexao) -> ErroApi {
     falha(&erro, mensagem)
 }
 
-fn listar(raiz: &Path) -> io::Result<Vec<Backup>> {
+fn listar(raiz: &Path, tipo: Tipo) -> io::Result<Vec<Backup>> {
     let itens = match fs::read_dir(raiz) {
         Ok(itens) => itens,
         Err(erro) if erro.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
@@ -305,7 +366,7 @@ fn listar(raiz: &Path) -> io::Result<Vec<Backup>> {
     let mut backups = Vec::new();
     for item in itens {
         let pasta = item?.path();
-        match ler_backup(&pasta) {
+        match ler_backup(&pasta, tipo) {
             Ok(Some(backup)) => backups.push(backup),
             Ok(None) => {}
             Err(erro) => log::error!("não consegui ler {}: {erro}", pasta.display()),
@@ -315,14 +376,14 @@ fn listar(raiz: &Path) -> io::Result<Vec<Backup>> {
     Ok(backups)
 }
 
-fn ler_backup(pasta: &Path) -> io::Result<Option<Backup>> {
+fn ler_backup(pasta: &Path, tipo: Tipo) -> io::Result<Option<Backup>> {
     let Some(nome) = pasta.file_name().and_then(|nome| nome.to_str()) else {
         return Ok(None);
     };
-    let Some(criado_em) = ler_data(nome) else {
+    let Some(criado_em) = ler_data(nome, tipo) else {
         return Ok(None);
     };
-    if !pasta.join(ARQUIVO_BANCO).is_file() {
+    if !pasta.join(tipo.principal()).is_file() {
         return Ok(None);
     }
     Ok(Some(Backup {
@@ -332,36 +393,34 @@ fn ler_backup(pasta: &Path) -> io::Result<Option<Backup>> {
     }))
 }
 
-fn ler_data(nome: &str) -> Option<NaiveDateTime> {
-    let data = nome.strip_prefix(PREFIXO)?;
+fn ler_data(nome: &str, tipo: Tipo) -> Option<NaiveDateTime> {
+    let data = nome.strip_prefix(tipo.prefixo())?;
     let data = data.strip_suffix(SUFIXO_AUTOMATICO).unwrap_or(data);
     NaiveDateTime::parse_from_str(data, FORMATO_DATA).ok()
 }
 
-fn data_das_contas(nome: &str) -> Option<NaiveDateTime> {
-    let data = nome.strip_prefix(PREFIXO_DAS_CONTAS)?;
-    NaiveDateTime::parse_from_str(data, FORMATO_DATA).ok()
-}
-
 /// Só os automáticos, e só se dentro deles não houver nada além do que o app pôs.
-fn apagar_automaticos_antigos(raiz: &Path) -> io::Result<()> {
-    let antigos = listar(raiz)?
+fn apagar_automaticos_antigos(raiz: &Path, tipo: Tipo) -> io::Result<()> {
+    let antigos = listar(raiz, tipo)?
         .into_iter()
         .filter(|backup| backup.nome.ends_with(SUFIXO_AUTOMATICO))
         .skip(AUTOMATICOS_GUARDADOS);
     for backup in antigos {
         let pasta = raiz.join(&backup.nome);
-        if so_tem_o_backup(&pasta)? {
+        if so_tem_o_backup(&pasta, tipo)? {
             fs::remove_dir_all(pasta)?;
         }
     }
     Ok(())
 }
 
-fn so_tem_o_backup(pasta: &Path) -> io::Result<bool> {
+fn so_tem_o_backup(pasta: &Path, tipo: Tipo) -> io::Result<bool> {
     for item in fs::read_dir(pasta)? {
-        let nome = item?.file_name();
-        if nome != ARQUIVO_BANCO && nome != ARQUIVO_AJUDA {
+        if !item?
+            .file_name()
+            .to_str()
+            .is_some_and(|nome| tipo.e_dele(nome))
+        {
             return Ok(false);
         }
     }
@@ -375,7 +434,11 @@ fn apagar_sobras(raiz: &Path) -> io::Result<()> {
         let sobra = nome
             .to_str()
             .and_then(|nome| nome.strip_suffix(SUFIXO_PARCIAL))
-            .is_some_and(|nome| data_das_contas(nome).or_else(|| ler_data(nome)).is_some());
+            .is_some_and(|nome| {
+                [Tipo::Daqui, Tipo::Contas]
+                    .iter()
+                    .any(|&tipo| ler_data(nome, tipo).is_some())
+            });
         if sobra
             && item.file_type()?.is_dir()
             && let Err(erro) = fs::remove_dir_all(item.path())
@@ -476,7 +539,7 @@ mod testes {
         ];
         outros.iter().for_each(|nome| criar(&raiz, nome));
 
-        apagar_automaticos_antigos(&raiz).unwrap();
+        apagar_automaticos_antigos(&raiz, Tipo::Daqui).unwrap();
         let mut restantes: Vec<_> = fs::read_dir(&raiz)
             .unwrap()
             .map(|item| item.unwrap().file_name().into_string().unwrap())
@@ -496,8 +559,8 @@ mod testes {
     #[test]
     fn dias_contam_do_backup_mais_novo_que_nao_esta_no_futuro() {
         let raiz = pasta_de_teste();
-        let agora = ler_data("organizalis-2026-11-20-101500").unwrap();
-        assert_eq!(dias_ate(&listar(&raiz).unwrap(), agora), None);
+        let agora = ler_data("organizalis-2026-11-20-101500", Tipo::Daqui).unwrap();
+        assert_eq!(dias_ate(&listar(&raiz, Tipo::Daqui).unwrap(), agora), None);
         for nome in [
             "organizalis-2026-11-01-101500",
             "organizalis-2026-11-13-101501-automatico",
@@ -505,9 +568,59 @@ mod testes {
         ] {
             criar(&raiz, nome);
         }
-        let backups = listar(&raiz).unwrap();
+        let backups = listar(&raiz, Tipo::Daqui).unwrap();
         fs::remove_dir_all(&raiz).unwrap();
         assert_eq!(dias_ate(&backups, agora), Some(6));
+    }
+
+    #[test]
+    fn cada_tipo_so_apaga_os_seus() {
+        const PESSOA: &str = "conta_0123456789abcdef.dump";
+        let raiz = pasta_de_teste();
+        let contas = |dia: u32| format!("organizalis-contas-2026-11-0{dia}-101500-automatico");
+        for dia in 1..=6 {
+            let pasta = raiz.join(contas(dia));
+            fs::create_dir_all(&pasta).unwrap();
+            for nome in [ARQUIVO_DAS_CONTAS, ARQUIVO_DA_LISTA, ARQUIVO_AJUDA, PESSOA] {
+                fs::write(pasta.join(nome), "dados").unwrap();
+            }
+            criar(
+                &raiz,
+                &format!("organizalis-2026-11-0{dia}-101500-automatico"),
+            );
+        }
+        fs::write(raiz.join(contas(1)).join("minha.dump"), "").unwrap();
+        fs::create_dir(raiz.join("organizalis-contas-2026-11-09-101500.parcial")).unwrap();
+
+        assert_eq!(listar(&raiz, Tipo::Daqui).unwrap().len(), 6);
+        assert_eq!(listar(&raiz, Tipo::Contas).unwrap().len(), 6);
+        apagar_automaticos_antigos(&raiz, Tipo::Contas).unwrap();
+        apagar_sobras(&raiz).unwrap();
+        let daqui = listar(&raiz, Tipo::Daqui).unwrap().len();
+        let mut restantes: Vec<_> = listar(&raiz, Tipo::Contas)
+            .unwrap()
+            .into_iter()
+            .map(|backup| backup.nome)
+            .collect();
+        let total = fs::read_dir(&raiz).unwrap().count();
+        fs::remove_dir_all(&raiz).unwrap();
+        restantes.sort();
+        assert_eq!(restantes, [1, 3, 4, 5, 6].map(contas));
+        assert_eq!((daqui, total), (6, 11));
+    }
+
+    #[test]
+    fn so_o_nome_que_o_servidor_cria_vira_arquivo() {
+        assert!(nome_de_banco("conta_0123456789abcdef"));
+        for nome in [
+            "conta_0123456789abcde",
+            "conta_0123456789ABCDEF",
+            "conta_../../0123456789",
+            "postgres",
+            "",
+        ] {
+            assert!(!nome_de_banco(nome), "{nome}");
+        }
     }
 
     /// Precisa de um PostgreSQL só de teste, com o endereço em `ORGANIZALIS_TESTE_DONO`.
@@ -537,7 +650,7 @@ mod testes {
                 .ok()
                 .unwrap()
         );
-        let prontos = listar(&pasta_dos_backups(&raiz)).unwrap();
+        let prontos = listar(&pasta_dos_backups(&raiz), Tipo::Daqui).unwrap();
         assert_eq!(prontos.len(), 1);
         assert!(prontos[0].nome.ends_with(SUFIXO_AUTOMATICO));
 

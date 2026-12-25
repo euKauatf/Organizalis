@@ -7,14 +7,18 @@ use nucleo::{comum::ErroApi, conexao::Conexao};
 use sqlx::{Connection, FromRow, PgConnection};
 use tokio::time::timeout;
 
-use crate::api::backup::{
-    EM_ANDAMENTO, abrir_pasta, copiar_banco, falha, fechar_pasta, nome_das_contas,
-    pasta_dos_backups,
+use tauri::{AppHandle, Emitter};
+
+use crate::{
+    Banco,
+    api::backup::{
+        ARQUIVO_AJUDA, ARQUIVO_DA_LISTA, ARQUIVO_DAS_CONTAS, SUFIXO_AUTOMATICO, Tipo, abrir_pasta,
+        copiar_banco, dias_desde_o_ultimo, esperar_a_vez, falha, fechar_pasta, limpar_automaticos,
+        nome_de_banco, pasta_dos_backups, pegar_a_vez,
+    },
+    cofre, recusar_na_copia_de_teste,
 };
 
-const ARQUIVO_DAS_CONTAS: &str = "contas.dump";
-const ARQUIVO_DA_LISTA: &str = "CONTAS.txt";
-const ARQUIVO_AJUDA: &str = "COMO-RESTAURAR.txt";
 const AJUDA: &str = include_str!("como_restaurar_contas.txt");
 const ESPERA_POR_CONEXAO: Duration = Duration::from_secs(20);
 /// Sessões e links não valem num servidor restaurado: cada pessoa entra de novo com a senha.
@@ -25,6 +29,8 @@ const SO_A_ESTRUTURA: [&str; 3] = [
 ];
 const NAO_SO_LE: &str = "Esse usuário pode mudar os dados das contas. O backup usa só o endereço do usuário que lê, feito pelo servidor.";
 
+const OUTRO_BANCO: &str = "Esse endereço não é do banco das contas do servidor.";
+
 #[derive(FromRow)]
 struct Conta {
     nome: String,
@@ -32,11 +38,85 @@ struct Conta {
     banco: String,
 }
 
+pub fn leitor_guardado() -> Result<Option<Conexao>, String> {
+    if recusar_na_copia_de_teste().is_err() {
+        return Ok(None);
+    }
+    cofre::leitor()
+}
+
+/// Só guarda depois de entrar com ele e ver que não consegue mudar nada.
+#[tauri::command]
+pub async fn guardar_leitor(app: AppHandle, endereco: String) -> Result<(), String> {
+    recusar_na_copia_de_teste()?;
+    let leitor = Conexao::do_endereco(&endereco)?;
+    conferir_leitor(&leitor)
+        .await
+        .map_err(|erro| erro.mensagem())?;
+    cofre::guardar_leitor(&leitor)?;
+    let _ = app.emit("backup-mudou", ());
+    Ok(())
+}
+
+/// Os backups já feitos continuam na pasta.
+#[tauri::command]
+pub fn esquecer_leitor(app: AppHandle) -> Result<(), String> {
+    recusar_na_copia_de_teste()?;
+    cofre::esquecer_leitor()?;
+    let _ = app.emit("backup-mudou", ());
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn fazer_backup_contas(
+    app: AppHandle,
+    banco: tauri::State<'_, Banco>,
+) -> Result<(), String> {
+    let leitor = leitor_guardado()?.ok_or("O backup das contas ainda não foi configurado.")?;
+    let documentos = banco.api.documentos().to_path_buf();
+    // Numa tarefa à parte, fechar a página no meio não deixa o backup pela metade.
+    tauri::async_runtime::spawn(async move {
+        fazer(&documentos, &leitor)
+            .await
+            .map_err(|erro| erro.mensagem())
+    })
+    .await
+    .map_err(|erro| {
+        log::error!("o backup das contas parou: {erro}");
+        "O backup parou no meio. Tente de novo.".to_string()
+    })??;
+    let _ = app.emit("backup-mudou", ());
+    Ok(())
+}
+
 /// Copia o banco das contas e o de cada pessoa. Ou sai tudo, ou não sai nada. Devolve a pasta.
-pub async fn fazer(documentos: &Path, leitor: &Conexao) -> Result<PathBuf, ErroApi> {
-    let _trava = EM_ANDAMENTO.lock().await;
+async fn fazer(documentos: &Path, leitor: &Conexao) -> Result<PathBuf, ErroApi> {
+    let _trava = pegar_a_vez()?;
+    gerar(documentos, leitor, "").await
+}
+
+/// Faz o backup automático se o último, feito à mão ou não, tem `dias` ou mais. Devolve se fez.
+pub async fn fazer_se_passou(
+    documentos: &Path,
+    leitor: &Conexao,
+    dias: i64,
+) -> Result<bool, ErroApi> {
+    let _trava = esperar_a_vez().await;
+    if dias_desde_o_ultimo(documentos, Tipo::Contas)
+        .await?
+        .is_some_and(|passados| passados < dias)
+    {
+        return Ok(false);
+    }
+    gerar(documentos, leitor, SUFIXO_AUTOMATICO).await?;
+    limpar_automaticos(pasta_dos_backups(documentos), Tipo::Contas).await;
+    Ok(true)
+}
+
+async fn gerar(documentos: &Path, leitor: &Conexao, sufixo: &str) -> Result<PathBuf, ErroApi> {
     conferir_leitor(leitor).await?;
-    let parcial = abrir_pasta(&pasta_dos_backups(documentos), &nome_das_contas())?;
+    let nome = Tipo::Contas.nome_novo(sufixo);
+    let parcial = abrir_pasta(&pasta_dos_backups(documentos), &nome)?;
     let (copiado, lista) = match copiar(&parcial, leitor).await {
         Ok(lista) => (Ok(()), lista),
         Err(erro) => (Err(erro), String::new()),
@@ -83,11 +163,11 @@ async fn copiar(pasta: &Path, leitor: &Conexao) -> Result<String, ErroApi> {
 
 /// O endereço do dono do banco também serviria para copiar, mas não deve ficar neste computador.
 async fn conferir_leitor(leitor: &Conexao) -> Result<(), ErroApi> {
-    let so_le: bool = async {
+    let so_le: Option<bool> = async {
         let mut conexao = conectar(leitor).await?;
         let so_le = sqlx::query_scalar(
             "SELECT NOT (rolsuper OR rolcreaterole OR rolcreatedb) \
-                 AND NOT has_table_privilege('public.contas', 'INSERT, UPDATE, DELETE, TRUNCATE') \
+                 AND NOT has_table_privilege(to_regclass('public.contas'), 'INSERT, UPDATE, DELETE, TRUNCATE') \
              FROM pg_roles WHERE rolname = current_user",
         )
         .fetch_one(&mut conexao)
@@ -97,10 +177,11 @@ async fn conferir_leitor(leitor: &Conexao) -> Result<(), ErroApi> {
     }
     .await
     .map_err(|erro| sem_resposta(&erro, leitor))?;
-    if !so_le {
-        return Err(ErroApi::ruim(NAO_SO_LE));
+    match so_le {
+        Some(true) => Ok(()),
+        Some(false) => Err(ErroApi::ruim(NAO_SO_LE)),
+        None => Err(ErroApi::ruim(OUTRO_BANCO)),
     }
-    Ok(())
 }
 
 async fn conectar(conexao: &Conexao) -> Result<PgConnection, sqlx::Error> {
@@ -116,16 +197,6 @@ fn sem_resposta(erro: &sqlx::Error, leitor: &Conexao) -> ErroApi {
     falha(erro, &leitor.explicar(erro))
 }
 
-/// O nome vira arquivo e vem de fora, então só passa o formato que o servidor cria.
-fn nome_de_banco(nome: &str) -> bool {
-    nome.strip_prefix("conta_").is_some_and(|codigo| {
-        codigo.len() == 16
-            && codigo
-                .bytes()
-                .all(|letra| matches!(letra, b'0'..=b'9' | b'a'..=b'f'))
-    })
-}
-
 fn linha(arquivo: &str, conta: &Conta) -> String {
     let nome: String = conta.nome.chars().filter(|l| !l.is_control()).collect();
     format!("{arquivo}  {nome} <{}>\r\n", conta.email)
@@ -139,20 +210,6 @@ mod testes {
 
     use super::*;
     use crate::nuvem::{Retrato, diferencas, restaurar, retratar};
-
-    #[test]
-    fn so_o_nome_que_o_servidor_cria_vira_arquivo() {
-        assert!(nome_de_banco("conta_0123456789abcdef"));
-        for nome in [
-            "conta_0123456789abcde",
-            "conta_0123456789ABCDEF",
-            "conta_../../0123456789",
-            "postgres",
-            "",
-        ] {
-            assert!(!nome_de_banco(nome), "{nome}");
-        }
-    }
 
     #[test]
     fn nome_com_quebra_de_linha_nao_cria_outra_conta_na_lista() {
@@ -187,10 +244,16 @@ mod testes {
         let leitor = endereco("ORGANIZALIS_TESTE_LEITOR");
         let raiz = std::env::temp_dir().join(format!("organizalis-{}", uuid::Uuid::new_v4()));
 
-        let recusa = fazer(&raiz, &dono).await.err().unwrap();
+        let recusa = gerar(&raiz, &dono, "").await.err().unwrap();
         assert_eq!(recusa.mensagem(), NAO_SO_LE);
+        let outro = Conexao {
+            banco: "postgres".to_string(),
+            ..leitor.clone()
+        };
+        let recusa = gerar(&raiz, &outro, "").await.err().unwrap();
+        assert_eq!(recusa.mensagem(), OUTRO_BANCO);
 
-        let pasta = fazer(&raiz, &leitor).await.ok().unwrap();
+        let pasta = gerar(&raiz, &leitor, "").await.ok().unwrap();
         let mut dumps: Vec<_> = fs::read_dir(&pasta)
             .unwrap()
             .map(|item| item.unwrap().path())

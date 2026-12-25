@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 const COFRE: &str = "Organizalis";
 const NAO_LI: &str = "Não consegui ler a conexão guardada no Windows. Informe de novo.";
 const ENTRADA: &str = "banco";
+const ENTRADA_DO_LEITOR: &str = "leitor";
 const ENTRADA_DA_NUVEM: &str = "banco-nuvem";
 // O app instalado e o de desenvolvimento entram cada um com a sua sessão.
 const ENTRADA_DA_CONTA: &str = if cfg!(debug_assertions) {
@@ -42,6 +43,32 @@ pub fn ler() -> Result<Option<Conexao>, String> {
 /// senha dela não aparece em nenhum outro lugar.
 pub fn nuvem() -> Option<Conexao> {
     ler_da_entrada(ENTRADA_DA_NUVEM, NAO_LI).ok().flatten()
+}
+
+/// O usuário que só lê as contas do servidor, para o backup de todas elas.
+pub fn leitor() -> Result<Option<Conexao>, String> {
+    ler_da_entrada(
+        ENTRADA_DO_LEITOR,
+        "Não consegui ler o endereço do backup das contas guardado no Windows. Configure de novo.",
+    )
+}
+
+pub fn guardar_leitor(leitor: &Conexao) -> Result<(), String> {
+    gravar(
+        ENTRADA_DO_LEITOR,
+        leitor,
+        "Não consegui guardar o endereço no Windows. Tente de novo.",
+    )
+}
+
+pub fn esquecer_leitor() -> Result<(), String> {
+    match entrada(ENTRADA_DO_LEITOR).and_then(|entrada| entrada.delete_credential()) {
+        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+        Err(erro) => {
+            log::error!("não consegui apagar do cofre de credenciais: {erro}");
+            Err("Não consegui apagar o endereço guardado no Windows. Tente de novo.".to_string())
+        }
+    }
 }
 
 fn ler_da_entrada<T: DeserializeOwned>(nome: &str, aviso: &str) -> Result<Option<T>, String> {

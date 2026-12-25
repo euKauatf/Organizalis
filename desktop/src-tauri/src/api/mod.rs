@@ -2,7 +2,7 @@ pub(crate) mod backup;
 
 use std::{
     net::TcpListener,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{Arc, RwLock},
 };
 
@@ -81,6 +81,11 @@ impl Api {
             .unwrap_or_else(|trava| trava.into_inner()) = origem;
     }
 
+    /// Onde fica a pasta dos backups.
+    pub fn documentos(&self) -> &Path {
+        &self.documentos
+    }
+
     /// Faz um backup do banco e devolve o caminho do arquivo.
     pub async fn fazer_backup(&self, conexao: &Conexao) -> Result<PathBuf, String> {
         backup::fazer(&self.documentos, conexao.clone())
@@ -97,7 +102,13 @@ impl Api {
 
     /// Dias desde o último backup, ou `None` se ainda não há nenhum.
     pub async fn dias_sem_backup(&self) -> Result<Option<i64>, String> {
-        backup::dias_desde_o_ultimo(&self.documentos)
+        backup::dias_desde_o_ultimo(&self.documentos, backup::Tipo::Daqui)
+            .await
+            .map_err(|erro| erro.mensagem())
+    }
+
+    pub async fn dias_sem_backup_das_contas(&self) -> Result<Option<i64>, String> {
+        backup::dias_desde_o_ultimo(&self.documentos, backup::Tipo::Contas)
             .await
             .map_err(|erro| erro.mensagem())
     }

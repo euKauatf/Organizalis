@@ -5,6 +5,13 @@ import { useCarregar } from "../../lib/hooks";
 import { definirBandeja, definirInicioComWindows, lerOpcoesApp, type OpcoesApp } from "../../lib/opcoesApp";
 import { Interruptor, Linha } from "./Pecas";
 
+const MONTADO_EM: string = import.meta.env.VITE_MONTADO_EM;
+
+function montagem(iso: string): string {
+  const data = new Date(iso);
+  return `, de ${data.toLocaleDateString("pt-BR")} às ${data.toLocaleTimeString("pt-BR", { timeStyle: "short" })}`;
+}
+
 export function SecaoApp() {
   const toast = useToast();
   const { dados: opcoes, erro, recarregar } = useCarregar<OpcoesApp | null>(lerOpcoesApp, [], null);
@@ -60,7 +67,7 @@ export function SecaoApp() {
       <Linha rotulo="Versão">
         <span className="tabular text-sm text-ink-2">
           {opcoes.versao}
-          {!opcoes.instalado && " (desenvolvimento)"}
+          {!opcoes.instalado ? " (desenvolvimento)" : MONTADO_EM && montagem(MONTADO_EM)}
         </span>
       </Linha>
     </>

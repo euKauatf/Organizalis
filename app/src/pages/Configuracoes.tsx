@@ -31,6 +31,7 @@ import { LinhaInstalar } from "../components/configuracoes/LinhaInstalar";
 import { LinhaOndeFicam } from "../components/configuracoes/LinhaOndeFicam";
 import { LinhaConexao } from "../components/configuracoes/LinhaConexao";
 import { LinhaSemLogin } from "../components/configuracoes/LinhaSemLogin";
+import { LinhaBackupContas } from "../components/configuracoes/LinhaBackupContas";
 import { LinhaSemBackup } from "../components/configuracoes/LinhaSemBackup";
 import { Interruptor, Linha, Secao, Tecla } from "../components/configuracoes/Pecas";
 import { GravarAtalho } from "../components/configuracoes/GravarAtalho";
@@ -63,6 +64,7 @@ import { mensagemDeErro } from "../lib/api";
 import { COM_CONTA, contaAberta, NO_SITE } from "../lib/conta";
 
 const ATALHOS_ID = "atalhos";
+const CUIDA_DO_SERVIDOR = estaNoDesktop() && contaAberta?.dono === true;
 // Em tela de toque não há teclado para eles.
 const SO_COM_TECLADO = "pointer-coarse:hidden";
 
@@ -457,11 +459,22 @@ export function Configuracoes() {
 
           <Secao id="dados" titulo="Dados">
             {COM_CONTA ? (
-              <LinhaSemBackup />
+              CUIDA_DO_SERVIDOR ? (
+                <>
+                  <LinhaBackupContas />
+                  <LinhaBackupAutomatico />
+                </>
+              ) : (
+                <>
+                  <LinhaSemBackup />
+                  <LinhaBackupContas soConfigurado />
+                </>
+              )
             ) : (
               <>
                 <LinhaConexao />
                 <LinhaBackup />
+                <LinhaBackupContas soConfigurado />
                 <LinhaBackupAutomatico />
               </>
             )}

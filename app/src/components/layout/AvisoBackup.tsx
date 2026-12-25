@@ -3,24 +3,63 @@ import { Botao } from "../ui";
 import { useToast } from "../ui/Toast";
 import { api, mensagemDeErro } from "../../lib/api";
 import { useSalvo } from "../../lib/armazenamento";
-import { useSituacaoBackup } from "../../lib/backup";
+import { fazerBackupContas, useSituacaoBackup, useSituacaoBackupContas, type SituacaoBackup } from "../../lib/backup";
+import { COM_CONTA } from "../../lib/conta";
 import { useAgora } from "../../lib/hooks";
 
 const DIA_MS = 86_400_000;
 const CALAR_DIAS = 7;
 
 export function AvisoBackup() {
+  const daqui = useSituacaoBackup();
+  const contas = useSituacaoBackupContas();
+  return (
+    <>
+      {!COM_CONTA && (
+        <Aviso
+          {...daqui}
+          chave="organizalis-aviso-backup"
+          oQue="Seus dados"
+          qual="O último backup"
+          copiar={() => api("/api/backup", { method: "POST", body: {} })}
+        />
+      )}
+      <Aviso
+        {...contas}
+        chave="organizalis-aviso-backup-contas"
+        oQue="As contas do servidor"
+        qual="O último backup das contas"
+        copiar={fazerBackupContas}
+      />
+    </>
+  );
+}
+
+function Aviso({
+  dados: situacao,
+  recarregar,
+  chave,
+  oQue,
+  qual,
+  copiar,
+}: {
+  dados: SituacaoBackup | null;
+  recarregar: () => Promise<void>;
+  chave: string;
+  oQue: string;
+  qual: string;
+  copiar: () => Promise<unknown>;
+}) {
   const toast = useToast();
   const agora = useAgora();
-  const { dados: situacao, recarregar } = useSituacaoBackup();
-  const [caladoAte, setCaladoAte] = useSalvo<number>("organizalis-aviso-backup", 0);
+  const [caladoAte, setCaladoAte] = useSalvo<number>(chave, 0);
   const [fazendo, setFazendo] = useState(false);
   if (!situacao?.atrasado || agora.getTime() < caladoAte) return null;
 
   const fazer = async () => {
     setFazendo(true);
     try {
-      await api("/api/backup", { method: "POST", body: {} });
+      await copiar();
       toast("Backup pronto.");
     } catch (e) {
       toast(mensagemDeErro(e), "erro");
@@ -36,8 +75,8 @@ export function AvisoBackup() {
     >
       <p className="min-w-0 text-ink">
         {situacao.dias === null
-          ? "Seus dados ainda não têm backup neste computador."
-          : `O último backup neste computador foi há ${situacao.dias} dias.`}
+          ? `${oQue} ainda não têm backup neste computador.`
+          : `${qual} neste computador foi há ${situacao.dias} dias.`}
       </p>
       <div className="flex flex-wrap gap-2">
         <Botao

@@ -33,8 +33,8 @@ export function LinhaBackupAutomatico() {
       rotulo={ROTULO}
       dica={
         <>
-          Com o app aberto, faz um backup quando o último passa de 7 dias. Guarda os 4 automáticos mais novos e não apaga os
-          que você fez.
+          Com o app aberto, com ou sem login, faz um backup quando o último passa de 7 dias. Guarda os 4 automáticos mais
+          novos de cada tipo e não apaga os que você fez.
           {situacao.automatico && situacao.falha && (
             <span className="mt-2 block text-ink-2" role="status">
               A última tentativa não deu certo. {situacao.falha}
