@@ -1,7 +1,7 @@
 use nucleo::{comum::ErroApi, criar_pool, estrutura::criar_conta};
 use sqlx::{Executor, FromRow, PgPool};
 
-use crate::{app::App, codigo::Resumo, contas::LINK_VENCIDO};
+use crate::{app::App, codigo::Resumo, contas::LINK_VENCIDO, leitor};
 
 const FALHOU: &str = "Não consegui criar a conta. Tente de novo em alguns minutos.";
 
@@ -87,7 +87,11 @@ async fn montar(
         .await
         .map_err(falhou)?;
     let dela = criar_pool(&app.dados().conexao(banco), 1);
-    let pronta = criar_conta(&dela).await;
+    let pronta = async {
+        criar_conta(&dela).await?;
+        leitor::liberar_se_existe(&mut *dela.acquire().await?).await
+    }
+    .await;
     dela.close().await;
     pronta?;
 

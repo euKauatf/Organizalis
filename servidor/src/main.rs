@@ -5,6 +5,7 @@ mod config;
 mod contas;
 mod dados;
 mod dono;
+mod leitor;
 mod nova;
 mod registro;
 mod senha;
@@ -22,7 +23,8 @@ use config::Config;
 const AJUDA: &str = "Uso:
   servidor                      atende os pedidos
   servidor convidar-dono EMAIL  mostra um link para criar a conta de quem cuida do servidor
-  servidor redefinir EMAIL      mostra um link para trocar a senha de uma conta";
+  servidor redefinir EMAIL      mostra um link para trocar a senha de uma conta
+  servidor criar-leitor         cria o usuário que só lê, para o backup, e mostra o endereço dele, com a senha";
 
 #[tokio::main]
 async fn main() -> ExitCode {
@@ -40,13 +42,14 @@ async fn rodar() -> Result<(), String> {
     let pedido: Vec<String> = std::env::args().skip(1).collect();
     let pedido: Vec<&str> = pedido.iter().map(String::as_str).collect();
     let app = || Config::do_ambiente().and_then(App::novo);
-    let link = match pedido[..] {
+    let resposta = match pedido[..] {
         [] => return servir(app()?).await,
         ["convidar-dono", email] => dono::link_de_convite(&app()?, email, true).await,
         ["redefinir", email] => dono::link_de_redefinicao(&app()?, email).await,
+        ["criar-leitor"] => leitor::criar(&app()?).await,
         _ => return Err(AJUDA.to_string()),
     };
-    println!("{}", link.map_err(ErroApi::mensagem)?);
+    println!("{}", resposta.map_err(ErroApi::mensagem)?);
     Ok(())
 }
 
