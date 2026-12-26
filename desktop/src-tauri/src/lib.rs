@@ -7,6 +7,7 @@ mod conta;
 mod enderecos;
 mod ferramentas;
 mod inicio;
+mod mudanca;
 mod nuvem;
 mod opcoes;
 
@@ -82,6 +83,8 @@ struct SituacaoConta {
     ligada: bool,
     chave: String,
     tem_banco: bool,
+    /// Se há uma sessão guardada, mesmo com o app usando o banco direto.
+    entrou: bool,
 }
 
 #[derive(Serialize)]
@@ -187,14 +190,19 @@ fn situacao_conta(banco: tauri::State<'_, Banco>) -> SituacaoConta {
         ligada: banco.api.conta().is_some(),
         chave: banco.chave.clone(),
         tem_banco: banco.ligacao().conexao.is_some(),
+        entrou: sessao_guardada().is_ok_and(|sessao| sessao.is_some()),
     }
+}
+
+fn sessao_guardada() -> Result<Option<String>, String> {
+    recusar_na_copia_de_teste()?;
+    Ok(cofre::conta()?.and_then(|conta| conta.sessao))
 }
 
 /// Passa a pedir os dados ao servidor, com login. A ligação direta continua guardada.
 #[tauri::command]
 async fn usar_conta(banco: tauri::State<'_, Banco>) -> Result<(), String> {
-    recusar_na_copia_de_teste()?;
-    let sessao = cofre::conta()?.and_then(|conta| conta.sessao);
+    let sessao = sessao_guardada()?;
     let conta = cofre::Conta {
         ligada: true,
         sessao,
@@ -207,8 +215,7 @@ async fn usar_conta(banco: tauri::State<'_, Banco>) -> Result<(), String> {
 
 #[tauri::command]
 async fn usar_banco(banco: tauri::State<'_, Banco>) -> Result<(), String> {
-    recusar_na_copia_de_teste()?;
-    let sessao = cofre::conta()?.and_then(|conta| conta.sessao);
+    let sessao = sessao_guardada()?;
     cofre::guardar_conta(&cofre::Conta {
         ligada: false,
         sessao,
@@ -249,8 +256,9 @@ async fn ligar_ao_banco(
     let conexao = match pedido {
         PedidoConexao::Endereco { endereco } => Conexao::do_endereco(&endereco)?,
         PedidoConexao::Local { senha } => Conexao::deste_computador(senha, "brain_db".to_string()),
-        PedidoConexao::Nuvem => cofre::nuvem()
-            .ok_or("Não achei a conexão da nuvem guardada neste computador.")?,
+        PedidoConexao::Nuvem => {
+            cofre::nuvem().ok_or("Não achei a conexão da nuvem guardada neste computador.")?
+        }
     };
     conexao.testar().await?;
     banco.trocar(&conexao).await
@@ -284,12 +292,10 @@ async fn levar_para_nuvem(
 fn copiar_conexao(banco: tauri::State<'_, Banco>) -> Result<(), String> {
     let conexao = banco.ligacao().conexao.clone();
     match conexao {
-        Some(conexao) if !conexao.local() => {
-            copiar_texto(&conexao.endereco()).map_err(|erro| {
-                log::error!("não consegui copiar a conexão: {erro}");
-                "Não consegui copiar. Tente de novo.".to_string()
-            })
-        }
+        Some(conexao) if !conexao.local() => copiar_texto(&conexao.endereco()).map_err(|erro| {
+            log::error!("não consegui copiar a conexão: {erro}");
+            "Não consegui copiar. Tente de novo.".to_string()
+        }),
         _ => Err("Só dá para usar em outro computador um banco que está na nuvem.".to_string()),
     }
 }
@@ -545,6 +551,8 @@ pub fn run() {
             ligar_ao_banco,
             levar_para_nuvem,
             copiar_conexao,
+            mudanca::conferir_conta,
+            mudanca::levar_para_conta,
             opcoes_app,
             backup_automatico::situacao_backup,
             backup_automatico::definir_backup_automatico,

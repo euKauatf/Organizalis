@@ -1,19 +1,19 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, CloudUpload, Loader2 } from "lucide-react";
+import { CloudUpload } from "lucide-react";
 import { AvisoErro, Botao, Campo, Modal } from "../ui";
 import { mensagemDeErro } from "../../lib/api";
 import { levarParaNuvem, ouvirPassos, type PassoNuvem, type ResumoNuvem } from "../../lib/conexao";
+import { contar } from "./contar";
+import { PassosDoEnvio, type PassoComNome } from "./PassosDoEnvio";
 import { Linha } from "./Pecas";
 
-const PASSOS: { id: PassoNuvem; rotulo: string }[] = [
+const PASSOS: PassoComNome[] = [
   { id: "destino", rotulo: "Conferir o banco novo" },
   { id: "backup", rotulo: "Fazer um backup neste computador" },
   { id: "envio", rotulo: "Enviar os dados" },
   { id: "conferencia", rotulo: "Comparar as duas cópias" },
   { id: "troca", rotulo: "Ligar o app à nuvem" },
 ];
-
-const contar = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
 
 export function LinhaNuvem() {
   const entrada = useRef<HTMLInputElement>(null);
@@ -23,7 +23,6 @@ export function LinhaNuvem() {
   const [levando, setLevando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [resumo, setResumo] = useState<ResumoNuvem | null>(null);
-  const atual = PASSOS.findIndex((p) => p.id === passo);
 
   useEffect(() => {
     if (!levando) return;
@@ -51,7 +50,7 @@ export function LinhaNuvem() {
     setErro(null);
     setPasso("destino");
     setLevando(true);
-    const parar = await ouvirPassos(setPasso);
+    const parar = await ouvirPassos("levar-para-nuvem", setPasso);
     try {
       setResumo(await levarParaNuvem(endereco.trim()));
       setEndereco("");
@@ -79,9 +78,7 @@ export function LinhaNuvem() {
           <div className="space-y-5">
             <p className="text-sm text-ink-2">
               Comparei as duas cópias, e as {resumo.linhas} linhas são iguais:{" "}
-              {contar(resumo.compromissos, "compromisso", "compromissos")},{" "}
-              {contar(resumo.lancamentos, "lançamento", "lançamentos")},{" "}
-              {contar(resumo.anotacoes, "anotação", "anotações")} e {contar(resumo.imagens, "imagem", "imagens")}.
+              {contar(resumo)}.
             </p>
             <p className="text-sm text-ink-3">
               O banco deste computador ficou guardado, só para consulta. O backup está em{" "}
@@ -92,29 +89,7 @@ export function LinhaNuvem() {
             </div>
           </div>
         ) : levando ? (
-          <div className="space-y-5">
-            <ol className="space-y-3" aria-live="polite">
-              {PASSOS.map(({ id, rotulo }, i) => (
-                <li
-                  key={id}
-                  aria-current={i === atual ? "step" : undefined}
-                  className={`flex items-center gap-2.5 text-sm ${i === atual ? "font-semibold text-ink" : "text-ink-3"}`}
-                >
-                  <span className="grid h-5 w-5 shrink-0 place-items-center">
-                    {i < atual ? (
-                      <Check size={16} className="text-accent-text" aria-label="Feito:" />
-                    ) : i === atual ? (
-                      <Loader2 size={16} className="animate-spin" aria-hidden />
-                    ) : (
-                      <span className="h-1.5 w-1.5 rounded-full bg-line" />
-                    )}
-                  </span>
-                  {rotulo}
-                </li>
-              ))}
-            </ol>
-            <p className="text-sm text-ink-3">Não feche o app. Até terminar, nada pode ser salvo.</p>
-          </div>
+          <PassosDoEnvio passos={PASSOS} passo={passo} />
         ) : (
           <form onSubmit={enviar} className="space-y-5">
             <ol className="list-decimal space-y-1.5 pl-5 text-sm text-ink-2">

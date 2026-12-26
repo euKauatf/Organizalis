@@ -12,6 +12,7 @@ import {
 } from "../../lib/conta";
 import { lerSituacaoConta } from "../../lib/conexao";
 import { useCarregar } from "../../lib/hooks";
+import { levarRascunhos } from "../../lib/rascunhos";
 import { abrirNoAparelho, atualizarConta, irParaOInicio, limparAparelho, soNesteAparelho } from "../../lib/sessao";
 import { jaSincronizou, sincronizar } from "../../lib/sincronia";
 import { BotaoModo } from "../conexao/BotaoModo";
@@ -99,8 +100,15 @@ function EntrarDeNovo() {
     return () => aberta?.close();
   }, []);
 
-  const entrou = (conta: Conta) => {
-    if (conta.id !== contaAberta?.id) return;
+  const entrou = async (conta: Conta) => {
+    if (conta.id !== contaAberta?.id) {
+      if (conta.email !== contaAberta?.email) return;
+      // A conta recebeu os dados do computador e mudou de número: a página de antes não vale mais.
+      levarRascunhos(conta.id);
+      await abrirNoAparelho(conta);
+      window.location.reload();
+      return;
+    }
     atualizarConta(conta);
     marcarSessaoEncerrada(false);
   };

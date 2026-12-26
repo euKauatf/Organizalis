@@ -16,7 +16,7 @@ const SENHA_RECUSADA: &str =
 
 const SEM_PERMISSAO: &str = "O usuário do banco não tem permissão para fazer essa mudança.";
 const APP_ANTIGO: &str = "Atualize o Organizalis para continuar.";
-const PARADO: &str = "Este banco ficou só para consulta quando os dados foram para a nuvem. Troque a conexão em Configurações > Dados.";
+const PARADO: &str = "Este banco ficou só para consulta, porque os dados foram para outro lugar. Para usar os de agora, veja Configurações > Dados.";
 const LIMITE_DE_USO: &str =
     "O limite de uso do banco na nuvem acabou. Veja no painel do serviço quando ele volta.";
 const SEM_ESPACO: &str = "O espaço do banco de dados acabou, então nada foi salvo.";

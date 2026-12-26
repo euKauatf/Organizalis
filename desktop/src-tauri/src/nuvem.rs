@@ -2,9 +2,9 @@ use std::{collections::BTreeMap, path::Path, time::Duration};
 
 use nucleo::conexao::Conexao;
 use serde::Serialize;
-use sqlx::{ConnectOptions, Connection, Executor, PgConnection};
+use sqlx::{ConnectOptions, Connection, Executor, FromRow, PgConnection};
 use tokio::{
-    sync::Mutex,
+    sync::{Mutex, MutexGuard},
     time::{sleep, timeout},
 };
 use uuid::Uuid;
@@ -17,7 +17,7 @@ use crate::{
 const ESPERA_POR_CONEXAO: Duration = Duration::from_secs(20);
 const TENTATIVAS: u32 = 5;
 const PAUSA: Duration = Duration::from_secs(2);
-const NADA_MUDOU: &str = "Seus dados continuam neste computador e nada mudou no app.";
+pub(crate) const NADA_MUDOU: &str = "Seus dados continuam onde estavam e nada mudou no app.";
 
 static EM_ANDAMENTO: Mutex<()> = Mutex::const_new(());
 
@@ -31,12 +31,18 @@ pub enum Passo {
     Troca,
 }
 
-#[derive(Serialize)]
-pub struct Resumo {
+#[derive(Serialize, FromRow)]
+pub struct Contagem {
     compromissos: i64,
     lancamentos: i64,
     anotacoes: i64,
     imagens: i64,
+}
+
+#[derive(Serialize)]
+pub struct Resumo {
+    #[serde(flatten)]
+    contagem: Contagem,
     linhas: i64,
     backup: String,
 }
@@ -53,9 +59,7 @@ pub async fn levar(
     avisar: impl Fn(Passo),
     trocar: impl AsyncFnOnce(&Conexao) -> Result<(), String>,
 ) -> Result<Resumo, String> {
-    let _vez = EM_ANDAMENTO
-        .try_lock()
-        .map_err(|_| "Os dados já estão sendo levados. Espere terminar.".to_string())?;
+    let _vez = pegar_a_vez()?;
     if !origem.local() {
         return Err("Seus dados já estão na nuvem.".to_string());
     }
@@ -131,12 +135,18 @@ pub async fn levar(
     Ok(resumo)
 }
 
-fn sem_resposta(erro: sqlx::Error) -> String {
+pub(crate) fn pegar_a_vez() -> Result<MutexGuard<'static, ()>, String> {
+    EM_ANDAMENTO
+        .try_lock()
+        .map_err(|_| "Os dados já estão sendo levados. Espere terminar.".to_string())
+}
+
+pub(crate) fn sem_resposta(erro: sqlx::Error) -> String {
     log::error!("erro ao levar os dados: {erro}");
     format!("Perdi a conexão no meio do caminho. {NADA_MUDOU} Tente de novo.")
 }
 
-async fn conectar(conexao: &Conexao) -> Result<PgConnection, String> {
+pub(crate) async fn conectar(conexao: &Conexao) -> Result<PgConnection, String> {
     // Sem registro de comandos: criar o usuário leva a senha no texto.
     let opcoes = conexao.opcoes().disable_statement_logging();
     match timeout(ESPERA_POR_CONEXAO, PgConnection::connect_with(&opcoes)).await {
@@ -168,7 +178,10 @@ async fn conectar_com_calma(conexao: &Conexao) -> Result<PgConnection, String> {
     }
 }
 
-async fn conferir_servidor(daqui: &mut PgConnection, la: &mut PgConnection) -> Result<(), String> {
+pub(crate) async fn conferir_servidor(
+    daqui: &mut PgConnection,
+    la: &mut PgConnection,
+) -> Result<(), String> {
     const VERSAO: &str = "SELECT current_setting('server_version_num')::int / 10000";
     let versao_daqui: i32 = sqlx::query_scalar(VERSAO)
         .fetch_one(daqui)
@@ -205,7 +218,7 @@ async fn conferir_servidor(daqui: &mut PgConnection, la: &mut PgConnection) -> R
     Ok(())
 }
 
-async fn tabelas(conexao: &mut PgConnection) -> Result<Vec<String>, sqlx::Error> {
+pub(crate) async fn tabelas(conexao: &mut PgConnection) -> Result<Vec<String>, sqlx::Error> {
     sqlx::query_scalar(
         "SELECT format('%I.%I', n.nspname, c.relname) \
          FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace \
@@ -218,12 +231,16 @@ async fn tabelas(conexao: &mut PgConnection) -> Result<Vec<String>, sqlx::Error>
     .await
 }
 
-async fn parar_gravacoes(
+pub(crate) async fn parar_gravacoes(
     transacao: &mut PgConnection,
     tabelas: &[String],
 ) -> Result<(), sqlx::Error> {
     transacao.execute("SET TRANSACTION READ WRITE").await?;
     transacao.execute("SET LOCAL lock_timeout = '15s'").await?;
+    // A nuvem derruba transações paradas por 5 minutos, e o envio pode demorar mais.
+    transacao
+        .execute("SET LOCAL idle_in_transaction_session_timeout = 0")
+        .await?;
     if !tabelas.is_empty() {
         let comando = format!("LOCK TABLE {} IN SHARE MODE", tabelas.join(", "));
         transacao.execute(comando.as_str()).await?;
@@ -342,15 +359,20 @@ pub(crate) async fn restaurar(backup: &Path, nova: &Conexao) -> Result<(), Strin
         })
 }
 
-async fn resumir(la: &mut PgConnection, backup: &Path) -> Result<Resumo, sqlx::Error> {
-    let (compromissos, lancamentos, anotacoes, imagens): (i64, i64, i64, i64) = sqlx::query_as(
-        "SELECT (SELECT count(*) FROM agenda_tarefas), \
-                (SELECT count(*) FROM fin_lancamentos), \
-                (SELECT count(*) FROM anotacoes), \
-                (SELECT count(*) FROM anotacoes_imagens) + (SELECT count(*) FROM imagens_home)",
+pub(crate) async fn contar(conexao: &mut PgConnection) -> Result<Contagem, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT (SELECT count(*) FROM agenda_tarefas) AS compromissos, \
+                (SELECT count(*) FROM fin_lancamentos) AS lancamentos, \
+                (SELECT count(*) FROM anotacoes) AS anotacoes, \
+                (SELECT count(*) FROM anotacoes_imagens) \
+                    + (SELECT count(*) FROM imagens_home) AS imagens",
     )
-    .fetch_one(&mut *la)
-    .await?;
+    .fetch_one(conexao)
+    .await
+}
+
+pub(crate) async fn resumir(la: &mut PgConnection, backup: &Path) -> Result<Resumo, sqlx::Error> {
+    let contagem = contar(la).await?;
     let mut linhas = 0;
     for tabela in tabelas(la).await? {
         linhas += sqlx::query_scalar::<_, i64>(&format!("SELECT count(*) FROM {tabela}"))
@@ -359,10 +381,7 @@ async fn resumir(la: &mut PgConnection, backup: &Path) -> Result<Resumo, sqlx::E
     }
     let pasta = backup.parent().unwrap_or(backup);
     Ok(Resumo {
-        compromissos,
-        lancamentos,
-        anotacoes,
-        imagens,
+        contagem,
         linhas,
         backup: pasta.display().to_string(),
     })
@@ -380,7 +399,7 @@ async fn so_para_leitura(transacao: &mut PgConnection, banco: &str) -> Result<()
 }
 
 /// Encerra as conexões do app que ainda iam gravar no banco daqui.
-async fn derrubar_outras(transacao: &mut PgConnection) -> Result<(), sqlx::Error> {
+pub(crate) async fn derrubar_outras(transacao: &mut PgConnection) -> Result<(), sqlx::Error> {
     transacao
         .execute(
             "SELECT pg_terminate_backend(pid) FROM pg_stat_activity \

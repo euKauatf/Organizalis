@@ -1,7 +1,8 @@
 import { semEnviar, soltarDasNotas } from "../components/anotacoes/guardados";
 import { guardarNoAparelho, ler } from "./armazenamento";
 import { acertarModo, type Modo } from "./conta";
-import { enviarTudo, irParaOInicio } from "./sessao";
+import { levarRascunhos } from "./rascunhos";
+import { enviarTudo, irParaOInicio, soNesteAparelho } from "./sessao";
 import { esquecerAjustes, semAcertar } from "./sincronia";
 
 const ESPERA_DO_ENVIO_MS = 8_000;
@@ -20,17 +21,35 @@ export interface SituacaoConta {
   ligada: boolean;
   chave: string;
   tem_banco: boolean;
+  entrou: boolean;
 }
 
 export type PassoNuvem = "destino" | "backup" | "envio" | "conferencia" | "troca";
 
-export interface ResumoNuvem {
+export interface Contagem {
   compromissos: number;
   lancamentos: number;
   anotacoes: number;
   imagens: number;
+}
+
+export interface ResumoNuvem extends Contagem {
   linhas: number;
   backup: string;
+}
+
+/** A conta em que este app entrou e o que há nos dois lados. */
+export interface Encontro {
+  conta_id: number;
+  nome: string;
+  email: string;
+  daqui: Contagem;
+  la: Contagem;
+}
+
+export interface Mudanca extends ResumoNuvem {
+  conta_id: number;
+  origem_parada: boolean;
 }
 
 export type PedidoConexao = { tipo: "endereco"; endereco: string } | { tipo: "local"; senha: string } | { tipo: "nuvem" };
@@ -87,11 +106,29 @@ export function levarParaNuvem(endereco: string): Promise<ResumoNuvem> {
   return chamar<ResumoNuvem>("levar_para_nuvem", { endereco });
 }
 
+export async function conferirConta(endereco: string): Promise<Encontro> {
+  await enviarComPrazo();
+  const { textos, fotos, ajustes } = soNesteAparelho();
+  if (textos + fotos + ajustes > 0) {
+    throw new Error("Ainda há mudanças que não chegaram ao banco. Espere um minuto e tente de novo.");
+  }
+  return chamar<Encontro>("conferir_conta", { endereco });
+}
+
+export async function levarParaConta(endereco: string, contaId: number): Promise<Mudanca> {
+  const mudanca = await chamar<Mudanca>("levar_para_conta", { endereco, contaId });
+  levarRascunhos(mudanca.conta_id);
+  return mudanca;
+}
+
 export function copiarConexao(): Promise<void> {
   return chamar<void>("copiar_conexao");
 }
 
-export async function ouvirPassos(aoMudar: (passo: PassoNuvem) => void): Promise<() => void> {
+export async function ouvirPassos(
+  viagem: "levar-para-nuvem" | "levar-para-conta",
+  aoMudar: (passo: PassoNuvem) => void,
+): Promise<() => void> {
   const { listen } = await import("@tauri-apps/api/event");
-  return listen<PassoNuvem>("levar-para-nuvem", (e) => aoMudar(e.payload));
+  return listen<PassoNuvem>(viagem, (e) => aoMudar(e.payload));
 }

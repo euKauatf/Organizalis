@@ -54,6 +54,10 @@ export function contaDoAparelho(): Conta | null {
 /** Vale enquanto a página estiver aberta: entrar com outra conta sempre recarrega. */
 export const contaAberta = COM_CONTA ? contaDoAparelho() : null;
 
+export function noAparelhoDaConta(id: number, chave: string): string {
+  return prefixo(id) + chave;
+}
+
 /** Nome com que um dado fica guardado neste aparelho, separado por conta. */
 export function noAparelho(chave: string): string {
   return COM_CONTA ? prefixo(contaAberta?.id) + chave : chave;

@@ -8,6 +8,7 @@ import { useCarregar } from "../../lib/hooks";
 import { estaNoDesktop } from "../notas-rapidas/desktop";
 import { BotaoModo } from "../conexao/BotaoModo";
 import { FormConexao } from "../conexao/FormConexao";
+import { LinhaLevarParaConta } from "./LinhaLevarParaConta";
 import { LinhaNuvem } from "./LinhaNuvem";
 import { Linha } from "./Pecas";
 
@@ -64,6 +65,7 @@ export function LinhaConexao() {
           Usar com login
         </BotaoModo>
       </Linha>
+      {situacao?.destino && <LinhaLevarParaConta />}
       {situacao?.nuvem_guardada && (
         <Linha
           rotulo="Voltar para a nuvem"
