@@ -1,7 +1,7 @@
-use nucleo::{comum::ErroApi, criar_pool, estrutura::criar_conta};
+use nucleo::{comum::ErroApi, criar_pool, estrutura::criar_conta, leitor};
 use sqlx::{Executor, FromRow, PgPool};
 
-use crate::{app::App, codigo::Resumo, contas::LINK_VENCIDO, leitor};
+use crate::{app::App, codigo::Resumo, contas::LINK_VENCIDO};
 
 const FALHOU: &str = "Não consegui criar a conta. Tente de novo em alguns minutos.";
 

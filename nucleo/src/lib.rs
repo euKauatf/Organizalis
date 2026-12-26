@@ -10,6 +10,7 @@ mod financas;
 mod habitos;
 pub mod hoje;
 mod imagens_home;
+pub mod leitor;
 
 use std::{sync::Arc, time::Duration};
 
