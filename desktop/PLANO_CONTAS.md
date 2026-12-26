@@ -142,6 +142,7 @@ Ordem, cada parte com o ok do usuário:
    - Testada numa cópia do app, com servidor e bancos locais: endereço errado, do dono e de outro banco recusados; primeiro backup; automático no modo conta; aviso de 20 dias; senha trocada no meio e conserto. O endereço não fica na página nem no registro.
    - Etapa 3 preparada em 2026-12-25, à espera do ok. O roteiro está logo abaixo, em "Roteiro da etapa 3 do backup".
 3. **Mudança dos dados.** Backup, gravações paradas em São Paulo, cópia para o banco da conta, comparação linha a linha (o mesmo método de `nuvem.rs`) e só então a troca. Conferir antes se tudo cabe na cota de 150 MB. O banco de São Paulo fica 30 dias só para leitura.
+   - Ferramenta feita e testada em 2026-12-25, só com bancos locais: `desktop/src-tauri/src/mudanca.rs`, em Configurações > Dados > "Levar para a minha conta". Os dados de verdade ainda não foram levados. O roteiro está em "Roteiro da mudança dos dados".
 4. **Fecho.** Instalador novo, senha do banco antigo trocada e a conta de teste apagada.
 
 Pronto quando: iPhone e computador mostram os mesmos dados, conferidos com o backup, e um backup foi restaurado com sucesso.
@@ -172,6 +173,34 @@ O site no ar em 2026-12-25 é anterior aos Hábitos e ao histórico das notas. P
 - Desligar o leitor: `ALTER ROLE organizalis_leitor NOLOGIN;`. Rodar o `Criar-Leitor.ps1` de novo religa, com outra senha.
 - Falta confirmar no Neon: `ALTER ROLE ... SET` e `ALTER DEFAULT PRIVILEGES`. Criar usuário por comando já funcionou lá, em "Levar para a nuvem". Não criar esse usuário pelo painel do Neon: ele nasceria com poderes demais, e o app o recusaria.
 - Tráfego: o Neon grátis dá 5 GB por mês por projeto e suspende o banco até o mês seguinte se passar. Cinco contas cheias, de 150 MB, dariam perto de 3 GB por mês só de backup semanal. Medir antes da etapa 5.
+
+#### Roteiro da mudança dos dados
+
+Os dados vão para um banco novo no servidor das contas. A conta só passa a usá-lo depois de tudo comparado, e o banco que ela usava fica lá, sem mudança.
+
+1. Publicar o servidor com o código de 2026-12-25 ou mais novo e abrir a conta uma vez no site. Sem isso, a ferramenta recusa, porque a conta ainda não tem as migrações deste app.
+2. Instalar o app novo em todos os computadores e abrir o site no celular uma vez, para ele pegar a versão nova. Numa página antiga, "Entre de novo" não reage depois da mudança; a saída é "Usar outra conta".
+3. No app, "Usar com login", entrar na conta que vai receber os dados e voltar por Conta > "Dados sem login". É essa sessão que diz qual é a conta.
+4. Fechar o app nos outros computadores. "Levar para a minha conta": colar o endereço do dono do projeto da Virgínia, conferir o nome e as quantidades e confirmar.
+5. Entrar de novo, com a mesma senha, no computador e no celular, e conferir. Depois, fazer um backup das contas.
+
+O que muda: a conta ganha outro número e perde as sessões, o que separa tudo o que os aparelhos guardaram dela antes. O usuário do app no banco de São Paulo passa a só ler, em todos os computadores.
+
+Para voltar atrás, no SQL Editor do Neon (o que foi criado na conta depois da mudança fica no banco novo):
+
+- Em São Paulo, com o nome do usuário do app e o do banco: `ALTER ROLE organizalis_NUMERO IN DATABASE BANCO RESET default_transaction_read_only;`
+- Na Virgínia, só se a conta precisar voltar ao banco de antes. O nome dele está no registro do app (`organizalis.log`):
+
+```sql
+BEGIN;
+DELETE FROM sessoes WHERE conta_id = NUMERO;
+DELETE FROM redefinicoes WHERE conta_id = NUMERO;
+UPDATE contas SET id = nextval(pg_get_serial_sequence('contas', 'id')), banco = 'conta_DE_ANTES' WHERE id = NUMERO;
+COMMIT;
+```
+
+- Testado aqui: a cópia igual linha a linha, a conta trocada no meio, a segunda vez recusada, o celular com uma página velha aberta e os dois comandos de volta. Falta confirmar no Neon: `ALTER ROLE ... IN DATABASE ... SET` pelo próprio usuário do app. Se for recusado, a mudança para antes da troca e nada muda.
+- Se o app fechar no meio da cópia, sobra na Virgínia um banco `conta_...` que nenhuma conta usa. No fecho, apagar esse e o de antes, conferindo com `SELECT banco FROM contas`.
 
 ### Etapa 5: as outras pessoas
 
